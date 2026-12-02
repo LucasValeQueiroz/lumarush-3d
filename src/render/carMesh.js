@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { instantiateGt911Model } from './gt911ModelLoader.js';
 
 /**
  * Builds an original Pixar-meets-Forza GT sports coupe inspired by classic
@@ -16,7 +17,15 @@ export function createCarMesh(options = {}) {
 
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
-  root.add(bodyGroup);
+  const proceduralBodyGroup = new THREE.Group();
+  const proceduralWheelsGroup = new THREE.Group();
+  const glbContainer = new THREE.Group();
+  bodyGroup.add(proceduralBodyGroup, glbContainer);
+  root.add(bodyGroup, proceduralWheelsGroup);
+
+  // Use proceduralBodyGroup for all fallback procedural meshes while GLB loads
+  const _origBodyAdd = bodyGroup.add.bind(bodyGroup);
+  const procTarget = proceduralBodyGroup;
 
   // Forza-grade liquid metallic clearcoat automotive paint (leverages high-contrast PMREM envMap)
   const paintMat = new THREE.MeshPhysicalMaterial({
@@ -568,10 +577,40 @@ export function createCarMesh(options = {}) {
     spinGroup.add(centerCap);
 
     pivot.add(spinGroup);
-    root.add(pivot);
+    proceduralWheelsGroup.add(pivot);
 
     wheelSpins.push(spinGroup);
     if (wc.front) frontPivots.push(pivot);
+  }
+
+  // Move all procedural meshes attached to bodyGroup into proceduralBodyGroup
+  for (const child of [...bodyGroup.children]) {
+    if (child !== proceduralBodyGroup && child !== glbContainer) {
+      proceduralBodyGroup.add(child);
+    }
+  }
+
+  // Asynchronously upgrade to the real CC-BY 4.0 Draco GT 911 Carrera 4S 3D mesh
+  // with Pixar windshield eyes, dynamic Forza clearcoat & LUMAIRAM plate/crest!
+  let glbTailMaterials = [];
+  let glbSetAccent = null;
+  if (typeof window !== 'undefined') {
+    instantiateGt911Model({
+      paintMat,
+      windshieldMat,
+      crestTexture: crestTex,
+      accentColor,
+    })
+      .then(({ group, tailMaterials, setAccent }) => {
+        glbContainer.add(group);
+        glbTailMaterials = tailMaterials;
+        glbSetAccent = setAccent;
+        proceduralBodyGroup.visible = false;
+        proceduralWheelsGroup.visible = false;
+      })
+      .catch(() => {
+        // Keep procedural GT coupe seamlessly if offline without Draco decoder
+      });
   }
 
   function syncFromState(carState, active = true) {
@@ -606,12 +645,17 @@ export function createCarMesh(options = {}) {
       w.rotation.x = carState.wheelSpin;
     }
 
-    tailMat.emissiveIntensity = carState.braking ? 3.2 : carState.boostActive ? 2.2 : 1.15;
+    const tailIntensity = carState.braking ? 3.2 : carState.boostActive ? 2.2 : 1.15;
+    tailMat.emissiveIntensity = tailIntensity;
+    for (const tm of glbTailMaterials) {
+      tm.emissiveIntensity = carState.braking ? 2.8 : carState.boostActive ? 1.8 : 0.75;
+    }
   }
 
   function setColors(newPrimary, newAccent) {
     paintMat.color.set(newPrimary);
     caliperMat.color.set(newAccent);
+    if (glbSetAccent) glbSetAccent(newAccent);
     drawWindshieldEyes(eyesCanvas, newPrimary);
     eyesTex.needsUpdate = true;
   }
