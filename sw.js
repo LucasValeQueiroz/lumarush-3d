@@ -1,15 +1,20 @@
-const CACHE_NAME = 'lumarush-3d-v1';
+const CACHE_NAME = 'lumarush-3d-v2';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
   './icon.svg',
+  './assets/audio/pt/luma-esportes.mp3',
+  './assets/audio/pt/voce-esta-preparado.mp3',
+  './assets/audio/en/luma-sports.mp3',
+  './assets/audio/en/are-you-ready.mp3',
   './src/main.js',
   './src/core/track.js',
   './src/core/physics.js',
   './src/core/ai.js',
   './src/core/settings.js',
+  './src/core/i18n.js',
   './src/render/scene.js',
   './src/render/trackMesh.js',
   './src/render/carMesh.js',
@@ -20,6 +25,7 @@ const ASSETS = [
   './src/render/pbrTextures.js',
   './src/render/foliageTextures.js',
   './src/audio/synthAudio.js',
+  './src/audio/voiceIntro.js',
   './src/ui/minimap.js',
 ];
 
