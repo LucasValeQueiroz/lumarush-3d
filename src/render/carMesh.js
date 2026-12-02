@@ -294,7 +294,12 @@ export function createCarMesh(options = {}) {
     if (wc.front) frontPivots.push(pivot);
   }
 
-  function syncFromState(carState) {
+  function syncFromState(carState, active = true) {
+    if (!active) {
+      root.visible = false;
+      return;
+    }
+
     root.position.set(carState.x, carState.y, carState.z);
 
     // Respawn invulnerability blink after bot realigns onto track
