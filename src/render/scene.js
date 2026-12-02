@@ -127,19 +127,27 @@ export function createGameScene(canvas, track) {
   const clouds = addFluffyClouds(scene);
   const balloons = addHotAirBalloons(detailFoliageGroup);
 
-  // 6. Procedural PMREM sky environment map for Forza-style clearcoat car reflections
+  // 6. High-contrast Forza/GT automotive PMREM reflection environment
+  //    (dark asphalt lower bounce + warm golden horizon band + crisp sky highlight ribbons)
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.add(createSkyDome());
-  const envLight = new THREE.HemisphereLight('#ffffff', '#5ac246', 1.4);
-  envScene.add(envLight);
+  envScene.add(createAutomotiveEnvDome());
+  // Crisp overhead sun/cloud specular strips that sculpt metallic car fenders
+  const stripMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const warmStripMat = new THREE.MeshBasicMaterial({ color: '#ffecd1' });
+  const topStrip1 = new THREE.Mesh(new THREE.PlaneGeometry(260, 42), stripMat);
+  topStrip1.position.set(0, 175, 90);
+  topStrip1.rotation.x = Math.PI / 2.2;
+  const topStrip2 = new THREE.Mesh(new THREE.PlaneGeometry(220, 34), warmStripMat);
+  topStrip2.position.set(-140, 110, -80);
+  topStrip2.lookAt(0, 0, 0);
   const envSun = new THREE.Mesh(
-    new THREE.SphereGeometry(35, 12, 12),
-    new THREE.MeshBasicMaterial({ color: '#fff8d6' }),
+    new THREE.SphereGeometry(42, 14, 14),
+    new THREE.MeshBasicMaterial({ color: '#fff7d6' }),
   );
-  envSun.position.set(160, 140, 180);
-  envScene.add(envSun);
-  const envRT = pmremGenerator.fromScene(envScene, 0.04);
+  envSun.position.set(160, 115, 170);
+  envScene.add(topStrip1, topStrip2, envSun);
+  const envRT = pmremGenerator.fromScene(envScene, 0.025);
   pmremGenerator.dispose();
 
   // 7. Post-processing composer (active in ULTRA FORZA mode)
@@ -318,6 +326,31 @@ export function createGameScene(canvas, track) {
     renderFrame,
     dispose: () => window.removeEventListener('resize', handleResize),
   };
+}
+
+function createAutomotiveEnvDome() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  // Crisp sky zenith -> bright upper reflection band -> warm golden-hour horizon -> dark asphalt ground bounce
+  grad.addColorStop(0.0, '#1e40af');
+  grad.addColorStop(0.24, '#60a5fa');
+  grad.addColorStop(0.42, '#e0f2fe');
+  grad.addColorStop(0.49, '#fff1d6'); // Warm golden horizon line (gives Forza liquid-silver sheen!)
+  grad.addColorStop(0.515, '#1e2430'); // Sharp horizon contrast transition!
+  grad.addColorStop(0.68, '#11151d'); // Deep asphalt reflection on lower doors/bumpers
+  grad.addColorStop(1.0, '#090b10');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 512);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(
+    new THREE.SphereGeometry(500, 24, 16),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide }),
+  );
 }
 
 function createSkyDome() {
