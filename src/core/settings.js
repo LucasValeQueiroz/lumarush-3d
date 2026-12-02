@@ -4,6 +4,12 @@
  */
 
 export const CAR_PRESETS = {
+  titanium: {
+    id: 'titanium',
+    name: 'Prata Titânio GT',
+    primaryColor: '#9ca3af',
+    accentColor: '#facc15',
+  },
   cobalt: {
     id: 'cobalt',
     name: 'Relâmpago Azul',
@@ -146,7 +152,7 @@ export const DIFFICULTY_PRESETS = {
 };
 
 export const DEFAULT_SETTINGS = {
-  carPreset: 'cobalt',
+  carPreset: 'titanium',
   graphics: 'medium',
   difficulty: 'normal',
   players: 1,
