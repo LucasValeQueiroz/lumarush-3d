@@ -262,6 +262,28 @@ body,
   z-index: 10;
 }
 
+.hud-left-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.hud-minimap-card {
+  background: var(--glass);
+  border: 2px solid var(--glass-border);
+  backdrop-filter: blur(8px);
+  border-radius: 18px;
+  padding: 6px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.35);
+}
+
+#hud-minimap {
+  display: block;
+  width: 128px;
+  height: 128px;
+}
+
 .hud-controls-hint {
   background: var(--glass);
   border: 1.5px solid var(--glass-border);

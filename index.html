@@ -54,11 +54,16 @@
     <div id="drift-status-badge" class="hidden">🔥 DRIFT!</div>
 
     <footer id="hud-bottom" class="hud-hidden">
-      <div class="hud-controls-hint">
-        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Dirigir</span>
-        <span><kbd>SPACE</kbd> Drift + Turbo</span>
-        <span><kbd>C</kbd> Câmera</span>
-        <span><kbd>R</kbd> Alinhar</span>
+      <div class="hud-left-cluster">
+        <div class="hud-minimap-card">
+          <canvas id="hud-minimap" width="144" height="144" aria-label="Track Minimap"></canvas>
+        </div>
+        <div class="hud-controls-hint">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Dirigir</span>
+          <span><kbd>SPACE</kbd> Drift + Turbo</span>
+          <span><kbd>C</kbd> Câmera</span>
+          <span><kbd>R</kbd> Alinhar</span>
+        </div>
       </div>
       <div class="hud-right-cluster">
         <div class="hud-turbo-box">

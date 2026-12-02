@@ -51,11 +51,20 @@ export function buildTrackMesh(track) {
   // 5. Thematic "LUMAIRAM" roadside billboards along scenic turns
   addRoadsideBillboards(group, track);
 
+  // 6. Glowing Asphalt-style Boost Pads on the road surface
+  const boostPadTextures = addBoostPads(group, track);
+
   group.userData.setAnisotropy = (value) => {
     roadTex.anisotropy = value;
     curbTex.anisotropy = value;
     roadTex.needsUpdate = true;
     curbTex.needsUpdate = true;
+  };
+
+  group.userData.updateAnimations = (dt) => {
+    for (const tex of boostPadTextures) {
+      tex.offset.y = (tex.offset.y - dt * 1.8) % 1;
+    }
   };
 
   return group;
@@ -330,4 +339,74 @@ function addRoadsideBillboards(group, track) {
     board.rotation.y = Math.atan2(s.tx, s.tz) + (cfg.side > 0 ? -0.32 : 0.32);
     group.add(board);
   }
+}
+
+function createBoostPadTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#0284c7';
+  ctx.fillRect(0, 0, 128, 256);
+
+  // Glowing cyan/gold speed chevrons
+  for (let i = 0; i < 3; i++) {
+    const y = 30 + i * 82;
+    ctx.fillStyle = i % 2 === 0 ? '#38bdf8' : '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(64, y);
+    ctx.lineTo(116, y + 48);
+    ctx.lineTo(94, y + 48);
+    ctx.lineTo(64, y + 20);
+    ctx.lineTo(34, y + 48);
+    ctx.lineTo(12, y + 48);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = '#e0f2fe';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 122, 250);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function addBoostPads(group, track) {
+  const textures = [];
+  if (!Array.isArray(track.boostPads)) return textures;
+
+  const padGeo = new THREE.PlaneGeometry(5.0, 9.5);
+  for (const pad of track.boostPads) {
+    const idx = Math.floor(pad.t * track.samples.length) % track.samples.length;
+    const s = track.samples[idx];
+    const tex = createBoostPadTexture();
+    textures.push(tex);
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: '#38bdf8',
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+
+    const mesh = new THREE.Mesh(padGeo, mat);
+    mesh.rotation.order = 'YXZ';
+    mesh.rotation.y = Math.atan2(s.tx, s.tz);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(
+      s.x + s.rx * (pad.lateralOffset ?? 0),
+      s.y + 0.09,
+      s.z + s.rz * (pad.lateralOffset ?? 0),
+    );
+    group.add(mesh);
+  }
+  return textures;
 }

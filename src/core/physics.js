@@ -17,10 +17,13 @@ export const DEFAULT_CAR_CONFIG = {
   steerRate: 2.35,          // rad/s base turn rate
   highSpeedSteerFactor: 0.62,
   steerSmooth: 10,          // steering response smoothness
-  carHalfWidth: 1.15,       // collision margin inside barriers
-  curbWidth: 1.25,          // drivable curb width outside asphalt edge
-  wallDragRate: 1.8,        // frame-rate independent gentle wall friction (1/s)
-  wallAlignRate: 7.5,       // friendly Asphalt-style wall slide alignment (1/s)
+  carHalfWidth: 1.26,       // full visual tire-to-tire half-width
+  carHalfLength: 2.08,      // full front-to-rear bumper half-length
+  wallOffset: 1.32,         // matches visual barrier wall distance outside asphalt
+  wallMargin: 0.08,         // safety clearance so tires/bumpers never clip into wall
+  wallDragRate: 0.75,       // gentle scrape drag so car never stops on wall
+  wallAlignRate: 11.0,      // smooth Asphalt-style bounce-back alignment (1/s)
+  minWallSlideSpeed: 22,    // keep car sliding smoothly when throttling against wall
   maxChassisRoll: 0.16,     // visual Pixar lean in turns
   wheelRadius: 0.45,
   // Drift & Mini-Turbo parameters
@@ -86,6 +89,8 @@ export function createCarState(track, options = {}) {
     boostTimer: 0,        // remaining mini-turbo time (s)
     boostDuration: 0,     // total duration of current boost (for HUD ratio)
     boostActive: false,
+    padCooldown: 0,       // prevents re-triggering same boost pad every frame
+    onBoostPad: false,
     // Track & Race progression
     trackIndex: 0,
     progress: startT,
@@ -210,8 +215,21 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       : config.maxSpeed;
 
   state.braking = false;
-  if (state.boostActive && !state.finished) {
-    // Mini-turbo propels car strongly even while easing off throttle
+  if (brakeOrReverse > 0 && !state.finished) {
+    // Player braking always overrides active boost for crisp corner control
+    state.boostActive = false;
+    state.boostTimer = 0;
+    if (state.speed > 0.5) {
+      state.braking = true;
+      state.speed = Math.max(0, state.speed - config.braking * safeDt);
+    } else {
+      state.speed = Math.max(
+        -config.reverseMaxSpeed,
+        state.speed - config.acceleration * 0.65 * safeDt,
+      );
+    }
+  } else if (state.boostActive && !state.finished) {
+    // Mini-turbo / Boost Pad propels car strongly even while easing off throttle
     state.speed = Math.min(
       effectiveMaxSpeed,
       state.speed + (config.acceleration + config.boostAcceleration) * safeDt,
@@ -224,16 +242,6 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       const speedRatio = clamp(state.speed / config.maxSpeed, 0, 1);
       const punch = 1.25 - 0.35 * speedRatio;
       state.speed = Math.min(effectiveMaxSpeed, state.speed + config.acceleration * punch * safeDt);
-    }
-  } else if (brakeOrReverse > 0 && !state.finished) {
-    if (state.speed > 0.5) {
-      state.braking = true;
-      state.speed = Math.max(0, state.speed - config.braking * safeDt);
-    } else {
-      state.speed = Math.max(
-        -config.reverseMaxSpeed,
-        state.speed - config.acceleration * 0.65 * safeDt,
-      );
     }
   } else {
     // Natural coasting friction
@@ -280,18 +288,60 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   const curbLimit = track.halfWidth - config.carHalfWidth * 0.5;
   state.onCurb = Math.abs(proj.lateralOffset) > curbLimit;
 
-  const barrierLimit = track.halfWidth + (config.curbWidth ?? 1.25) - config.carHalfWidth;
+  // Compute true rotated bounding-box lateral extent so wheels/bumpers NEVER clip through the barrier wall
+  const trackHeading = Math.atan2(proj.tx, proj.tz);
+  const relYaw = normalizeAngle(state.heading + (state.driftAngle || 0) - trackHeading);
+  const lateralExtent =
+    Math.abs(Math.cos(relYaw)) * config.carHalfWidth +
+    Math.abs(Math.sin(relYaw)) * config.carHalfLength;
+  const wallHalfSpan = track.halfWidth + config.wallOffset;
+  const barrierLimit = Math.max(1.0, wallHalfSpan - lateralExtent - config.wallMargin);
+
   state.wallHit = false;
   if (Math.abs(proj.lateralOffset) > barrierLimit) {
     state.wallHit = true;
-    const clampedOffset = Math.sign(proj.lateralOffset) * barrierLimit;
+    const wallSign = Math.sign(proj.lateralOffset);
+    // Push cleanly back inside barrier with a tiny bounce-off cushion
+    const clampedOffset = wallSign * Math.max(0, barrierLimit - 0.08);
     state.x = proj.x + proj.rx * clampedOffset;
     state.z = proj.z + proj.rz * clampedOffset;
 
-    // Gentle frame-rate-independent wall slide: nudge heading along track tangent
-    const trackHeading = Math.atan2(proj.tx, proj.tz);
-    state.heading = lerpAngle(state.heading, trackHeading, Math.min(1, config.wallAlignRate * safeDt));
-    state.speed *= Math.exp(-config.wallDragRate * safeDt);
+    // Gentle bounce-back heading slightly inward from wall so car glides away instead of sticking
+    const inwardBias = -wallSign * 0.14;
+    const bounceHeading = normalizeAngle(trackHeading + inwardBias);
+    state.heading = lerpAngle(state.heading, bounceHeading, Math.min(1, config.wallAlignRate * safeDt));
+
+    // Gentle scrape damping while keeping momentum alive (never stops dead on wall)
+    const damped = state.speed * Math.exp(-config.wallDragRate * safeDt);
+    state.speed = throttle > 0 && state.speed > 0
+      ? Math.max(Math.min(state.speed, config.minWallSlideSpeed), damped)
+      : damped;
+  }
+
+  // Track Boost Pads detection
+  state.onBoostPad = false;
+  if (state.padCooldown > 0) {
+    state.padCooldown = Math.max(0, state.padCooldown - safeDt);
+  }
+  if (!state.finished && !state.braking && state.padCooldown === 0 && Array.isArray(track.boostPads)) {
+    for (const pad of track.boostPads) {
+      let dtPad = Math.abs(proj.t - pad.t);
+      if (dtPad > 0.5) dtPad = 1 - dtPad;
+      const inLength = dtPad <= (pad.length ?? 0.018);
+      const inWidth = Math.abs(proj.lateralOffset - (pad.lateralOffset ?? 0)) <= (pad.halfWidth ?? 2.8);
+      if (inLength && inWidth) {
+        state.onBoostPad = true;
+        state.padCooldown = 0.7;
+        state.boostTimer = Math.max(state.boostTimer, 1.35);
+        state.boostDuration = Math.max(state.boostDuration, 1.35);
+        state.boostActive = true;
+        state.speed = Math.min(
+          config.boostMaxSpeed,
+          Math.max(state.speed + config.boostKick, config.maxSpeed * 1.12),
+        );
+        break;
+      }
+    }
   }
 
   // Visual Pixar chassis lean & pitch
