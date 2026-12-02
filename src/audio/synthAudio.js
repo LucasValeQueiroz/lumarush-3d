@@ -19,6 +19,7 @@ export function createSynthAudio() {
   let enabled = true;
   let initialized = false;
   let lastBoostActive = false;
+  let lastWallHit = false;
 
   function ensureInit() {
     if (initialized || typeof window === 'undefined') return;
@@ -134,6 +135,11 @@ export function createSynthAudio() {
     playTone(523.25, 0.28, 'triangle', 0.25, 1046.5);
   }
 
+  function playWallBump(intensity = 0.6) {
+    const vol = Math.min(0.48, 0.22 + intensity * 0.25);
+    playTone(135, 0.14, 'triangle', vol, 48);
+  }
+
   function playVictoryFanfare() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
@@ -171,6 +177,12 @@ export function createSynthAudio() {
       playMiniTurbo();
     }
     lastBoostActive = Boolean(carState.boostActive);
+
+    // Trigger wall ricochet thump on impact
+    if (carState.wallHit && !lastWallHit) {
+      playWallBump(carState.wallHitImpact || 0.6);
+    }
+    lastWallHit = Boolean(carState.wallHit);
   }
 
   return {
