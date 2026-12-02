@@ -25,7 +25,7 @@ import { buildTrackMesh } from './render/trackMesh.js';
 import { createCarMesh } from './render/carMesh.js';
 import { createCameraChase } from './render/cameraChase.js';
 import { createCarEffects } from './render/fx.js';
-import { createSynthAudio } from './audio/synthAudio.js';
+import { createCarAudioEngine, computeGearAndRpm } from './audio/carAudioEngine.js';
 import { createVoiceIntroPlayer } from './audio/voiceIntro.js';
 import { createMinimap } from './ui/minimap.js';
 import { createLanClient } from './net/lanClient.js';
@@ -104,8 +104,9 @@ const { scene, camera, cameraP2, updateWorld, applyGraphicsPreset, renderFrame }
   canvas,
   track,
 );
-const audio = createSynthAudio();
-audio.setEnabled(settings.soundEnabled);
+const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
+let prevBoostActive = false;
+let prevWallHit = false;
 const voiceIntro = createVoiceIntroPlayer();
 let introPlaying = false;
 
@@ -363,6 +364,9 @@ window.addEventListener('keydown', (e) => {
     cameraChase.toggleMode();
     cameraChaseP2.toggleMode();
   }
+  if (e.code === 'KeyH') {
+    audio.setHorn(true);
+  }
   if (introPlaying && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) {
     voiceIntro.stop();
     return;
@@ -378,9 +382,15 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   setKey(e.code, false);
+  if (e.code === 'KeyH') {
+    audio.setHorn(false);
+  }
 });
 
-window.addEventListener('blur', clearInputs);
+window.addEventListener('blur', () => {
+  clearInputs();
+  audio.setHorn(false);
+});
 
 // Touch controls binding for mobile/tablets
 if (touchControlsEl) {
@@ -548,7 +558,17 @@ function renderLoop(now) {
       updateWorld(frameDt, carState.x, carState.z);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       if (split) cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
-      audio.update(carState, false);
+      audio.update({
+        speed: 0,
+        maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
+        rpm: 0.14,
+        throttle: input.forward ? 0.45 : 0,
+        isBraking: false,
+        isDrifting: false,
+        gear: 1,
+        boostActive: false,
+        active: true,
+      });
     } else {
       if (takedownBannerTimer > 0) {
         takedownBannerTimer = Math.max(0, takedownBannerTimer - frameDt);
@@ -594,7 +614,27 @@ function renderLoop(now) {
 
       bots.forEach((b, i) => botMeshes[i].syncFromState(b));
       updateWorld(frameDt, carState.x, carState.z);
-      audio.update(carState, true);
+      const { gear, rpm } = computeGearAndRpm(carState.speed, DEFAULT_CAR_CONFIG.maxSpeed);
+      audio.update({
+        speed: carState.speed,
+        maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
+        rpm,
+        throttle: input.forward ? 1 : 0,
+        isBraking: Boolean(carState.braking),
+        isDrifting: Boolean(carState.drifting),
+        gear,
+        boostActive: Boolean(carState.boostActive),
+        active: true,
+      });
+
+      if (carState.boostActive && !prevBoostActive) {
+        audio.playMiniTurbo();
+      }
+      if (carState.wallHit && !prevWallHit) {
+        audio.playImpact(Math.max(0.35, carState.wallHitImpact || 0.6));
+      }
+      prevBoostActive = Boolean(carState.boostActive);
+      prevWallHit = Boolean(carState.wallHit);
 
       // Standings & HUD update
       const totalRacers = bots.length + (split ? 2 : 1);
@@ -652,7 +692,7 @@ function renderLoop(now) {
 
       if (carState.finished || (split && carStateP2.finished)) {
         raceActive = false;
-        audio.update(carState, false);
+        audio.update({ active: false });
         audio.playVictoryFanfare();
         driftBadgeEl.classList.add('hidden');
         const winnerIsP2 = split && carStateP2.finished && !carState.finished;

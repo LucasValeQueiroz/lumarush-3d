@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CarAudioEngine, computeGearAndRpm } from '../src/audio/carAudioEngine.js';
+
+test('computeGearAndRpm scales through 6 gears with realistic RPM drops on upshifts', () => {
+  const idle = computeGearAndRpm(0, 64);
+  assert.equal(idle.gear, 1);
+  assert.ok(idle.rpm >= 0.12 && idle.rpm <= 0.15);
+
+  const g1Top = computeGearAndRpm(12, 64);
+  const g2Start = computeGearAndRpm(14, 64);
+  assert.equal(g1Top.gear, 1);
+  assert.equal(g2Start.gear, 2);
+  assert.ok(g2Start.rpm < g1Top.rpm, 'RPM drops realistically on upshift from 1st to 2nd');
+
+  const topGear = computeGearAndRpm(64, 64);
+  assert.equal(topGear.gear, 6);
+  assert.ok(topGear.rpm > 0.7);
+});
+
+test('CarAudioEngine detects upshifts and high-RPM throttle lift-off backfires safely without AudioContext', () => {
+  const engine = new CarAudioEngine({ masterVolume: 0.5, muted: false });
+
+  // Accelerate in 1st gear
+  const r1 = engine.update({ speed: 10, maxSpeed: 64, throttle: 1, isBraking: false, isDrifting: false, active: true });
+  assert.equal(r1.gear, 1);
+  assert.equal(r1.didShift, false);
+
+  // Upshift to 2nd gear at high RPM
+  const r2 = engine.update({ speed: 22, maxSpeed: 64, throttle: 1, isBraking: false, isDrifting: false, active: true });
+  assert.equal(r2.gear, 2);
+  assert.equal(r2.didShift, true);
+
+  // Lift off throttle at high RPM -> triggers exhaust overrun backfire pop!
+  const r3 = engine.update({ speed: 22, maxSpeed: 64, rpm: 0.78, throttle: 0, isBraking: false, isDrifting: false, active: true });
+  assert.equal(r3.didBackfire, true);
+
+  // Mute / volume / horn / impact methods remain crash-free in headless Node
+  engine.setMasterVolume(0.8);
+  assert.equal(engine.masterVolume, 0.8);
+  engine.setMuted(true);
+  assert.equal(engine.muted, true);
+  engine.setHorn(true);
+  engine.setHorn(false);
+  engine.playImpact(0.7);
+});
