@@ -6,6 +6,7 @@ import {
   createBotRacers,
   stepBotRacer,
   resolveCarCollisions,
+  resolvePlayerVsPlayerCollision,
   computeRaceStandings,
 } from '../src/core/ai.js';
 
@@ -99,4 +100,23 @@ test('hitting a rival while Nitro (boostActive) is active wrecks the rival and l
   assert.equal(targetBot.wreckSpinX, 0);
   assert.ok(targetBot.respawnBlink > 0, 'realigned rival should briefly blink invulnerable');
   assert.ok(targetBot.speed >= 10, 'realigned rival should resume racing smoothly');
+});
+
+test('2-player Split-Screen standings and P1 vs P2 elastic bump work cleanly', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const p1 = createCarState(track, { lateralOffset: -3 });
+  const p2 = createCarState(track, { lateralOffset: 3 });
+  const bots = createBotRacers(track);
+
+  p2.lap = 2;
+  p2.progress = 0.3;
+  const standings = computeRaceStandings(p1, bots, p2);
+  assert.equal(standings.player2Rank, 1);
+  assert.equal(standings.entries.length, 5);
+
+  p1.x = p2.x + 0.4;
+  p1.z = p2.z;
+  const bumped = resolvePlayerVsPlayerCollision(p1, p2);
+  assert.equal(bumped, true);
+  assert.ok(p1.x > p2.x + 0.4);
 });

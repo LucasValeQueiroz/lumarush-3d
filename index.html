@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#2563eb" />
   <title>LumaRush 3D — LUMAIRAM</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
     {
@@ -54,6 +57,32 @@
     <div id="wrong-way-banner" class="hidden">⚠️ CONTRAMÃO! Dê meia-volta</div>
     <div id="drift-status-badge" class="hidden">🔥 DRIFT!</div>
 
+    <!-- Split-Screen Divider & Player 2 HUD -->
+    <div id="split-divider" class="hidden"></div>
+    <div id="hud-p2-panel" class="hidden">
+      <div class="p2-top-badges">
+        <span class="p2-tag">J2</span>
+        <span id="hud-p2-pos" class="p2-stat">4º / 5</span>
+        <span id="hud-p2-lap" class="p2-stat">V 1/3</span>
+      </div>
+      <div class="p2-speed-box">
+        <span id="hud-p2-speed">0</span>
+        <span class="hud-speed-unit">KM/H</span>
+      </div>
+    </div>
+
+    <!-- Mobile Touch Controls (auto-shown on touch devices) -->
+    <div id="touch-controls" class="hud-hidden">
+      <div class="touch-left">
+        <button type="button" class="touch-btn" data-touch="left">◀</button>
+        <button type="button" class="touch-btn" data-touch="right">▶</button>
+      </div>
+      <div class="touch-right">
+        <button type="button" class="touch-btn touch-drift" data-touch="drift">DRIFT</button>
+        <button type="button" class="touch-btn touch-gas" data-touch="forward">ACELERAR</button>
+      </div>
+    </div>
+
     <footer id="hud-bottom" class="hud-hidden">
       <div class="hud-left-cluster">
         <div class="hud-minimap-card">
@@ -97,6 +126,14 @@
             <button type="button" class="swatch" data-car="emerald" style="--c1:#10b981;--c2:#facc15" title="Turbo Esmeralda"></button>
             <button type="button" class="swatch" data-car="sunburst" style="--c1:#f59e0b;--c2:#1d4ed8" title="Raio Dourado"></button>
             <button type="button" class="swatch" data-car="violet" style="--c1:#8b5cf6;--c2:#38bdf8" title="Cometa Roxo"></button>
+          </div>
+        </div>
+
+        <div class="custom-row">
+          <span class="custom-label">👥 Modo de Jogo</span>
+          <div id="players-picker" class="seg-row seg-row-2">
+            <button type="button" class="seg-btn active" data-players="1">👤 1 Jogador</button>
+            <button type="button" class="seg-btn" data-players="2">👥 2 Jogadores (Tela Dividida)</button>
           </div>
         </div>
 

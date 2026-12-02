@@ -10,6 +10,7 @@ import {
   computeRaceStandings,
   createBotRacers,
   resolveCarCollisions,
+  resolvePlayerVsPlayerCollision,
   stepBotRacer,
 } from './core/ai.js';
 import {
@@ -26,6 +27,11 @@ import { createCarEffects } from './render/fx.js';
 import { createSynthAudio } from './audio/synthAudio.js';
 import { createMinimap } from './ui/minimap.js';
 
+// Register PWA Service Worker for offline installability
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
 function formatTime(seconds) {
   const safe = Math.max(0, seconds);
   const mins = Math.floor(safe / 60);
@@ -34,14 +40,16 @@ function formatTime(seconds) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
 }
 
-function formatRankTitle(rank) {
-  if (rank === 1) return '🥇 1º Lugar — Campeão!';
-  if (rank === 2) return '🥈 2º Lugar — Quase lá!';
-  if (rank === 3) return '🥉 3º Lugar — Pódio!';
-  return '🏁 4º Lugar — Bora revanche!';
+function formatRankTitle(rank, label = '') {
+  const prefix = label ? `${label}: ` : '';
+  if (rank === 1) return `🥇 ${prefix}1º Lugar — Campeão!`;
+  if (rank === 2) return `🥈 ${prefix}2º Lugar — Quase lá!`;
+  if (rank === 3) return `🥉 ${prefix}3º Lugar — Pódio!`;
+  return `🏁 ${prefix}${rank}º Lugar — Bora revanche!`;
 }
 
 // DOM Elements
+const gameRoot = document.getElementById('game-root');
 const canvas = document.getElementById('game-canvas');
 const hudTop = document.getElementById('hud-top');
 const hudBottom = document.getElementById('hud-bottom');
@@ -57,6 +65,12 @@ const driftBadgeEl = document.getElementById('drift-status-badge');
 const wrongWayBanner = document.getElementById('wrong-way-banner');
 const countdownBanner = document.getElementById('countdown-banner');
 const takedownBanner = document.getElementById('takedown-banner');
+const splitDivider = document.getElementById('split-divider');
+const hudP2Panel = document.getElementById('hud-p2-panel');
+const hudP2Pos = document.getElementById('hud-p2-pos');
+const hudP2Lap = document.getElementById('hud-p2-lap');
+const hudP2Speed = document.getElementById('hud-p2-speed');
+const touchControlsEl = document.getElementById('touch-controls');
 
 const startOverlay = document.getElementById('start-overlay');
 const finishOverlay = document.getElementById('finish-overlay');
@@ -75,7 +89,10 @@ let settings = loadSettings();
 
 // Initialize pure track, Three.js scene, and WebAudio synth
 const track = createTrack(SUNNY_VALLEY_TRACK);
-const { scene, camera, updateWorld, applyGraphicsPreset, renderFrame } = createGameScene(canvas, track);
+const { scene, camera, cameraP2, updateWorld, applyGraphicsPreset, renderFrame } = createGameScene(
+  canvas,
+  track,
+);
 const audio = createSynthAudio();
 audio.setEnabled(settings.soundEnabled);
 
@@ -93,6 +110,11 @@ const carMesh = createCarMesh({
 });
 scene.add(carMesh.root);
 
+// Player 2 sculpted coupe (visible in 2-Player Local Split-Screen mode)
+const carMeshP2 = createCarMesh({ primaryColor: '#ff5c77', accentColor: '#fef08a' });
+carMeshP2.root.visible = false;
+scene.add(carMeshP2.root);
+
 // Spawn 3 charismatic AI rival cars in 3D
 let bots = createBotRacers(track);
 const botMeshes = bots.map((b) => {
@@ -103,9 +125,12 @@ const botMeshes = bots.map((b) => {
 });
 
 const carFx = createCarEffects(scene);
+const carFxP2 = createCarEffects(scene);
 const cameraChase = createCameraChase(camera);
+const cameraChaseP2 = createCameraChase(cameraP2);
 
 let carState = createCarState(track);
+let carStateP2 = createCarState(track, { lateralOffset: 3.4 });
 let raceActive = false;
 let raceStartedOnce = false;
 let countdownTimer = 0;
@@ -117,6 +142,10 @@ carMesh.syncFromState(carState);
 cameraChase.snap(carState);
 updateWorld(0, carState.x, carState.z);
 
+function isSplitScreen() {
+  return settings.players === 2;
+}
+
 // --- Customization & Settings UI Sync ---
 function syncSettingsUI() {
   const carSpec = CAR_PRESETS[settings.carPreset];
@@ -125,12 +154,20 @@ function syncSettingsUI() {
   selectedCarNameEl.textContent = carSpec.name;
   selectedGraphicsLabelEl.textContent = gfxSpec.label;
   carMesh.setColors(carSpec.primaryColor, carSpec.accentColor);
+
+  // Give P2 a contrasting color automatically if P1 picked coral
+  const p2Spec = settings.carPreset === 'coral' ? CAR_PRESETS.cobalt : CAR_PRESETS.coral;
+  carMeshP2.setColors(p2Spec.primaryColor, p2Spec.accentColor);
+
   applyGraphicsPreset(gfxSpec, trackMesh);
   audio.setEnabled(settings.soundEnabled);
   btnToggleSound.textContent = settings.soundEnabled ? '🔊' : '🔇';
 
   document.querySelectorAll('#car-color-picker .swatch').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.car === settings.carPreset);
+  });
+  document.querySelectorAll('#players-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.players) === settings.players);
   });
   document.querySelectorAll('#difficulty-picker .seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.difficulty === settings.difficulty);
@@ -144,6 +181,13 @@ document.getElementById('car-color-picker').addEventListener('click', (e) => {
   const btn = e.target.closest('.swatch');
   if (!btn || !CAR_PRESETS[btn.dataset.car]) return;
   settings = saveSettings({ ...settings, carPreset: btn.dataset.car });
+  syncSettingsUI();
+});
+
+document.getElementById('players-picker').addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.players) return;
+  settings = saveSettings({ ...settings, players: Number(btn.dataset.players) });
   syncSettingsUI();
 });
 
@@ -169,29 +213,42 @@ btnToggleSound.addEventListener('click', () => {
 
 syncSettingsUI();
 
-// Keyboard input state
-const input = {
-  forward: false,
-  backward: false,
-  left: false,
-  right: false,
-  drift: false,
-};
+// Keyboard & Touch input state (P1 + P2)
+const input = { forward: false, backward: false, left: false, right: false, drift: false };
+const inputP2 = { forward: false, backward: false, left: false, right: false, drift: false };
 
 function clearInputs() {
-  input.forward = false;
-  input.backward = false;
-  input.left = false;
-  input.right = false;
-  input.drift = false;
+  for (const pad of [input, inputP2]) {
+    pad.forward = false;
+    pad.backward = false;
+    pad.left = false;
+    pad.right = false;
+    pad.drift = false;
+  }
 }
 
 function setKey(code, pressed) {
-  if (code === 'KeyW' || code === 'ArrowUp') input.forward = pressed;
-  if (code === 'KeyS' || code === 'ArrowDown') input.backward = pressed;
-  if (code === 'KeyA' || code === 'ArrowLeft') input.left = pressed;
-  if (code === 'KeyD' || code === 'ArrowRight') input.right = pressed;
-  if (code === 'Space') input.drift = pressed;
+  if (isSplitScreen()) {
+    // 2P Split-Screen: P1 = WASD + Space | P2 = Arrow Keys + Enter/ShiftRight
+    if (code === 'KeyW') input.forward = pressed;
+    if (code === 'KeyS') input.backward = pressed;
+    if (code === 'KeyA') input.left = pressed;
+    if (code === 'KeyD') input.right = pressed;
+    if (code === 'Space') input.drift = pressed;
+
+    if (code === 'ArrowUp') inputP2.forward = pressed;
+    if (code === 'ArrowDown') inputP2.backward = pressed;
+    if (code === 'ArrowLeft') inputP2.left = pressed;
+    if (code === 'ArrowRight') inputP2.right = pressed;
+    if (code === 'Enter' || code === 'ShiftRight') inputP2.drift = pressed;
+  } else {
+    // 1P Mode: WASD or Arrow Keys both drive P1!
+    if (code === 'KeyW' || code === 'ArrowUp') input.forward = pressed;
+    if (code === 'KeyS' || code === 'ArrowDown') input.backward = pressed;
+    if (code === 'KeyA' || code === 'ArrowLeft') input.left = pressed;
+    if (code === 'KeyD' || code === 'ArrowRight') input.right = pressed;
+    if (code === 'Space') input.drift = pressed;
+  }
 }
 
 window.addEventListener('keydown', (e) => {
@@ -206,6 +263,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyC') {
     cameraChase.toggleMode();
+    cameraChaseP2.toggleMode();
   }
   if (e.code === 'Escape' && raceStartedOnce && !carState.finished) {
     if (raceActive) {
@@ -222,17 +280,43 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('blur', clearInputs);
 
+// Touch controls binding for mobile/tablets
+if (touchControlsEl) {
+  touchControlsEl.querySelectorAll('.touch-btn').forEach((btn) => {
+    const key = btn.dataset.touch;
+    const onDown = (e) => {
+      e.preventDefault();
+      input[key] = true;
+    };
+    const onUp = (e) => {
+      e.preventDefault();
+      input[key] = false;
+    };
+    btn.addEventListener('pointerdown', onDown);
+    btn.addEventListener('pointerup', onUp);
+    btn.addEventListener('pointerleave', onUp);
+    btn.addEventListener('pointercancel', onUp);
+  });
+}
+
 function startNewRace() {
   audio.unlock();
-  carState = createCarState(track);
+  const split = isSplitScreen();
+  carState = createCarState(track, { lateralOffset: split ? -3.4 : 0 });
+  carStateP2 = createCarState(track, { lateralOffset: 3.4 });
   bots = createBotRacers(track);
+
   carMesh.syncFromState(carState);
+  carMeshP2.root.visible = split;
+  carMeshP2.syncFromState(carStateP2);
   bots.forEach((b, i) => botMeshes[i].syncFromState(b));
+
   cameraChase.snap(carState);
+  cameraChaseP2.snap(carStateP2);
 
   raceActive = true;
   raceStartedOnce = true;
-  countdownTimer = 2.4; // Crisp 3-2-1-JÁ! countdown
+  countdownTimer = 2.4;
   lastCountdownInt = 4;
   btnStart.textContent = '🏁 LARGAR AGORA!';
 
@@ -240,6 +324,10 @@ function startNewRace() {
   finishOverlay.classList.add('hidden');
   hudTop.classList.remove('hud-hidden');
   hudBottom.classList.remove('hud-hidden');
+  touchControlsEl?.classList.remove('hud-hidden');
+  splitDivider.classList.toggle('hidden', !split);
+  hudP2Panel.classList.toggle('hidden', !split);
+  gameRoot.classList.toggle('split-mode', split);
   wrongWayBanner.classList.add('hidden');
   driftBadgeEl.classList.add('hidden');
 }
@@ -254,6 +342,11 @@ function openSettingsPause() {
 
 function resumeRace() {
   audio.unlock();
+  const split = isSplitScreen();
+  carMeshP2.root.visible = split;
+  splitDivider.classList.toggle('hidden', !split);
+  hudP2Panel.classList.toggle('hidden', !split);
+  gameRoot.classList.toggle('split-mode', split);
   raceActive = true;
   startOverlay.classList.add('hidden');
   hudTop.classList.remove('hud-hidden');
@@ -261,7 +354,7 @@ function resumeRace() {
 }
 
 btnStart.addEventListener('click', () => {
-  if (raceStartedOnce && !carState.finished) {
+  if (raceStartedOnce && !carState.finished && !carStateP2.finished) {
     resumeRace();
   } else {
     startNewRace();
@@ -269,6 +362,21 @@ btnStart.addEventListener('click', () => {
 });
 btnRestart.addEventListener('click', startNewRace);
 btnOpenSettings.addEventListener('click', openSettingsPause);
+
+function handleCollisionFeedback(collision, fxEngine) {
+  if (collision.takedowns.length > 0) {
+    for (const td of collision.takedowns) {
+      fxEngine.triggerExplosion(td.x, td.y, td.z);
+      audio.playTakedown();
+      takedownBanner.textContent = `💥 TAKEDOWN! ${td.bot.name.toUpperCase()} DESTRUÍDO!`;
+      takedownBanner.classList.remove('hidden');
+      takedownBannerTimer = 1.8;
+    }
+  } else if (collision.bumped && carBumpCooldown === 0) {
+    audio.playWallBump(0.55);
+    carBumpCooldown = 0.22;
+  }
+}
 
 // Fixed-timestep simulation loop + live FPS meter
 const FIXED_DT = 1 / 60;
@@ -281,7 +389,6 @@ function renderLoop(now) {
   const frameDt = Math.min(0.05, (now - lastTimestamp) / 1000);
   lastTimestamp = now;
 
-  // FPS counter updated every 0.4s
   fpsFrames += 1;
   fpsAccum += frameDt;
   if (fpsAccum >= 0.4) {
@@ -290,8 +397,9 @@ function renderLoop(now) {
     fpsAccum = 0;
   }
 
+  const split = isSplitScreen();
+
   if (raceActive) {
-    // Handle 3-2-1-JÁ! countdown before unlocking throttle
     if (countdownTimer > 0) {
       countdownTimer = Math.max(0, countdownTimer - frameDt);
       const stepNum = Math.ceil(countdownTimer / 0.8);
@@ -309,6 +417,7 @@ function renderLoop(now) {
       }
       updateWorld(frameDt, carState.x, carState.z);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+      if (split) cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       audio.update(carState, false);
     } else {
       if (takedownBannerTimer > 0) {
@@ -322,40 +431,57 @@ function renderLoop(now) {
       accumulator += frameDt;
       while (accumulator >= FIXED_DT) {
         stepCarPhysics(carState, input, track, FIXED_DT, DEFAULT_CAR_CONFIG);
+        if (split) {
+          stepCarPhysics(carStateP2, inputP2, track, FIXED_DT, DEFAULT_CAR_CONFIG);
+        }
         for (const bot of bots) {
           stepBotRacer(bot, carState, track, FIXED_DT, settings.difficulty);
         }
-        const collision = resolveCarCollisions(carState, bots, track);
-        if (collision.takedowns.length > 0) {
-          for (const td of collision.takedowns) {
-            carFx.triggerExplosion(td.x, td.y, td.z);
-            audio.playTakedown();
-            takedownBanner.textContent = `💥 TAKEDOWN! ${td.bot.name.toUpperCase()} DESTRUÍDO!`;
-            takedownBanner.classList.remove('hidden');
-            takedownBannerTimer = 1.8;
+
+        handleCollisionFeedback(resolveCarCollisions(carState, bots, track), carFx);
+        if (split) {
+          handleCollisionFeedback(resolveCarCollisions(carStateP2, bots, track), carFxP2);
+          if (resolvePlayerVsPlayerCollision(carState, carStateP2) && carBumpCooldown === 0) {
+            audio.playWallBump(0.6);
+            carBumpCooldown = 0.22;
           }
-        } else if (collision.bumped && carBumpCooldown === 0) {
-          audio.playWallBump(0.55);
-          carBumpCooldown = 0.22;
         }
         accumulator -= FIXED_DT;
       }
 
       carMesh.syncFromState(carState);
-      bots.forEach((b, i) => botMeshes[i].syncFromState(b));
       carFx.update(frameDt, carState);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+
+      if (split) {
+        carMeshP2.syncFromState(carStateP2);
+        carFxP2.update(frameDt, carStateP2);
+        cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+      }
+
+      bots.forEach((b, i) => botMeshes[i].syncFromState(b));
       updateWorld(frameDt, carState.x, carState.z);
       audio.update(carState, true);
 
       // Standings & HUD update
-      const { playerRank } = computeRaceStandings(carState, bots);
-      posValueEl.textContent = `${playerRank}º / ${bots.length + 1}`;
+      const totalRacers = bots.length + (split ? 2 : 1);
+      const { playerRank, player2Rank } = computeRaceStandings(
+        carState,
+        bots,
+        split ? carStateP2 : null,
+      );
+      posValueEl.textContent = `${playerRank}º / ${totalRacers}`;
       speedValueEl.textContent = String(speedToKmh(carState.speed));
       speedometerEl.classList.toggle('boosting', carState.boostActive);
       lapValueEl.textContent = `${carState.lap} / ${carState.totalLaps}`;
       timeValueEl.textContent = formatTime(carState.totalTime);
       wrongWayBanner.classList.toggle('hidden', !carState.wrongWay);
+
+      if (split) {
+        hudP2Pos.textContent = `${player2Rank}º / ${totalRacers}`;
+        hudP2Lap.textContent = `V ${carStateP2.lap}/${carStateP2.totalLaps}`;
+        hudP2Speed.textContent = String(speedToKmh(carStateP2.speed));
+      }
 
       // Drift / Mini-Turbo HUD bar & badge
       if (carState.boostActive) {
@@ -391,20 +517,25 @@ function renderLoop(now) {
         driftBadgeEl.classList.remove('turbo-active');
       }
 
-      if (carState.finished) {
+      if (carState.finished || (split && carStateP2.finished)) {
         raceActive = false;
         audio.update(carState, false);
         audio.playVictoryFanfare();
         driftBadgeEl.classList.add('hidden');
-        finishRankEl.textContent = formatRankTitle(playerRank);
-        finishTotalEl.textContent = formatTime(carState.totalTime);
-        finishBestEl.textContent = formatTime(carState.bestLapTime ?? carState.totalTime);
+        const winnerIsP2 = split && carStateP2.finished && !carState.finished;
+        finishRankEl.textContent = winnerIsP2
+          ? formatRankTitle(player2Rank, 'J2')
+          : formatRankTitle(playerRank, split ? 'J1' : '');
+        const winState = winnerIsP2 ? carStateP2 : carState;
+        finishTotalEl.textContent = formatTime(winState.totalTime);
+        finishBestEl.textContent = formatTime(winState.bestLapTime ?? winState.totalTime);
         finishOverlay.classList.remove('hidden');
       }
     }
   } else {
     updateWorld(frameDt, carState.x, carState.z);
     cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+    if (split) cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
     audio.update(carState, false);
   }
 
@@ -413,10 +544,11 @@ function renderLoop(now) {
   }
   if (minimap && raceActive) {
     const carColor = CAR_PRESETS[settings.carPreset]?.primaryColor || '#38bdf8';
-    minimap.draw(carState, bots, carColor);
+    const allBots = split ? [...bots, { ...carStateP2, primaryColor: '#ff5c77' }] : bots;
+    minimap.draw(carState, allBots, carColor);
   }
 
-  renderFrame();
+  renderFrame(split && raceActive);
   requestAnimationFrame(renderLoop);
 }
 

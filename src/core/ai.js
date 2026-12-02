@@ -300,15 +300,48 @@ export function resolveCarCollisions(playerState, bots, track = null) {
 }
 
 /**
- * Computes sorted standings (1st..4th) and player's 1-based rank.
+ * Computes sorted standings (1st..N) including optional Player 2 in Split-Screen mode.
  */
-export function computeRaceStandings(playerState, bots) {
+export function computeRaceStandings(playerState, bots, player2State = null) {
   const entries = [
-    { id: 'player', name: 'Você (LUMAIRAM)', isPlayer: true, distance: getRaceDistance(playerState), state: playerState },
+    { id: 'player', name: 'J1 (LUMAIRAM)', isPlayer: true, distance: getRaceDistance(playerState), state: playerState },
+    ...(player2State
+      ? [{ id: 'player2', name: 'J2 (LUMAIRAM)', isPlayer2: true, distance: getRaceDistance(player2State), state: player2State }]
+      : []),
     ...bots.map((b) => ({ id: b.id, name: b.name, isPlayer: false, distance: getRaceDistance(b), state: b })),
   ];
 
   entries.sort((a, b) => b.distance - a.distance);
   const playerRank = entries.findIndex((e) => e.isPlayer) + 1;
-  return { entries, playerRank };
+  const player2Rank = player2State ? entries.findIndex((e) => e.isPlayer2) + 1 : null;
+  return { entries, playerRank, player2Rank };
+}
+
+/**
+ * Elastic two-way bump between Player 1 and Player 2 in local Split-Screen mode.
+ */
+export function resolvePlayerVsPlayerCollision(p1, p2) {
+  const minDist = 3.05;
+  const dx = p1.x - p2.x;
+  const dz = p1.z - p2.z;
+  const distSq = dx * dx + dz * dz;
+  if (distSq <= 0.0001 || distSq >= minDist * minDist) return false;
+
+  const dist = Math.sqrt(distSq);
+  const nx = dx / dist;
+  const nz = dz / dist;
+  const halfOverlap = (minDist - dist) * 0.55;
+
+  p1.x += nx * halfOverlap;
+  p1.z += nz * halfOverlap;
+  p2.x -= nx * halfOverlap;
+  p2.z -= nz * halfOverlap;
+
+  p1.vx = (p1.vx || 0) + nx * 5.5;
+  p1.vz = (p1.vz || 0) + nz * 5.5;
+  p2.vx = (p2.vx || 0) - nx * 5.5;
+  p2.vz = (p2.vz || 0) - nz * 5.5;
+  p1.wallHitImpact = Math.max(p1.wallHitImpact || 0, 0.45);
+  p2.wallHitImpact = Math.max(p2.wallHitImpact || 0, 0.45);
+  return true;
 }

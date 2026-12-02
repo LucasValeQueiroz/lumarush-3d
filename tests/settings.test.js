@@ -30,7 +30,7 @@ test('normalizeSettings falls back to safe defaults for invalid values', () => {
 
 test('saveSettings and loadSettings round-trip valid customization choices', () => {
   const storage = createMemoryStorage();
-  const custom = { carPreset: 'coral', graphics: 'ultra', difficulty: 'kids', soundEnabled: false };
+  const custom = { carPreset: 'coral', graphics: 'ultra', difficulty: 'kids', players: 2, soundEnabled: false };
 
   saveSettings(custom, storage);
   const loaded = loadSettings(storage);

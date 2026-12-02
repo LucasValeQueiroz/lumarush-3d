@@ -40,6 +40,12 @@ export function createGameScene(canvas, track) {
     0.2,
     820,
   );
+  const cameraP2 = new THREE.PerspectiveCamera(
+    64,
+    (window.innerWidth * 0.5) / window.innerHeight,
+    0.2,
+    820,
+  );
 
   // Warm Pixar 3-point sunlight + subtle rim fill light
   const hemiLight = new THREE.HemisphereLight('#d6f1ff', '#5cb83c', 1.05);
@@ -243,7 +249,45 @@ export function createGameScene(canvas, track) {
     composer.setSize(window.innerWidth, window.innerHeight);
   }
 
-  function renderFrame() {
+  function renderFrame(splitScreen = false) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (splitScreen) {
+      const halfW = Math.floor(w / 2);
+      const splitAspect = Math.max(0.4, halfW / Math.max(1, h));
+      if (Math.abs(camera.aspect - splitAspect) > 0.01) {
+        camera.aspect = splitAspect;
+        camera.updateProjectionMatrix();
+      }
+      if (Math.abs(cameraP2.aspect - splitAspect) > 0.01) {
+        cameraP2.aspect = splitAspect;
+        cameraP2.updateProjectionMatrix();
+      }
+
+      renderer.setScissorTest(true);
+      // Left viewport: Player 1
+      renderer.setViewport(0, 0, halfW, h);
+      renderer.setScissor(0, 0, halfW, h);
+      renderer.render(scene, camera);
+
+      // Right viewport: Player 2
+      renderer.setViewport(halfW, 0, w - halfW, h);
+      renderer.setScissor(halfW, 0, w - halfW, h);
+      renderer.render(scene, cameraP2);
+
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, w, h);
+      return;
+    }
+
+    const fullAspect = w / Math.max(1, h);
+    if (Math.abs(camera.aspect - fullAspect) > 0.01) {
+      camera.aspect = fullAspect;
+      camera.updateProjectionMatrix();
+    }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, w, h);
+
     if (bloomEnabled) {
       composer.render();
     } else {
@@ -254,6 +298,8 @@ export function createGameScene(canvas, track) {
   function handleResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    cameraP2.aspect = (window.innerWidth * 0.5) / window.innerHeight;
+    cameraP2.updateProjectionMatrix();
     const pr = Math.min(window.devicePixelRatio || 1, currentPixelRatioCap);
     renderer.setPixelRatio(pr);
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -266,6 +312,7 @@ export function createGameScene(canvas, track) {
     renderer,
     scene,
     camera,
+    cameraP2,
     updateWorld,
     applyGraphicsPreset,
     renderFrame,
