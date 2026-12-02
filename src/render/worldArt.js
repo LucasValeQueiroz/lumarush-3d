@@ -8,6 +8,8 @@ import * as THREE from 'three';
  * Every prop is mathematically checked against all track samples to guarantee zero road invasion.
  */
 
+export const GROUND_Y = -0.35;
+
 export function isNearTrack(track, x, z, minDist) {
   const minDistSq = minDist * minDist;
   for (let k = 0; k < track.samples.length; k++) {
@@ -259,23 +261,24 @@ export function addPixarVegetation(scene, detailGroup, track) {
         }
       }
 
-      tree.position.set(tx, Math.max(-0.25, s.y - 0.35), tz);
+      // Always plant firmly in the meadow ground (never float beside elevated track hills!)
+      tree.position.set(tx, GROUND_Y - 0.08, tz);
       tree.scale.setScalar(scale);
       tree.rotation.y = hash * 0.65;
       scene.add(tree);
     }
   }
 
-  // 2. Roadside flowering bushes & sculpted rock clusters (detailGroup -> toggled off in Potato mode)
+  // 2. Roadside flowering bushes & sculpted rock clusters firmly grounded on meadow
   const bushStep = 5;
   for (let i = 2; i < track.samples.length; i += bushStep) {
     const s = track.samples[i];
     const side = i % 2 === 0 ? 1 : -1;
-    const dist = track.halfWidth + 4.8 + (i % 3) * 1.4;
+    const dist = track.halfWidth + 5.2 + (i % 3) * 1.4;
     const bx = s.x + s.rx * side * dist;
     const bz = s.z + s.rz * side * dist;
 
-    if (isNearTrack(track, bx, bz, track.halfWidth + 4.4)) continue;
+    if (isNearTrack(track, bx, bz, track.halfWidth + 4.8)) continue;
 
     if (i % 4 === 0) {
       const cluster = new THREE.Group();
@@ -286,7 +289,7 @@ export function addPixarVegetation(scene, detailGroup, track) {
       r2.scale.set(0.75, 0.5, 0.7);
       r2.position.set(0.95, -0.1, 0.4);
       cluster.add(r1, r2);
-      cluster.position.set(bx, Math.max(-0.05, s.y - 0.08), bz);
+      cluster.position.set(bx, GROUND_Y + 0.22, bz);
       cluster.rotation.y = i * 0.7;
       detailGroup.add(cluster);
     } else {
@@ -312,7 +315,7 @@ export function addPixarVegetation(scene, detailGroup, track) {
         bush.add(flower);
       }
 
-      bush.position.set(bx, Math.max(-0.25, s.y - 0.3), bz);
+      bush.position.set(bx, GROUND_Y - 0.05, bz);
       detailGroup.add(bush);
     }
   }

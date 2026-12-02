@@ -1,18 +1,22 @@
 import * as THREE from 'three';
 
 /**
- * Lightweight InstancedMesh particle effects for Space-bar Drift (sparks + tire smoke)
- * and Mini-Turbo Boost (dual exhaust flames).
+ * Lightweight InstancedMesh particle & decal effects:
+ * - Space-bar Drift sparks (orange/gold -> electric blue) & white tire smoke
+ * - Persistent dark rubber tire skid marks laid down on the asphalt while drifting
+ * - Wall-scrape impact sparks along the colliding car side
+ * - Mini-Turbo / Boost Pad dual cyan exhaust flames
  */
 export function createCarEffects(scene) {
-  const SPARK_COUNT = 48;
-  const SMOKE_COUNT = 32;
-  const FLAME_COUNT = 20;
+  const SPARK_COUNT = 56;
+  const SMOKE_COUNT = 34;
+  const FLAME_COUNT = 22;
+  const SKID_COUNT = 200;
 
   const dummy = new THREE.Object3D();
 
-  // 1. Drift sparks (gold -> electric blue at level 2)
-  const sparkGeo = new THREE.BoxGeometry(0.16, 0.16, 0.42);
+  // 1. Drift & wall-scrape sparks
+  const sparkGeo = new THREE.BoxGeometry(0.16, 0.16, 0.44);
   const sparkMat = new THREE.MeshBasicMaterial({
     color: '#fde047',
     transparent: true,
@@ -70,7 +74,32 @@ export function createCarEffects(scene) {
   }));
   let flameCursor = 0;
 
+  // 4. Persistent dark rubber tire skid marks on asphalt (ring buffer)
+  const skidGeo = new THREE.PlaneGeometry(0.34, 1.05);
+  skidGeo.rotateX(-Math.PI / 2);
+  const skidMat = new THREE.MeshBasicMaterial({
+    color: '#0f172a',
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const skidMesh = new THREE.InstancedMesh(skidGeo, skidMat, SKID_COUNT);
+  skidMesh.frustumCulled = false;
+  // Initialize all skid instances hidden
+  dummy.scale.setScalar(0);
+  dummy.updateMatrix();
+  for (let i = 0; i < SKID_COUNT; i++) {
+    skidMesh.setMatrixAt(i, dummy.matrix);
+  }
+  skidMesh.instanceMatrix.needsUpdate = true;
+  scene.add(skidMesh);
+  let skidCursor = 0;
+
   let spawnAccum = 0;
+  let skidAccum = 0;
 
   function spawnSpark(x, y, z, vx, vy, vz) {
     const p = sparks[sparkCursor];
@@ -97,6 +126,16 @@ export function createCarEffects(scene) {
     p.yaw = yaw;
   }
 
+  function stampSkidMark(x, y, z, yaw) {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    skidMesh.setMatrixAt(skidCursor, dummy.matrix);
+    skidCursor = (skidCursor + 1) % SKID_COUNT;
+    skidMesh.instanceMatrix.needsUpdate = true;
+  }
+
   function update(dt, carState) {
     const visualHeading = carState.heading + carState.driftAngle;
     const fx = Math.sin(visualHeading);
@@ -104,13 +143,29 @@ export function createCarEffects(scene) {
     const rx = -fz;
     const rz = fx;
 
+    // Lay down persistent rubber skid marks behind both rear wheels during Drift
+    if (carState.drifting && carState.speed > 12) {
+      skidAccum += dt;
+      if (skidAccum >= 0.028) {
+        skidAccum = 0;
+        for (const side of [-1.05, 1.05]) {
+          const wx = carState.x - fx * 1.25 + rx * side;
+          const wy = carState.y + 0.02;
+          const wz = carState.z - fz * 1.25 + rz * side;
+          stampSkidMark(wx, wy, wz, visualHeading);
+        }
+      }
+    }
+
     spawnAccum += dt;
     if (spawnAccum >= 0.018) {
       spawnAccum = 0;
 
       // Drift sparks & smoke from both rear wheels
       if (carState.drifting) {
-        sparkMat.color.set(carState.driftLevel >= 2 ? '#38bdf8' : carState.driftLevel === 1 ? '#facc15' : '#fb923c');
+        sparkMat.color.set(
+          carState.driftLevel >= 2 ? '#38bdf8' : carState.driftLevel === 1 ? '#facc15' : '#fb923c',
+        );
 
         for (const side of [-1.05, 1.05]) {
           const wx = carState.x - fx * 1.35 + rx * side;
@@ -136,6 +191,25 @@ export function createCarEffects(scene) {
               -fz * 3 + (Math.random() - 0.5) * 2,
             );
           }
+        }
+      }
+
+      // Metallic sparks on wall impact
+      if (carState.wallHitImpact > 0.22 && carState.wallHitSide) {
+        sparkMat.color.set('#fde047');
+        const side = carState.wallHitSide * 1.15;
+        const sx = carState.x + rx * side;
+        const sy = carState.y + 0.55;
+        const sz = carState.z + rz * side;
+        for (let k = 0; k < 2; k++) {
+          spawnSpark(
+            sx,
+            sy,
+            sz,
+            -fx * 9 - rx * carState.wallHitSide * 4 + (Math.random() - 0.5) * 4,
+            2.5 + Math.random() * 3.5,
+            -fz * 9 - rz * carState.wallHitSide * 4 + (Math.random() - 0.5) * 4,
+          );
         }
       }
 

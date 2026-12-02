@@ -108,7 +108,6 @@ function buildRibbonMesh(samples, leftOffset, rightOffset, yOffset, material) {
 function buildBarrierWall(samples, lateralOffset, colorHex) {
   const n = samples.length;
   const height = 0.95;
-  const skirtDepth = 0.65;
   const positions = [];
   const indices = [];
 
@@ -116,7 +115,8 @@ function buildBarrierWall(samples, lateralOffset, colorHex) {
     const s = samples[i % n];
     const x = s.x + s.rx * lateralOffset;
     const z = s.z + s.rz * lateralOffset;
-    const y0 = s.y - skirtDepth;
+    // Extend barrier foundation all the way below meadow ground (-0.55) so elevated hills never float!
+    const y0 = Math.min(-0.55, s.y - 0.65);
     const y1 = s.y + height;
 
     positions.push(x, y0, z, x, y1, z);
@@ -302,21 +302,21 @@ function addRoadsideBillboards(group, track) {
     { frac: 0.84, side: 1, text: '★ VALE ENSOLARADO ★' },
   ];
 
-  const postGeo = new THREE.CylinderGeometry(0.18, 0.22, 4.2, 8);
+  const postGeo = new THREE.CylinderGeometry(0.18, 0.22, 6.2, 8);
   const postMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.5 });
   const frameMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
 
   for (const cfg of signs) {
     const idx = Math.floor(cfg.frac * track.samples.length) % track.samples.length;
     const s = track.samples[idx];
-    const dist = track.halfWidth + 3.8;
+    const dist = track.halfWidth + 4.0;
 
     const board = new THREE.Group();
     const p1 = new THREE.Mesh(postGeo, postMat);
-    p1.position.set(-3.2, 2.1, 0);
+    p1.position.set(-3.2, 1.3, 0);
     p1.castShadow = true;
     const p2 = new THREE.Mesh(postGeo, postMat);
-    p2.position.set(3.2, 2.1, 0);
+    p2.position.set(3.2, 1.3, 0);
     p2.castShadow = true;
     board.add(p1, p2);
 
