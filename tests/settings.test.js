@@ -51,6 +51,11 @@ test('graphics presets scale monotonically from potato ("Tá Liso") up to ultra 
   }
   assert.equal(GRAPHICS_PRESETS.potato.shadows, false);
   assert.equal(GRAPHICS_PRESETS.potato.foliageDetail, false);
+  assert.equal(GRAPHICS_PRESETS.potato.grassCount, 0);
+  assert.equal(GRAPHICS_PRESETS.medium.physicalSky, true);
+  assert.equal(GRAPHICS_PRESETS.medium.pbrRoad, true);
+  assert.ok(GRAPHICS_PRESETS.medium.grassCount >= 3000);
   assert.equal(GRAPHICS_PRESETS.ultra.bloom, true);
   assert.equal(GRAPHICS_PRESETS.ultra.shadowMapSize, 4096);
+  assert.ok(GRAPHICS_PRESETS.ultra.grassCount >= 12000);
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAsphaltNormalMap, createAsphaltRoughnessMap } from './pbrTextures.js';
 
 /**
  * Generates procedural 3D road geometry, red/white racing curbs, colorful
@@ -9,15 +10,25 @@ export function buildTrackMesh(track) {
   const samples = track.samples;
   const n = samples.length;
 
-  // 1. Procedural asphalt texture with crisp center dashed line
+  // 1. Procedural asphalt texture + optional Forza PBR Normal & Roughness maps
   const roadTex = createRoadTexture();
-  roadTex.repeat.set(1, Math.round(track.totalLength / 10));
+  const roadRepeatY = Math.round(track.totalLength / 10);
+  roadTex.repeat.set(1, roadRepeatY);
 
-  const roadMesh = buildRibbonMesh(samples, -(track.halfWidth + 0.15), track.halfWidth + 0.15, 0.06, new THREE.MeshStandardMaterial({
+  const normalMap = createAsphaltNormalMap(256);
+  normalMap.repeat.set(3, roadRepeatY * 2);
+
+  const roughnessMap = createAsphaltRoughnessMap(256);
+  roughnessMap.repeat.set(1, roadRepeatY);
+
+  const roadMat = new THREE.MeshStandardMaterial({
     map: roadTex,
-    roughness: 0.82,
-    metalness: 0.05,
-  }));
+    roughness: 0.78,
+    metalness: 0.08,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+  });
+
+  const roadMesh = buildRibbonMesh(samples, -(track.halfWidth + 0.15), track.halfWidth + 0.15, 0.06, roadMat);
   roadMesh.receiveShadow = true;
   group.add(roadMesh);
 
@@ -57,8 +68,17 @@ export function buildTrackMesh(track) {
   group.userData.setAnisotropy = (value) => {
     roadTex.anisotropy = value;
     curbTex.anisotropy = value;
+    normalMap.anisotropy = value;
+    roughnessMap.anisotropy = value;
     roadTex.needsUpdate = true;
     curbTex.needsUpdate = true;
+  };
+
+  group.userData.setPbrEnabled = (enabled) => {
+    roadMat.normalMap = enabled ? normalMap : null;
+    roadMat.roughnessMap = enabled ? roughnessMap : null;
+    roadMat.roughness = enabled ? 0.85 : 0.82;
+    roadMat.needsUpdate = true;
   };
 
   group.userData.updateAnimations = (dt) => {
