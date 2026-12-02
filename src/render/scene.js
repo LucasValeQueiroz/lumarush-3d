@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { Sky } from 'three/addons/objects/Sky.js';
 import {
   addAlpineRangeAndHills,
   addPixarVegetation,
   addValleyLandmarks,
 } from './worldArt.js';
+import { createGrassField } from './grassField.js';
 
 /**
  * Sets up the Pixar-inspired sunny daylight Three.js scene:
@@ -63,9 +65,24 @@ export function createGameScene(canvas, track) {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  // 1. Pixar Gradient Sky Dome + Sun
+  // 1. Dual Sky System: lightweight gradient skydome (Potato/Low) + physical Rayleigh/Mie Sky (Medium/High/Ultra Forza)
   const skyDome = createSkyDome();
   scene.add(skyDome);
+
+  const physicalSky = new Sky();
+  physicalSky.scale.setScalar(1800);
+  const skyUniforms = physicalSky.material.uniforms;
+  skyUniforms.turbidity.value = 2.2;
+  skyUniforms.rayleigh.value = 2.4;
+  skyUniforms.mieCoefficient.value = 0.002;
+  skyUniforms.mieDirectionalG.value = 0.76;
+  const sunDir = new THREE.Vector3();
+  const phi = THREE.MathUtils.degToRad(90 - 15);
+  const theta = THREE.MathUtils.degToRad(138);
+  sunDir.setFromSphericalCoords(1, phi, theta);
+  skyUniforms.sunPosition.value.copy(sunDir);
+  physicalSky.visible = false;
+  scene.add(physicalSky);
 
   const sunGroup = createStylizedSun();
   sunGroup.position.set(220, 185, 240);
@@ -97,6 +114,9 @@ export function createGameScene(canvas, track) {
   // 5. Landmarks (reflective turquoise lake, LUMAIRAM grandstands, spinning windmill, birds)
   const landmarks = addValleyLandmarks(scene, detailFoliageGroup, track);
 
+  // 5b. Scalable wind-animated 3D grass field (0 in Potato/Low -> 3,500 GTX 1050 Ti -> 14,000 ULTRA RTX)
+  const grassField = createGrassField(scene, track);
+
   // 6. Animated drifting clouds & festive hot-air balloons
   const clouds = addFluffyClouds(scene);
   const balloons = addHotAirBalloons(detailFoliageGroup);
@@ -121,9 +141,9 @@ export function createGameScene(canvas, track) {
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.42,
-    0.55,
-    0.78,
+    0.26,
+    0.45,
+    1.05,
   );
   composer.addPass(renderPass);
   composer.addPass(bloomPass);
@@ -136,6 +156,8 @@ export function createGameScene(canvas, track) {
 
     // Keep skydome centered on player so horizon never clips
     skyDome.position.set(carX, 0, carZ);
+    physicalSky.position.set(carX, 0, carZ);
+    grassField.update(dt);
 
     // Follow player with directional shadow camera
     sunLight.position.set(carX + 52, 88, carZ + 42);
@@ -192,17 +214,26 @@ export function createGameScene(canvas, track) {
     }
     renderer.shadowMap.needsUpdate = true;
 
-    // Reflections (PMREM environment map) & detail foliage toggle
+    // Reflections (PMREM), physical Rayleigh Sky, 3D grass density & detail foliage toggle
     scene.environment = preset.envMap ? envRT.texture : null;
+    physicalSky.visible = Boolean(preset.physicalSky);
+    skyDome.visible = !preset.physicalSky;
+    sunGroup.visible = !preset.physicalSky;
+    renderer.toneMappingExposure = preset.physicalSky ? 0.78 : 1.14;
+    sunLight.intensity = preset.physicalSky ? 2.55 : 2.05;
     detailFoliageGroup.visible = preset.foliageDetail !== false;
+    grassField.setGrassCount(preset.grassCount ?? 0);
 
-    // Anisotropic filtering on road & meadow textures
+    // Anisotropic filtering & Forza PBR asphalt normal/roughness maps
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const targetAniso = Math.min(maxAniso, preset.anisotropy ?? 4);
     meadowTex.anisotropy = targetAniso;
     meadowTex.needsUpdate = true;
     if (trackMesh && typeof trackMesh.userData.setAnisotropy === 'function') {
       trackMesh.userData.setAnisotropy(targetAniso);
+    }
+    if (trackMesh && typeof trackMesh.userData.setPbrEnabled === 'function') {
+      trackMesh.userData.setPbrEnabled(Boolean(preset.pbrRoad));
     }
 
     // Ultra Forza Bloom post-processing
