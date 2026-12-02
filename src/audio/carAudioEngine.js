@@ -1,13 +1,17 @@
 /**
- * Procedural Flat-6 Boxer Sports Car Audio Engine (Web Audio API).
- * Zero external MP3/WAV samples — 100% synthesized in real time:
- *  1. Layered Flat-6 Boxer Engine (detuned dual sawtooth + 1.5x fifth harmonic
- *     triangle + 0.5x sub-oscillator + idle-rumble LFO + WaveShaper exhaust
- *     saturation + dynamic throttle-responsive Low-Pass filter).
- *  2. 6-Speed PDK-style Gear Shifts + High-RPM Throttle Lift-Off Backfire Pops.
- *  3. Dual-Resonant Band-Pass Tire Screech (reacts to drift, brake & speed).
- *  4. High-Speed Wind / Road Noise Immersion Layer.
- *  5. Punctual Events: Metallic/Sub Impact, Dual-Tone Major-Third GT Horn (H),
+ * Procedural Flat-6 Boxer Sports Car Audio Engine (Web Audio API — Ultra Edition).
+ * Zero external MP3/WAV samples — 100% real-time acoustic physical modeling:
+ *  1. Custom PeriodicWave Flat-6 Boxer Combustion Spectrum (1-6-2-4-3-5 firing harmonics)
+ *     + dual detuned banks + 1.5x fifth harmonic + 0.5x sub-rumble + idle LFO
+ *     + WaveShaper exhaust saturation + 3-Band Exhaust Formant Resonators
+ *     (Muffler 135 Hz + Boxer Mid-Bark 480 Hz + GT3 Redline Wail 1650 Hz)
+ *     + dynamic throttle-driven Low-Pass Filter.
+ *  2. Mechanical Air Intake Induction Layer (throttle-modulated filtered roar).
+ *  3. Twin-Turbo Spool Whine + Blow-Off Valve (BOV) Flutter + Multi-Crackle
+ *     Overrun Exhaust Backfire on high-RPM lift-off + PDK Upshift & Downshift Blips.
+ *  4. Dual-Resonant Band-Pass Tire Screech (drift, braking & speed).
+ *  5. High-Speed Wind / Road Noise Immersion Layer.
+ *  6. Punctual Events: Metallic/Sub Impact, Dual-Tone Major-Third GT Horn (H),
  *     plus Race Countdown / Mini-Turbo / Takedown / Victory cues.
  */
 
@@ -33,28 +37,49 @@ export function computeGearAndRpm(speed, maxSpeed = 64) {
   const span = Math.max(0.05, high - low);
   const inGearT = Math.max(0, Math.min(1, (ratio - low) / span));
 
-  // Gear 1 starts at idle (0.12); higher gears drop to ~0.52-0.62 on upshift
   const floorRpm = gear === 1 ? 0.12 : 0.48 + (gear - 2) * 0.03;
   const rpm = Math.max(0.12, Math.min(1.0, floorRpm + inGearT * (1.0 - floorRpm)));
   return { gear, rpm };
 }
 
 /**
- * Generates a soft-clipping hyperbolic tangent curve for warm exhaust saturation.
+ * Generates an asymmetric soft-clipping exhaust saturation curve (even + odd harmonics).
  */
-function createSaturationCurve(drive = 2.6, samples = 1024) {
+function createSaturationCurve(drive = 3.2, samples = 1024) {
   const curve = new Float32Array(samples);
   const norm = Math.tanh(drive);
   for (let i = 0; i < samples; i++) {
     const x = (i * 2) / samples - 1;
-    curve[i] = Math.tanh(x * drive) / norm;
+    // Slight asymmetry produces warm even-order exhaust pipe resonance
+    curve[i] = Math.tanh((x + 0.08 * x * x) * drive) / norm;
   }
   return curve;
 }
 
 /**
- * Generates a seamless pink-tinted noise buffer for organic tire screech, wind,
- * and exhaust backfire pops.
+ * Builds a custom PeriodicWave modeling a 6-cylinder Flat-6 Boxer combustion pulse.
+ */
+function createBoxerCombustionWave(ctx) {
+  const real = new Float32Array(13);
+  const imag = new Float32Array(13);
+  // Strong fundamental (1), 2nd, dominant 3rd (flat-6 bark!), 4th, 6th, 9th
+  imag[1] = 1.0;
+  imag[2] = 0.62;
+  imag[3] = 0.88;
+  imag[4] = 0.36;
+  imag[5] = 0.24;
+  imag[6] = 0.52;
+  imag[7] = 0.16;
+  imag[8] = 0.18;
+  imag[9] = 0.28;
+  imag[10] = 0.1;
+  imag[12] = 0.16;
+  return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+}
+
+/**
+ * Generates a seamless pink-tinted noise buffer for organic intake, tire screech,
+ * wind, turbo BOV flutter, and exhaust backfire crackles.
  */
 function createPinkNoiseBuffer(ctx, durationSeconds = 2.0) {
   const length = Math.floor(ctx.sampleRate * durationSeconds);
@@ -77,37 +102,45 @@ function createPinkNoiseBuffer(ctx, durationSeconds = 2.0) {
 
 export class CarAudioEngine {
   constructor(options = {}) {
-    this.masterVolume = options.masterVolume ?? 0.42;
+    this.masterVolume = options.masterVolume ?? 0.44;
     this.muted = Boolean(options.muted ?? false);
 
     this.ctx = null;
     this.initialized = false;
     this.noiseBuffer = null;
 
-    // Nodes
+    // Master & Engine nodes
     this.masterGain = null;
     this.engineGain = null;
     this.engineFilter = null;
-    this.oscSawA = null;
-    this.oscSawB = null;
-    this.oscBoxerHarmonic = null;
+    this.formantWail = null;
+    this.oscBankA = null;
+    this.oscBankB = null;
+    this.oscBoxerFifth = null;
     this.oscSub = null;
     this.idleLfo = null;
     this.idleLfoGain = null;
 
+    // Mechanical air intake & twin-turbo spool
+    this.intakeFilter = null;
+    this.intakeGain = null;
+    this.turboOsc = null;
+    this.turboGain = null;
+
+    // Tire screech & wind
     this.tireGain = null;
     this.tireFilterA = null;
     this.tireFilterB = null;
-
     this.windGain = null;
     this.windBand = null;
 
+    // Sports horn
     this.hornGain = null;
     this.hornOscA = null;
     this.hornOscB = null;
     this.hornActive = false;
 
-    // Telemetry state for edge-triggered effects (gear shifts & lift-off backfire)
+    // Edge-triggered telemetry state
     this.prevGear = 1;
     this.prevThrottle = 0;
     this.lastBackfireAt = -10;
@@ -133,13 +166,13 @@ export class CarAudioEngine {
     const ctx = new AudioCtx();
     this.ctx = ctx;
 
-    // Master bus + gentle dynamics compressor to prevent clipping
+    // Master bus + gentle dynamics compressor for punchy, clip-free output
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -10;
     compressor.knee.value = 18;
-    compressor.ratio.value = 4;
-    compressor.attack.value = 0.005;
-    compressor.release.value = 0.12;
+    compressor.ratio.value = 4.5;
+    compressor.attack.value = 0.004;
+    compressor.release.value = 0.11;
 
     this.masterGain = ctx.createGain();
     this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
@@ -147,62 +180,83 @@ export class CarAudioEngine {
     compressor.connect(ctx.destination);
 
     this.noiseBuffer = createPinkNoiseBuffer(ctx, 2.0);
+    const boxerWave = createBoxerCombustionWave(ctx);
 
     // =========================================================================
-    // 1. LAYERED FLAT-6 BOXER ENGINE SYNTHESIS
+    // 1. LAYERED FLAT-6 BOXER ENGINE + 3-BAND EXHAUST FORMANT RESONATORS
     // =========================================================================
     const engineMix = ctx.createGain();
-    engineMix.gain.value = 0.72;
+    engineMix.gain.value = 0.68;
 
-    this.oscSawA = ctx.createOscillator();
-    this.oscSawA.type = 'sawtooth';
-    this.oscSawA.frequency.value = 58;
-    this.oscSawA.detune.value = -7;
+    // Left & Right Boxer cylinder banks (custom Flat-6 PeriodicWave, subtly detuned)
+    this.oscBankA = ctx.createOscillator();
+    this.oscBankA.setPeriodicWave(boxerWave);
+    this.oscBankA.frequency.value = 54;
+    this.oscBankA.detune.value = -8;
 
-    this.oscSawB = ctx.createOscillator();
-    this.oscSawB.type = 'sawtooth';
-    this.oscSawB.frequency.value = 58;
-    this.oscSawB.detune.value = 8;
+    this.oscBankB = ctx.createOscillator();
+    this.oscBankB.setPeriodicWave(boxerWave);
+    this.oscBankB.frequency.value = 54;
+    this.oscBankB.detune.value = 9;
 
-    // 1.5x fifth harmonic triangle gives the signature flat-6 boxer howl
-    this.oscBoxerHarmonic = ctx.createOscillator();
-    this.oscBoxerHarmonic.type = 'triangle';
-    this.oscBoxerHarmonic.frequency.value = 87;
-    const harmonicGain = ctx.createGain();
-    harmonicGain.gain.value = 0.42;
+    // 1.5x fifth-harmonic triangle (signature 911 flat-6 wail)
+    this.oscBoxerFifth = ctx.createOscillator();
+    this.oscBoxerFifth.type = 'triangle';
+    this.oscBoxerFifth.frequency.value = 81;
+    const fifthGain = ctx.createGain();
+    fifthGain.gain.value = 0.36;
 
-    // 0.5x sub-oscillator for rich chesty exhaust rumble
+    // 0.5x sub-octave exhaust punch
     this.oscSub = ctx.createOscillator();
     this.oscSub.type = 'sine';
-    this.oscSub.frequency.value = 29;
+    this.oscSub.frequency.value = 27;
     const subGain = ctx.createGain();
-    subGain.gain.value = 0.55;
+    subGain.gain.value = 0.62;
 
-    // Subtle idle-rumble LFO modulating amplitude & slight pitch in low RPM
+    // Lumpy idle-rumble LFO at low RPM
     this.idleLfo = ctx.createOscillator();
     this.idleLfo.type = 'sine';
-    this.idleLfo.frequency.value = 12.5;
+    this.idleLfo.frequency.value = 13;
     this.idleLfoGain = ctx.createGain();
-    this.idleLfoGain.gain.value = 0.05;
+    this.idleLfoGain.gain.value = 0.055;
 
-    // Exhaust saturation WaveShaper (warm sports-car rasp)
+    // Asymmetric warm exhaust saturation
     const waveshaper = ctx.createWaveShaper();
-    waveshaper.curve = createSaturationCurve(2.8);
+    waveshaper.curve = createSaturationCurve(3.1);
     waveshaper.oversample = '2x';
 
-    // Dynamic Low-Pass Filter (closed & muffled when coasting, open roar on throttle)
+    // 3 Acoustic Exhaust Formants (Muffler Bass -> Boxer Mid-Bark -> GT3 Redline Wail)
+    const formantMuffler = ctx.createBiquadFilter();
+    formantMuffler.type = 'peaking';
+    formantMuffler.frequency.value = 135;
+    formantMuffler.Q.value = 1.6;
+    formantMuffler.gain.value = 8.5;
+
+    const formantBark = ctx.createBiquadFilter();
+    formantBark.type = 'peaking';
+    formantBark.frequency.value = 480;
+    formantBark.Q.value = 2.0;
+    formantBark.gain.value = 6.5;
+
+    this.formantWail = ctx.createBiquadFilter();
+    this.formantWail.type = 'peaking';
+    this.formantWail.frequency.value = 1650;
+    this.formantWail.Q.value = 2.2;
+    this.formantWail.gain.value = 0.0;
+
+    // Dynamic Throttle-Responsive Low-Pass Filter
     this.engineFilter = ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
     this.engineFilter.frequency.value = 340;
-    this.engineFilter.Q.value = 2.4;
+    this.engineFilter.Q.value = 2.1;
 
     this.engineGain = ctx.createGain();
     this.engineGain.gain.value = 0.0;
 
-    this.oscSawA.connect(engineMix);
-    this.oscSawB.connect(engineMix);
-    this.oscBoxerHarmonic.connect(harmonicGain);
-    harmonicGain.connect(engineMix);
+    this.oscBankA.connect(engineMix);
+    this.oscBankB.connect(engineMix);
+    this.oscBoxerFifth.connect(fifthGain);
+    fifthGain.connect(engineMix);
     this.oscSub.connect(subGain);
     subGain.connect(engineMix);
 
@@ -210,18 +264,51 @@ export class CarAudioEngine {
     this.idleLfoGain.connect(this.engineGain.gain);
 
     engineMix.connect(waveshaper);
-    waveshaper.connect(this.engineFilter);
+    waveshaper.connect(formantMuffler);
+    formantMuffler.connect(formantBark);
+    formantBark.connect(this.formantWail);
+    this.formantWail.connect(this.engineFilter);
     this.engineFilter.connect(this.engineGain);
     this.engineGain.connect(this.masterGain);
 
-    this.oscSawA.start();
-    this.oscSawB.start();
-    this.oscBoxerHarmonic.start();
+    this.oscBankA.start();
+    this.oscBankB.start();
+    this.oscBoxerFifth.start();
     this.oscSub.start();
     this.idleLfo.start();
 
     // =========================================================================
-    // 2. DUAL-RESONANT TIRE SCREECH (BRAKING & DRIFTING)
+    // 2. MECHANICAL AIR INTAKE INDUCTION + TWIN-TURBO SPOOL WHINE
+    // =========================================================================
+    const intakeSrc = ctx.createBufferSource();
+    intakeSrc.buffer = this.noiseBuffer;
+    intakeSrc.loop = true;
+
+    this.intakeFilter = ctx.createBiquadFilter();
+    this.intakeFilter.type = 'bandpass';
+    this.intakeFilter.frequency.value = 420;
+    this.intakeFilter.Q.value = 1.4;
+
+    this.intakeGain = ctx.createGain();
+    this.intakeGain.gain.value = 0.0;
+
+    intakeSrc.connect(this.intakeFilter);
+    this.intakeFilter.connect(this.intakeGain);
+    this.intakeGain.connect(this.masterGain);
+    intakeSrc.start();
+
+    // Subtle Twin-Turbo turbine spool whine
+    this.turboOsc = ctx.createOscillator();
+    this.turboOsc.type = 'sine';
+    this.turboOsc.frequency.value = 2600;
+    this.turboGain = ctx.createGain();
+    this.turboGain.gain.value = 0.0;
+    this.turboOsc.connect(this.turboGain);
+    this.turboGain.connect(this.masterGain);
+    this.turboOsc.start();
+
+    // =========================================================================
+    // 3. DUAL-RESONANT TIRE SCREECH (BRAKING & DRIFTING)
     // =========================================================================
     const tireSrc = ctx.createBufferSource();
     tireSrc.buffer = this.noiseBuffer;
@@ -248,7 +335,7 @@ export class CarAudioEngine {
     tireSrc.start();
 
     // =========================================================================
-    // 3. HIGH-SPEED WIND / ROAD IMMERSION LAYER
+    // 4. HIGH-SPEED WIND / ROAD IMMERSION LAYER
     // =========================================================================
     const windSrc = ctx.createBufferSource();
     windSrc.buffer = this.noiseBuffer;
@@ -273,7 +360,7 @@ export class CarAudioEngine {
     windSrc.start();
 
     // =========================================================================
-    // 4. DUAL-TONE SPORTS HORN (MAJOR THIRD: 400 Hz + 500 Hz)
+    // 5. DUAL-TONE SPORTS HORN (MAJOR THIRD: 400 Hz + 500 Hz)
     // =========================================================================
     this.hornOscA = ctx.createOscillator();
     this.hornOscA.type = 'sawtooth';
@@ -281,7 +368,7 @@ export class CarAudioEngine {
 
     this.hornOscB = ctx.createOscillator();
     this.hornOscB.type = 'sawtooth';
-    this.hornOscB.frequency.value = 500; // Major third (5:4) European GT horn
+    this.hornOscB.frequency.value = 500;
 
     const hornFilter = ctx.createBiquadFilter();
     hornFilter.type = 'bandpass';
@@ -351,18 +438,22 @@ export class CarAudioEngine {
     const speedRatio = Math.max(0, Math.min(1.25, Math.abs(speed) / Math.max(1, maxSpeed)));
     const clampedThrottle = Math.max(0, Math.min(1, Number(throttle) || 0));
 
-    // Edge-triggered gear shift & high-RPM lift-off backfire detection
     const nowSec = this.ctx ? this.ctx.currentTime : performance.now() / 1000;
     let didShift = false;
     let didBackfire = false;
 
     if (active && !this.muted) {
+      // Upshift PDK bark
       if (gear > this.prevGear && speedRatio > 0.16) {
         didShift = true;
-        this.shiftCutUntil = nowSec + 0.065;
+        this.shiftCutUntil = nowSec + 0.06;
         this._playGearShiftBark();
+      } else if (gear < this.prevGear && isBraking && speedRatio > 0.22) {
+        // Downshift rev-match blip
+        this._playGearShiftBark(0.18, 420);
       }
 
+      // High-RPM lift-off: Multi-crackle overrun exhaust backfire + Turbo BOV flutter!
       if (
         this.prevThrottle > 0.5 &&
         clampedThrottle < 0.15 &&
@@ -371,7 +462,7 @@ export class CarAudioEngine {
       ) {
         didBackfire = true;
         this.lastBackfireAt = nowSec;
-        this._playBackfirePop();
+        this._playBackfireAndBov();
       }
     }
 
@@ -386,56 +477,71 @@ export class CarAudioEngine {
 
     if (!active || this.muted) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.08);
+      this.intakeGain.gain.setTargetAtTime(0, now, 0.06);
+      this.turboGain.gain.setTargetAtTime(0, now, 0.06);
       this.tireGain.gain.setTargetAtTime(0, now, 0.06);
       this.windGain.gain.setTargetAtTime(0, now, 0.08);
       this.hornGain.gain.setTargetAtTime(0, now, 0.03);
       return { gear, rpm, didShift, didBackfire };
     }
 
-    // 1. Flat-6 Boxer Engine pitch, harmonic & filter modulation
+    // 1. Flat-6 Boxer Engine pitch, formants & filter modulation
     const inShiftCut = now < this.shiftCutUntil;
-    const baseFreq = 52 + rpm * 198 + (boostActive ? 24 : 0);
+    const baseFreq = 48 + rpm * 192 + (boostActive ? 22 : 0);
 
-    this.oscSawA.frequency.setTargetAtTime(baseFreq, now, 0.045);
-    this.oscSawB.frequency.setTargetAtTime(baseFreq * 1.004, now, 0.045);
-    this.oscBoxerHarmonic.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.045);
-    this.oscSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.045);
+    this.oscBankA.frequency.setTargetAtTime(baseFreq, now, 0.04);
+    this.oscBankB.frequency.setTargetAtTime(baseFreq * 1.005, now, 0.04);
+    this.oscBoxerFifth.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.04);
+    this.oscSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.04);
 
-    // Idle rumble LFO active primarily at low RPM, fading cleanly above 35% RPM
+    // Idle rumble LFO
     const idleFactor = Math.max(0, 1 - (rpm - 0.12) / 0.28);
-    this.idleLfo.frequency.setTargetAtTime(11 + rpm * 12, now, 0.08);
-    this.idleLfoGain.gain.setTargetAtTime(idleFactor * 0.045, now, 0.08);
+    this.idleLfo.frequency.setTargetAtTime(11.5 + rpm * 14, now, 0.08);
+    this.idleLfoGain.gain.setTargetAtTime(idleFactor * 0.05, now, 0.08);
 
-    // Dynamic Low-Pass Filter: dark muffled burble off-throttle -> fierce roar on-throttle
+    // GT3 high-RPM metallic wail formant opens smoothly above 55% RPM
+    const wailDb = Math.max(0, (rpm - 0.52) / 0.48) * (7.5 + clampedThrottle * 4.0);
+    this.formantWail.gain.setTargetAtTime(wailDb, now, 0.07);
+    this.formantWail.frequency.setTargetAtTime(1450 + rpm * 750, now, 0.07);
+
+    // Dynamic Low-Pass Filter
     const filterCutoff =
-      290 +
-      rpm * 950 +
-      clampedThrottle * (1450 + rpm * 1450) +
-      (boostActive ? 850 : 0);
+      310 +
+      rpm * 1050 +
+      clampedThrottle * (1600 + rpm * 1650) +
+      (boostActive ? 950 : 0);
     this.engineFilter.frequency.setTargetAtTime(
-      inShiftCut ? Math.max(320, filterCutoff * 0.45) : filterCutoff,
+      inShiftCut ? Math.max(300, filterCutoff * 0.42) : filterCutoff,
       now,
-      inShiftCut ? 0.015 : 0.06,
+      inShiftCut ? 0.015 : 0.055,
     );
-    this.engineFilter.Q.setTargetAtTime(1.8 + clampedThrottle * 1.9, now, 0.08);
 
     const targetEngineGain = inShiftCut
-      ? 0.08
-      : 0.14 + clampedThrottle * 0.14 + rpm * 0.12 + (boostActive ? 0.06 : 0);
-    this.engineGain.gain.setTargetAtTime(targetEngineGain, now, inShiftCut ? 0.015 : 0.06);
+      ? 0.07
+      : 0.15 + clampedThrottle * 0.15 + rpm * 0.13 + (boostActive ? 0.06 : 0);
+    this.engineGain.gain.setTargetAtTime(targetEngineGain, now, inShiftCut ? 0.015 : 0.055);
 
-    // 2. Dynamic Tire Screech (drift & hard braking)
+    // 2. Mechanical Air Intake Roar & Twin-Turbo Spool Whine
+    const intakeLevel = clampedThrottle * (0.06 + rpm * 0.16) + (boostActive ? 0.08 : 0);
+    this.intakeGain.gain.setTargetAtTime(inShiftCut ? 0.01 : intakeLevel, now, 0.06);
+    this.intakeFilter.frequency.setTargetAtTime(280 + rpm * 1150, now, 0.06);
+
+    const turboSpool =
+      clampedThrottle * Math.max(0, (rpm - 0.42) / 0.58) * 0.028 + (boostActive ? 0.026 : 0);
+    this.turboGain.gain.setTargetAtTime(turboSpool, now, 0.09);
+    this.turboOsc.frequency.setTargetAtTime(2500 + rpm * 3100 + (boostActive ? 900 : 0), now, 0.08);
+
+    // 3. Dynamic Tire Screech (drift & hard braking)
     const screechIntensity = isDrifting
       ? Math.min(1, 0.45 + speedRatio * 0.65)
       : isBraking && speedRatio > 0.25
         ? Math.min(0.75, speedRatio * 0.65)
         : 0;
-    const tireTargetGain = screechIntensity * 0.34;
-    this.tireGain.gain.setTargetAtTime(tireTargetGain, now, 0.05);
+    this.tireGain.gain.setTargetAtTime(screechIntensity * 0.34, now, 0.05);
     this.tireFilterA.frequency.setTargetAtTime(1060 + speedRatio * 480, now, 0.07);
     this.tireFilterB.frequency.setTargetAtTime(1980 + speedRatio * 680, now, 0.07);
 
-    // 3. High-Speed Wind / Road Immersion Layer
+    // 4. High-Speed Wind / Road Immersion Layer
     const windLevel = Math.max(0, (speedRatio - 0.22) / 0.85);
     this.windGain.gain.setTargetAtTime(windLevel * windLevel * 0.22, now, 0.12);
     this.windBand.frequency.setTargetAtTime(620 + speedRatio * 960, now, 0.12);
@@ -443,48 +549,51 @@ export class CarAudioEngine {
     return { gear, rpm, didShift, didBackfire };
   }
 
-  /**
-   * Short crisp exhaust bark during sporty PDK upshift.
-   */
-  _playGearShiftBark() {
+  _playGearShiftBark(volume = 0.28, freq = 320) {
     if (!this.initialized || !this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(340, now);
-    bp.Q.value = 1.8;
+    bp.frequency.setValueAtTime(freq, now);
+    bp.Q.value = 1.7;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.24, now + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    g.gain.linearRampToValueAtTime(volume, now + 0.009);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
 
     src.connect(bp);
     bp.connect(g);
     g.connect(this.masterGain);
     src.start(now);
-    src.stop(now + 0.09);
+    src.stop(now + 0.095);
   }
 
   /**
-   * Authentic overrun exhaust pop/backfire when lifting off throttle at high RPM.
+   * Authentic overrun multi-crackle exhaust backfire + Twin-Turbo BOV flutter ("psshh-tu-tu").
    */
-  _playBackfirePop() {
+  _playBackfireAndBov() {
     if (!this.initialized || !this.ctx || this.muted) return;
-    const offsets = [0, 0.11];
-    for (const offset of offsets) {
-      const t = this.ctx.currentTime + offset;
+
+    // 3 staggered overrun exhaust pops/crackles
+    const popSchedule = [
+      { dt: 0, vol: 0.36, freq: 270 },
+      { dt: 0.095, vol: 0.24, freq: 380 },
+      { dt: 0.205, vol: 0.17, freq: 310 },
+    ];
+    for (const p of popSchedule) {
+      const t = this.ctx.currentTime + p.dt;
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const bp = this.ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(260 + Math.random() * 190, t);
-      bp.Q.value = 2.2;
+      bp.frequency.setValueAtTime(p.freq + Math.random() * 90, t);
+      bp.Q.value = 2.0;
 
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(offset === 0 ? 0.34 : 0.2, t + 0.008);
+      g.gain.linearRampToValueAtTime(p.vol, t + 0.007);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
 
       src.connect(bp);
@@ -493,6 +602,29 @@ export class CarAudioEngine {
       src.start(t);
       src.stop(t + 0.1);
     }
+
+    // Subtle Turbo Blow-Off Valve (BOV) air flutter ("psshh-tu-tu")
+    const bovSchedule = [0.02, 0.09, 0.16];
+    bovSchedule.forEach((dt, idx) => {
+      const t = this.ctx.currentTime + dt;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2800 - idx * 420, t);
+      bp.Q.value = 3.2;
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11 / (idx + 1), t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      src.start(t);
+      src.stop(t + 0.08);
+    });
   }
 
   /**
@@ -519,7 +651,6 @@ export class CarAudioEngine {
     const now = this.ctx.currentTime;
     const clamped = Math.max(0.2, Math.min(1.0, intensity));
 
-    // Low impact thump
     const thud = this.ctx.createOscillator();
     thud.type = 'triangle';
     thud.frequency.setValueAtTime(128, now);
@@ -533,7 +664,6 @@ export class CarAudioEngine {
     thud.start(now);
     thud.stop(now + 0.2);
 
-    // Metallic crunch noise burst
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const bp = this.ctx.createBiquadFilter();
@@ -551,7 +681,6 @@ export class CarAudioEngine {
     src.stop(now + 0.17);
   }
 
-  // Compatibility alias for existing wall-bump calls
   playWallBump(intensity = 0.6) {
     this.playImpact(intensity);
   }

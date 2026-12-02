@@ -18,13 +18,14 @@ export function createCarMesh(options = {}) {
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  // Forza-grade metallic clearcoat automotive paint (balanced roughness to avoid bloom hotspots)
+  // Forza-grade liquid metallic clearcoat automotive paint (leverages high-contrast PMREM envMap)
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: primaryColor,
-    roughness: 0.27,
-    metalness: 0.56,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.1,
+    roughness: 0.17,
+    metalness: 0.72,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.055,
+    envMapIntensity: 1.85,
   });
 
   const caliperMat = new THREE.MeshPhysicalMaterial({
@@ -273,11 +274,45 @@ export function createCarMesh(options = {}) {
     sideIntake.rotation.y = side * 0.25;
     bodyGroup.add(sideIntake);
 
-    // Upper chrome-dark eyebrow trim over each side intake
-    const browTrim = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.022, 0.045), darkTrimMat);
-    browTrim.position.set(side * 0.59, 0.485, 2.075);
-    browTrim.rotation.y = side * 0.25;
-    bodyGroup.add(browTrim);
+    // Upper slim glowing LED DRL/turn-signal light strip over each outer intake (iconic GT fascia!)
+    const intakeLedStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.02, 0.03),
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        emissive: '#f8fafc',
+        emissiveIntensity: 1.6,
+        roughness: 0.1,
+      }),
+    );
+    intakeLedStrip.position.set(side * 0.59, 0.49, 2.085);
+    intakeLedStrip.rotation.y = side * 0.25;
+    bodyGroup.add(intakeLedStrip);
+
+    // Subtle amber front-fender side marker light
+    const sideMarker = new THREE.Mesh(
+      new THREE.BoxGeometry(0.028, 0.024, 0.12),
+      new THREE.MeshStandardMaterial({
+        color: '#f59e0b',
+        emissive: '#fbbf24',
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      }),
+    );
+    sideMarker.position.set(side * 0.985, 0.53, 1.72);
+    sideMarker.rotation.y = side * 0.18;
+    bodyGroup.add(sideMarker);
+
+    // Twin sculpted hood character crease lines sweeping from windshield to crest
+    const creaseCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.48, 0.885, 0.92),
+      new THREE.Vector3(side * 0.41, 0.81, 1.4),
+      new THREE.Vector3(side * 0.26, 0.695, 1.84),
+    ]);
+    const creaseMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(creaseCurve, 14, 0.008, 6, false),
+      darkTrimMat,
+    );
+    bodyGroup.add(creaseMesh);
 
     for (const sy of [0.32, 0.375, 0.43]) {
       const slat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.017, 0.045), gunmetalMat);
@@ -1006,11 +1041,12 @@ function drawWindshieldEyes(canvas, bodyHex) {
     ctx.ellipse(cx, cy, 66, 56, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rich emerald-teal Pixar iris gradient
-    const irisGrad = ctx.createRadialGradient(cx, cy + 8, 14, cx, cy, 60);
-    irisGrad.addColorStop(0, '#4ade80');
-    irisGrad.addColorStop(0.5, '#15803d');
-    irisGrad.addColorStop(1, '#0c2e22');
+    // Sophisticated Pixar slate-emerald iris gradient (realistic movie look)
+    const irisGrad = ctx.createRadialGradient(cx, cy + 8, 12, cx, cy, 58);
+    irisGrad.addColorStop(0, '#5eead4');
+    irisGrad.addColorStop(0.42, '#2d6a5c');
+    irisGrad.addColorStop(0.78, '#16352e');
+    irisGrad.addColorStop(1, '#091512');
     ctx.fillStyle = irisGrad;
     ctx.beginPath();
     ctx.ellipse(cx, cy, 58, 49, 0, 0, Math.PI * 2);
