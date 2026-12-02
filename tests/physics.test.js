@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SUNNY_VALLEY_TRACK, createTrack, sampleTrackAt } from '../src/core/track.js';
+import { SUNNY_VALLEY_TRACK, createTrack, sampleTrackAt, projectOntoTrack } from '../src/core/track.js';
 import {
   DEFAULT_CAR_CONFIG,
   createCarState,
@@ -164,4 +164,45 @@ test('driving onto the curb sets onCurb without triggering an invisible wall hit
   stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
   assert.equal(car.onCurb, true, 'car wheels on curb should set onCurb');
   assert.equal(car.wallHit, false, 'curb edge must not act as an invisible wall');
+});
+
+test('rotated car hitting barrier never clips tires or bumpers past wall and keeps sliding smoothly', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+  const wallHalfSpan = track.halfWidth + DEFAULT_CAR_CONFIG.wallOffset;
+
+  // Accelerate and steer hard into the right barrier
+  for (let i = 0; i < 120; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
+    const proj = projectOntoTrack(track, car.x, car.z, car.trackIndex);
+    const trackHeading = Math.atan2(proj.tx, proj.tz);
+    let relYaw = car.heading + car.driftAngle - trackHeading;
+    while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+    while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+    const lateralExtent =
+      Math.abs(Math.cos(relYaw)) * DEFAULT_CAR_CONFIG.carHalfWidth +
+      Math.abs(Math.sin(relYaw)) * DEFAULT_CAR_CONFIG.carHalfLength;
+    assert.ok(
+      Math.abs(proj.lateralOffset) + lateralExtent <= wallHalfSpan + 0.05,
+      `car clipped wall: offset=${proj.lateralOffset}, extent=${lateralExtent}, wall=${wallHalfSpan}`,
+    );
+  }
+  assert.ok(car.speed >= 20, `car should glide smoothly along wall without stalling, got ${car.speed}`);
+});
+
+test('driving over a track Boost Pad triggers turbo above maxSpeed', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const pad = track.boostPads[0];
+  const frame = sampleTrackAt(track, pad.t);
+  const car = createCarState(track);
+  car.x = frame.x + frame.rx * pad.lateralOffset;
+  car.z = frame.z + frame.rz * pad.lateralOffset;
+  car.heading = frame.heading;
+  car.speed = 35;
+  car.trackIndex = null;
+
+  stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  assert.equal(car.onBoostPad, true);
+  assert.equal(car.boostActive, true);
+  assert.ok(car.speed > DEFAULT_CAR_CONFIG.maxSpeed, `expected speed > ${DEFAULT_CAR_CONFIG.maxSpeed}, got ${car.speed}`);
 });

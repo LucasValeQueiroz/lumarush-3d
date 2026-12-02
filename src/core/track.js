@@ -10,6 +10,11 @@ export const SUNNY_VALLEY_TRACK = {
   roadWidth: 16,
   laps: 3,
   samplesPerSegment: 24,
+  boostPads: [
+    { t: 0.085, lateralOffset: -2.4, length: 0.018, halfWidth: 2.8 },
+    { t: 0.42, lateralOffset: -2.2, length: 0.018, halfWidth: 2.8 },
+    { t: 0.78, lateralOffset: 1.8, length: 0.018, halfWidth: 2.8 },
+  ],
   controlPoints: [
     { x: 0, y: 0, z: 0 },
     { x: 0, y: 0, z: 65 },
@@ -131,6 +136,7 @@ export function createTrack(definition = SUNNY_VALLEY_TRACK) {
     laps: definition.laps ?? 3,
     totalLength,
     samples,
+    boostPads: Array.isArray(definition.boostPads) ? definition.boostPads : [],
   };
 }
 

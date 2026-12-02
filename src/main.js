@@ -24,6 +24,7 @@ import { createCarMesh } from './render/carMesh.js';
 import { createCameraChase } from './render/cameraChase.js';
 import { createCarEffects } from './render/fx.js';
 import { createSynthAudio } from './audio/synthAudio.js';
+import { createMinimap } from './ui/minimap.js';
 
 function formatTime(seconds) {
   const safe = Math.max(0, seconds);
@@ -80,6 +81,9 @@ audio.setEnabled(settings.soundEnabled);
 const trackMesh = buildTrackMesh(track);
 scene.add(trackMesh);
 applyGraphicsPreset(GRAPHICS_PRESETS[settings.graphics], trackMesh);
+
+const minimapCanvas = document.getElementById('hud-minimap');
+const minimap = minimapCanvas ? createMinimap(minimapCanvas, track) : null;
 
 const initialCarSpec = CAR_PRESETS[settings.carPreset];
 const carMesh = createCarMesh({
@@ -371,6 +375,14 @@ function renderLoop(now) {
     updateWorld(frameDt, carState.x, carState.z);
     cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
     audio.update(carState, false);
+  }
+
+  if (trackMesh.userData.updateAnimations) {
+    trackMesh.userData.updateAnimations(frameDt);
+  }
+  if (minimap && raceActive) {
+    const carColor = CAR_PRESETS[settings.carPreset]?.primaryColor || '#38bdf8';
+    minimap.draw(carState, bots, carColor);
   }
 
   renderFrame();
