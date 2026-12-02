@@ -176,7 +176,8 @@ export function createCarMesh(options = {}) {
 
   function syncFromState(carState) {
     root.position.set(carState.x, carState.y, carState.z);
-    root.rotation.y = carState.heading;
+    // Add visual drift slip angle for expressive Asphalt/Pixar powerslides
+    root.rotation.y = carState.heading + (carState.driftAngle || 0);
 
     bodyGroup.rotation.z = carState.chassisRoll;
     bodyGroup.rotation.x = carState.chassisPitch;
@@ -188,7 +189,7 @@ export function createCarMesh(options = {}) {
       w.rotation.x = carState.wheelSpin;
     }
 
-    tailMat.emissiveIntensity = carState.braking ? 2.4 : 0.45;
+    tailMat.emissiveIntensity = carState.braking ? 2.4 : carState.boostActive ? 1.8 : 0.45;
   }
 
   return { root, syncFromState };

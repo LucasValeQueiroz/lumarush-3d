@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>LumaRush 3D — Lucas &amp; Lumairam</title>
+  <title>LumaRush 3D — LUMAIRAM</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
     {
@@ -25,7 +25,7 @@
       </div>
       <div class="hud-pill hud-track">
         <span class="hud-track-name">Vale Ensolarado</span>
-        <span class="hud-track-sub">Copa Lucas &amp; Lumairam</span>
+        <span class="hud-track-sub">Copa LUMAIRAM</span>
       </div>
       <div class="hud-pill hud-time">
         <span class="hud-label">TEMPO</span>
@@ -34,29 +34,40 @@
     </header>
 
     <div id="wrong-way-banner" class="hidden">⚠️ CONTRAMÃO! Dê meia-volta</div>
+    <div id="drift-status-badge" class="hidden">🔥 DRIFT!</div>
 
     <footer id="hud-bottom" class="hud-hidden">
       <div class="hud-controls-hint">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Dirigir</span>
+        <span><kbd>SPACE</kbd> Drift + Turbo</span>
         <span><kbd>C</kbd> Câmera</span>
         <span><kbd>R</kbd> Alinhar</span>
       </div>
-      <div class="hud-speedometer">
-        <span id="hud-speed-value">0</span>
-        <span class="hud-speed-unit">KM/H</span>
+      <div class="hud-right-cluster">
+        <div class="hud-turbo-box">
+          <span id="hud-turbo-label" class="hud-turbo-label">DRIFT TURBO</span>
+          <div class="hud-turbo-bar">
+            <div id="hud-turbo-fill" class="hud-turbo-fill"></div>
+          </div>
+        </div>
+        <div id="hud-speedometer" class="hud-speedometer">
+          <span id="hud-speed-value">0</span>
+          <span class="hud-speed-unit">KM/H</span>
+        </div>
       </div>
     </footer>
 
     <!-- Start Overlay -->
     <section id="start-overlay" class="overlay-card">
-      <div class="badge-pill">✨ Edição Especial Lucas &amp; Lumairam</div>
+      <div class="badge-pill">✨ Edição Especial LUMAIRAM</div>
       <h1 class="game-title">LumaRush <span>3D</span></h1>
       <p class="game-subtitle">
-        Acelere pelo <strong>Vale Ensolarado</strong> em 3D! Controles suaves para crianças e adrenalina para adultos.
+        Acelere pelo <strong>Vale Ensolarado</strong> em 3D! Segure <strong>SPACE</strong> nas curvas para dar <strong>Drift</strong> e disparar o <strong>Mini-Turbo</strong>!
       </p>
       <div class="controls-grid">
         <div><strong>Acelerar / Frear:</strong> W / S ou ↑ / ↓</div>
         <div><strong>Curvas:</strong> A / D ou ← / →</div>
+        <div><strong>Drift &amp; Mini-Turbo:</strong> Segure <strong>SPACE</strong> na curva e solte!</div>
         <div><strong>Câmera:</strong> C &nbsp;•&nbsp; <strong>Alinhar Carro:</strong> R</div>
       </div>
       <button id="btn-start" class="btn-primary" type="button">🏁 LARGAR AGORA!</button>
@@ -64,7 +75,7 @@
 
     <!-- Finish Overlay -->
     <section id="finish-overlay" class="overlay-card hidden">
-      <div class="badge-pill">🏆 Bandeira Quadriculada!</div>
+      <div class="badge-pill">🏆 Bandeira Quadriculada • LUMAIRAM</div>
       <h2 class="finish-title">Corrida Concluída!</h2>
       <div class="finish-stats">
         <div class="stat-box">

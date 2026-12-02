@@ -40,10 +40,13 @@ export function buildTrackMesh(track) {
   const rightBarrier = buildBarrierWall(samples, track.halfWidth + 1.35, '#ff6b6b');
   group.add(leftBarrier, rightBarrier);
 
-  // 4. Start / Finish checkered strip & Lucas & Lumairam arch
+  // 4. Start / Finish checkered strip & LUMAIRAM arch
   const startSample = samples[0];
   const startArch = buildStartArch(track, startSample);
   group.add(startArch);
+
+  // 5. Thematic "LUMAIRAM" roadside billboards along scenic turns
+  addRoadsideBillboards(group, track);
 
   return group;
 }
@@ -150,8 +153,8 @@ function buildStartArch(track, s) {
   rightPillar.castShadow = true;
   arch.add(leftPillar, rightPillar);
 
-  // Top banner with "LumaRush 3D • Lucas & Lumairam"
-  const bannerTex = createBannerTexture('LumaRush 3D  ★  LUCAS & LUMAIRAM');
+  // Top banner with "LumaRush 3D ★ LUMAIRAM"
+  const bannerTex = createBannerTexture('LumaRush 3D  ★  LUMAIRAM');
   const bannerGeo = new THREE.BoxGeometry(halfSpan * 2 + 1.4, 2.3, 0.8);
   const sideMat = new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.4 });
   const faceMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.35 });
@@ -265,4 +268,55 @@ function createBannerTexture(text) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function addRoadsideBillboards(group, track) {
+  const signs = [
+    { frac: 0.14, side: -1, text: '★ COPA LUMAIRAM ★' },
+    { frac: 0.36, side: 1, text: 'DRIFT: SEGURE SPACE!' },
+    { frac: 0.62, side: -1, text: 'LUMAIRAM RACING 3D' },
+    { frac: 0.84, side: 1, text: '★ VALE ENSOLARADO ★' },
+  ];
+
+  const postGeo = new THREE.CylinderGeometry(0.18, 0.22, 4.2, 8);
+  const postMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.5 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
+
+  for (const cfg of signs) {
+    const idx = Math.floor(cfg.frac * track.samples.length) % track.samples.length;
+    const s = track.samples[idx];
+    const dist = track.halfWidth + 3.8;
+
+    const board = new THREE.Group();
+    const p1 = new THREE.Mesh(postGeo, postMat);
+    p1.position.set(-3.2, 2.1, 0);
+    p1.castShadow = true;
+    const p2 = new THREE.Mesh(postGeo, postMat);
+    p2.position.set(3.2, 2.1, 0);
+    p2.castShadow = true;
+    board.add(p1, p2);
+
+    const tex = createBannerTexture(cfg.text);
+    const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(8.2, 2.1, 0.3), [
+      frameMat,
+      frameMat,
+      frameMat,
+      frameMat,
+      faceMat,
+      faceMat,
+    ]);
+    panel.position.set(0, 3.8, 0);
+    panel.castShadow = true;
+    board.add(panel);
+
+    board.position.set(
+      s.x + s.rx * cfg.side * dist,
+      s.y,
+      s.z + s.rz * cfg.side * dist,
+    );
+    // Face toward oncoming cars
+    board.rotation.y = Math.atan2(s.tx, s.tz) + (cfg.side > 0 ? -0.32 : 0.32);
+    group.add(board);
+  }
 }

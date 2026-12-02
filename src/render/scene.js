@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 
 /**
- * Sets up the Pixar-inspired sunny daylight Three.js scene, renderer,
- * warm 3-point lighting, fluffy clouds, and rolling green valley ground.
+ * Sets up the Pixar-inspired sunny daylight Three.js scene:
+ * - Gradient skydome + glowing stylized sun + drifting fluffy clouds + hot-air balloons
+ * - Textured meadow ground + distant rolling hills & stylized mountains
+ * - Lush 3-tier Pixar vegetation (broadleaf trees, layered pines, flowering bushes, rocks)
  */
 export function createGameScene(canvas, track) {
   const renderer = new THREE.WebGLRenderer({
@@ -15,32 +17,32 @@ export function createGameScene(canvas, track) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.14;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#6ec6ff');
-  scene.fog = new THREE.Fog('#9bd8ff', 140, 420);
+  scene.background = new THREE.Color('#66c2ff');
+  scene.fog = new THREE.Fog('#b5e4ff', 175, 480);
 
   const camera = new THREE.PerspectiveCamera(
     64,
     window.innerWidth / window.innerHeight,
     0.2,
-    600,
+    700,
   );
 
-  // Warm Pixar-style lighting: sky/grass bounce + warm golden sunlight
-  const hemiLight = new THREE.HemisphereLight('#c4ecff', '#4ea832', 0.95);
+  // Warm Pixar 3-point sunlight
+  const hemiLight = new THREE.HemisphereLight('#d6f1ff', '#5cb83c', 1.0);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight('#fff5d6', 2.0);
-  sunLight.position.set(60, 95, 45);
+  const sunLight = new THREE.DirectionalLight('#fff4d2', 2.05);
+  sunLight.position.set(70, 105, 55);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048;
   sunLight.shadow.mapSize.height = 2048;
   sunLight.shadow.camera.near = 10;
-  sunLight.shadow.camera.far = 260;
-  const d = 75;
+  sunLight.shadow.camera.far = 280;
+  const d = 80;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -49,10 +51,20 @@ export function createGameScene(canvas, track) {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  // Soft green valley ground plane
-  const groundGeo = new THREE.PlaneGeometry(900, 900);
+  // 1. Pixar Gradient Sky Dome + Sun
+  const skyDome = createSkyDome();
+  scene.add(skyDome);
+
+  const sunGroup = createStylizedSun();
+  sunGroup.position.set(220, 185, 240);
+  scene.add(sunGroup);
+
+  // 2. Textured meadow valley ground
+  const meadowTex = createMeadowTexture();
+  meadowTex.repeat.set(55, 55);
+  const groundGeo = new THREE.PlaneGeometry(1100, 1100);
   const groundMat = new THREE.MeshStandardMaterial({
-    color: '#5ec248',
+    map: meadowTex,
     roughness: 0.92,
     metalness: 0.0,
   });
@@ -62,15 +74,40 @@ export function createGameScene(canvas, track) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Add stylized Pixar trees around the track (keeping safe clearance from asphalt)
-  addValleyTrees(scene, track);
-  // Add fluffy white clouds floating above the valley
-  addFluffyClouds(scene);
+  // 3. Rolling Pixar hills & distant stylized mountains around the horizon
+  addRollingHills(scene);
 
-  function updateSunFollow(x, z) {
-    sunLight.position.set(x + 48, 85, z + 38);
-    sunLight.target.position.set(x, 0, z);
+  // 4. Lush varied vegetation (broadleaf trees, pines, flowering bushes, stylized rocks)
+  addLushVegetation(scene, track);
+
+  // 5. Animated drifting clouds & festive hot-air balloons
+  const clouds = addFluffyClouds(scene);
+  const balloons = addHotAirBalloons(scene);
+
+  let elapsed = 0;
+
+  function updateWorld(dt, carX, carZ) {
+    elapsed += dt;
+
+    // Keep skydome centered on player so horizon never clips
+    skyDome.position.set(carX, 0, carZ);
+
+    // Follow player with directional shadow camera
+    sunLight.position.set(carX + 52, 88, carZ + 42);
+    sunLight.target.position.set(carX, 0, carZ);
     sunLight.target.updateMatrixWorld();
+
+    // Gentle cloud drift
+    for (const c of clouds) {
+      c.mesh.position.x += c.speed * dt;
+      if (c.mesh.position.x > 320) c.mesh.position.x = -260;
+    }
+
+    // Gentle hot-air balloon bobbing
+    for (const b of balloons) {
+      b.mesh.position.y = b.baseY + Math.sin(elapsed * b.freq + b.phase) * 2.6;
+      b.mesh.rotation.y += dt * 0.12;
+    }
   }
 
   function handleResize() {
@@ -84,64 +121,274 @@ export function createGameScene(canvas, track) {
     renderer,
     scene,
     camera,
-    updateSunFollow,
+    updateWorld,
     dispose: () => window.removeEventListener('resize', handleResize),
   };
 }
 
-function addValleyTrees(scene, track) {
+function createSkyDome() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#1d7cf2');   // Deep Pixar zenith blue
+  grad.addColorStop(0.32, '#4fb8ff');  // Bright daylight sky
+  grad.addColorStop(0.47, '#a8e3ff');  // Soft horizon cyan
+  grad.addColorStop(0.52, '#fff1cc');  // Warm golden Pixar horizon glow
+  grad.addColorStop(0.58, '#8ed973');  // Ground-side blend
+  grad.addColorStop(1.0, '#5ec248');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 32, 512);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const geo = new THREE.SphereGeometry(520, 24, 18);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
+function createStylizedSun() {
+  const group = new THREE.Group();
+
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(18, 16, 16),
+    new THREE.MeshBasicMaterial({ color: '#fff9db', fog: false }),
+  );
+  const halo = new THREE.Mesh(
+    new THREE.SphereGeometry(28, 16, 16),
+    new THREE.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.28,
+      fog: false,
+    }),
+  );
+  group.add(core, halo);
+  return group;
+}
+
+function createMeadowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#5ac246';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Soft sunlit grass patches
+  for (let i = 0; i < 65; i++) {
+    const x = (i * 73) % 256;
+    const y = (i * 137) % 256;
+    const r = 10 + (i % 16);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(134, 239, 102, 0.22)' : 'rgba(34, 150, 62, 0.16)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Tiny meadow wildflower flecks
+  const flowerColors = ['#fef08a', '#ffffff', '#fda4af'];
+  for (let i = 0; i < 28; i++) {
+    ctx.fillStyle = flowerColors[i % flowerColors.length];
+    ctx.fillRect((i * 89 + 11) % 256, (i * 53 + 19) % 256, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function addRollingHills(scene) {
+  const hillGeo = new THREE.SphereGeometry(1, 18, 12);
+  const nearHillMat = new THREE.MeshStandardMaterial({ color: '#4db844', roughness: 0.92 });
+  const midHillMat = new THREE.MeshStandardMaterial({ color: '#3ea457', roughness: 0.94 });
+  const mountainMat = new THREE.MeshStandardMaterial({ color: '#6b9ac4', roughness: 0.96 });
+
+  const center = { x: 75, z: 10 };
+
+  // Soft green rolling hills ringing the valley
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2;
+    const dist = 205 + (i % 3) * 32;
+    const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? nearHillMat : midHillMat);
+    const rx = 48 + (i % 4) * 14;
+    const ry = 18 + (i % 5) * 7;
+    const rz = 44 + ((i + 2) % 4) * 14;
+    hill.scale.set(rx, ry, rz);
+    hill.position.set(center.x + Math.cos(angle) * dist, -4, center.z + Math.sin(angle) * dist);
+    scene.add(hill);
+  }
+
+  // Distant Pixar blue-tinted mountain silhouettes
+  const peakGeo = new THREE.ConeGeometry(1, 1, 7);
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2 + 0.18;
+    const dist = 340 + (i % 3) * 35;
+    const peak = new THREE.Mesh(peakGeo, mountainMat);
+    const width = 72 + (i % 4) * 20;
+    const height = 65 + (i % 5) * 22;
+    peak.scale.set(width, height, width);
+    peak.position.set(center.x + Math.cos(angle) * dist, height * 0.44, center.z + Math.sin(angle) * dist);
+    scene.add(peak);
+  }
+}
+
+function isNearTrack(track, x, z, minDist) {
+  const minDistSq = minDist * minDist;
+  for (let k = 0; k < track.samples.length; k += 3) {
+    const o = track.samples[k];
+    const dx = x - o.x;
+    const dz = z - o.z;
+    if (dx * dx + dz * dz < minDistSq) return true;
+  }
+  return false;
+}
+
+function addLushVegetation(scene, track) {
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.9 });
-  const leafPalette = ['#2eb85c', '#34d399', '#22c55e', '#4ade80'];
-  const leafMats = leafPalette.map(
+  const pineTrunkMat = new THREE.MeshStandardMaterial({ color: '#6b4226', roughness: 0.92 });
+  const rockMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.88 });
+
+  const broadleafMats = ['#22c55e', '#2eb85c', '#34d399', '#4ade80', '#84cc16'].map(
     (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.78 }),
   );
+  const pineMats = ['#15803d', '#166534', '#16a34a'].map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.82 }),
+  );
+  const bushMat = new THREE.MeshStandardMaterial({ color: '#27ae60', roughness: 0.82 });
+  const flowerMats = ['#facc15', '#fb7185', '#ffffff', '#f97316', '#c084fc'].map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }),
+  );
 
-  const trunkGeo = new THREE.CylinderGeometry(0.45, 0.65, 3.2, 8);
-  const crownGeo = new THREE.SphereGeometry(2.3, 12, 10);
+  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.68, 3.4, 8);
+  const crownGeo = new THREE.SphereGeometry(2.35, 12, 10);
+  const pineConeGeo = new THREE.ConeGeometry(2.2, 3.6, 8);
+  const bushGeo = new THREE.SphereGeometry(1.1, 10, 8);
+  const flowerGeo = new THREE.SphereGeometry(0.24, 6, 6);
+  const rockGeo = new THREE.DodecahedronGeometry(0.85, 0);
 
-  const step = 9;
-  for (let i = 0; i < track.samples.length; i += step) {
+  // 1. Dense multi-species treeline (broadleaf + stylized pines)
+  const treeStep = 6;
+  for (let i = 0; i < track.samples.length; i += treeStep) {
     const s = track.samples[i];
     for (const side of [-1, 1]) {
-      const dist = track.halfWidth + 7 + ((i * 7 + (side > 0 ? 5 : 2)) % 14);
+      const hash = (i * 17 + (side > 0 ? 11 : 3)) % 19;
+      const dist = track.halfWidth + 6.5 + hash * 1.15;
       const tx = s.x + s.rx * side * dist;
       const tz = s.z + s.rz * side * dist;
 
-      // Skip if too close to any other track segment
-      let tooClose = false;
-      for (let k = 0; k < track.samples.length; k += 4) {
-        const o = track.samples[k];
-        const dx = tx - o.x;
-        const dz = tz - o.z;
-        if (dx * dx + dz * dz < (track.halfWidth + 4.5) ** 2) {
-          tooClose = true;
-          break;
-        }
-      }
-      if (tooClose) continue;
+      if (isNearTrack(track, tx, tz, track.halfWidth + 4.5)) continue;
 
       const tree = new THREE.Group();
-      const scale = 0.85 + ((i * 13) % 5) * 0.14;
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.position.y = 1.6;
-      trunk.castShadow = true;
-      tree.add(trunk);
+      const isPine = (i + (side > 0 ? 1 : 0)) % 3 === 0;
+      const scale = 0.88 + (hash % 6) * 0.14;
 
-      const leafMat = leafMats[(i + (side > 0 ? 1 : 0)) % leafMats.length];
-      const crown1 = new THREE.Mesh(crownGeo, leafMat);
-      crown1.position.y = 4.2;
-      crown1.castShadow = true;
-      tree.add(crown1);
+      if (isPine) {
+        const trunk = new THREE.Mesh(trunkGeo, pineTrunkMat);
+        trunk.scale.set(0.8, 0.75, 0.8);
+        trunk.position.y = 1.25;
+        trunk.castShadow = true;
+        tree.add(trunk);
 
-      const crown2 = new THREE.Mesh(crownGeo, leafMat);
-      crown2.scale.setScalar(0.7);
-      crown2.position.set(0.9, 5.1, 0.4);
-      crown2.castShadow = true;
-      tree.add(crown2);
+        const pMat = pineMats[hash % pineMats.length];
+        for (let tier = 0; tier < 3; tier++) {
+          const cone = new THREE.Mesh(pineConeGeo, pMat);
+          const sTier = 1 - tier * 0.22;
+          cone.scale.set(sTier, sTier * 0.95, sTier);
+          cone.position.y = 3.0 + tier * 1.75;
+          cone.castShadow = true;
+          tree.add(cone);
+        }
+      } else {
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = 1.7;
+        trunk.castShadow = true;
+        tree.add(trunk);
 
-      tree.position.set(tx, Math.max(-0.2, s.y - 0.35), tz);
+        const leafMat = broadleafMats[hash % broadleafMats.length];
+        const crown1 = new THREE.Mesh(crownGeo, leafMat);
+        crown1.position.y = 4.3;
+        crown1.castShadow = true;
+        tree.add(crown1);
+
+        const crown2 = new THREE.Mesh(crownGeo, leafMat);
+        crown2.scale.setScalar(0.74);
+        crown2.position.set(1.05, 5.1, 0.45);
+        crown2.castShadow = true;
+        tree.add(crown2);
+
+        const crown3 = new THREE.Mesh(crownGeo, leafMat);
+        crown3.scale.setScalar(0.65);
+        crown3.position.set(-1.1, 4.7, -0.5);
+        crown3.castShadow = true;
+        tree.add(crown3);
+      }
+
+      tree.position.set(tx, Math.max(-0.25, s.y - 0.35), tz);
       tree.scale.setScalar(scale);
+      tree.rotation.y = hash * 0.7;
       scene.add(tree);
+    }
+  }
+
+  // 2. Roadside flowering bushes & stylized Pixar rocks right next to barriers
+  const bushStep = 5;
+  for (let i = 2; i < track.samples.length; i += bushStep) {
+    const s = track.samples[i];
+    const side = i % 2 === 0 ? 1 : -1;
+    const dist = track.halfWidth + 3.2 + (i % 3) * 1.2;
+    const bx = s.x + s.rx * side * dist;
+    const bz = s.z + s.rz * side * dist;
+
+    if (isNearTrack(track, bx, bz, track.halfWidth + 2.4)) continue;
+
+    if (i % 4 === 0) {
+      // Stylized rounded rock cluster
+      const rock = new THREE.Mesh(rockGeo, rockMat);
+      rock.scale.set(1.2, 0.72, 1.0);
+      rock.position.set(bx, Math.max(-0.1, s.y - 0.1), bz);
+      rock.rotation.set(0.2, i * 0.5, 0.1);
+      rock.castShadow = true;
+      scene.add(rock);
+    } else {
+      // Flowering Pixar bush
+      const bush = new THREE.Group();
+      const b1 = new THREE.Mesh(bushGeo, bushMat);
+      b1.scale.set(1.25, 0.85, 1.15);
+      b1.position.y = 0.65;
+      b1.castShadow = true;
+      bush.add(b1);
+
+      const b2 = new THREE.Mesh(bushGeo, bushMat);
+      b2.scale.set(0.85, 0.7, 0.85);
+      b2.position.set(0.85, 0.5, 0.2);
+      bush.add(b2);
+
+      const fMat = flowerMats[i % flowerMats.length];
+      for (const [fx, fy, fz] of [
+        [-0.45, 1.15, 0.55],
+        [0.35, 1.25, -0.35],
+        [0.95, 0.92, 0.35],
+      ]) {
+        const flower = new THREE.Mesh(flowerGeo, fMat);
+        flower.position.set(fx, fy, fz);
+        bush.add(flower);
+      }
+
+      bush.position.set(bx, Math.max(-0.25, s.y - 0.3), bz);
+      scene.add(bush);
     }
   }
 }
@@ -149,38 +396,82 @@ function addValleyTrees(scene, track) {
 function addFluffyClouds(scene) {
   const cloudMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    emissive: '#e0f2fe',
-    emissiveIntensity: 0.38,
+    emissive: '#f0f9ff',
+    emissiveIntensity: 0.45,
     roughness: 0.95,
     metalness: 0.0,
   });
   const puffGeo = new THREE.SphereGeometry(5.5, 12, 10);
 
-  const cloudPositions = [
-    [-40, 48, 40],
-    [70, 56, 150],
-    [180, 52, 60],
-    [150, 60, -90],
-    [20, 50, -140],
-    [-80, 54, -50],
-    [85, 62, 10],
+  const cloudDefs = [
+    { pos: [-55, 52, 40], scale: 1.15, speed: 1.4 },
+    { pos: [70, 58, 155], scale: 1.35, speed: 1.1 },
+    { pos: [190, 54, 65], scale: 1.1, speed: 1.6 },
+    { pos: [155, 62, -95], scale: 1.25, speed: 1.2 },
+    { pos: [20, 52, -145], scale: 1.05, speed: 1.5 },
+    { pos: [-95, 56, -50], scale: 1.2, speed: 1.3 },
+    { pos: [90, 66, 15], scale: 1.4, speed: 0.95 },
+    { pos: [-160, 60, 120], scale: 1.3, speed: 1.25 },
   ];
 
-  for (const [cx, cy, cz] of cloudPositions) {
+  const clouds = [];
+  for (const def of cloudDefs) {
     const cloud = new THREE.Group();
     const offsets = [
-      [0, 0, 0, 1.1],
-      [5.5, -0.8, 0.8, 0.85],
-      [-5.2, -0.6, -0.6, 0.9],
-      [2.2, 2.0, -1.0, 0.78],
+      [0, 0, 0, 1.15],
+      [5.4, -0.7, 0.8, 0.88],
+      [-5.2, -0.6, -0.6, 0.92],
+      [2.1, 2.2, -0.9, 0.8],
+      [-2.3, 1.7, 1.1, 0.72],
     ];
     for (const [ox, oy, oz, sc] of offsets) {
       const puff = new THREE.Mesh(puffGeo, cloudMat);
       puff.position.set(ox, oy, oz);
-      puff.scale.set(sc * 1.2, sc * 0.8, sc);
+      puff.scale.set(sc * 1.25, sc * 0.78, sc);
       cloud.add(puff);
     }
-    cloud.position.set(cx, cy, cz);
+    cloud.position.set(...def.pos);
+    cloud.scale.setScalar(def.scale);
     scene.add(cloud);
+    clouds.push({ mesh: cloud, speed: def.speed });
   }
+  return clouds;
+}
+
+function addHotAirBalloons(scene) {
+  const balloonDefs = [
+    { pos: [55, 42, 175], color: '#ff6b6b', stripe: '#fde047', phase: 0 },
+    { pos: [195, 48, -20], color: '#38bdf8', stripe: '#ffffff', phase: 2.1 },
+    { pos: [-45, 45, -110], color: '#a855f7', stripe: '#fbbf24', phase: 4.2 },
+  ];
+
+  const balloons = [];
+  const basketMat = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.9 });
+
+  for (const def of balloonDefs) {
+    const group = new THREE.Group();
+
+    const envelope = new THREE.Mesh(
+      new THREE.SphereGeometry(6.5, 16, 14),
+      new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.45 }),
+    );
+    envelope.scale.set(1, 1.2, 1);
+    group.add(envelope);
+
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.55, 6.55, 2.1, 16, 1, true),
+      new THREE.MeshStandardMaterial({ color: def.stripe, roughness: 0.4, side: THREE.DoubleSide }),
+    );
+    group.add(band);
+
+    const basket = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.0, 2.4), basketMat);
+    basket.position.y = -9.6;
+    group.add(basket);
+
+    group.position.set(...def.pos);
+    scene.add(group);
+    balloons.push({ mesh: group, baseY: def.pos[1], freq: 0.85, phase: def.phase });
+  }
+
+  return balloons;
 }
