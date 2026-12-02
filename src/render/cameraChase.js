@@ -72,11 +72,13 @@ export function createCameraChase(camera) {
       camera.updateProjectionMatrix();
     }
 
-    // Subtle adrenaline micro-shake on Mini-Turbo
+    // Subtle adrenaline micro-shake on Mini-Turbo or wall ricochet impact
     camera.position.copy(currentPos);
-    if (isBoosting) {
-      camera.position.x += Math.sin(shakeTime * 55) * 0.07;
-      camera.position.y += Math.cos(shakeTime * 48) * 0.05;
+    const impactShake = (carState.wallHitImpact || 0) * 0.26;
+    if (isBoosting || impactShake > 0.01) {
+      const amp = (isBoosting ? 0.07 : 0) + impactShake;
+      camera.position.x += Math.sin(shakeTime * 62) * amp;
+      camera.position.y += Math.cos(shakeTime * 54) * amp * 0.75;
     }
     camera.lookAt(currentLook);
   }

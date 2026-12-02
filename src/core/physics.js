@@ -20,10 +20,11 @@ export const DEFAULT_CAR_CONFIG = {
   carHalfWidth: 1.26,       // full visual tire-to-tire half-width
   carHalfLength: 2.08,      // full front-to-rear bumper half-length
   wallOffset: 1.32,         // matches visual barrier wall distance outside asphalt
-  wallMargin: 0.08,         // safety clearance so tires/bumpers never clip into wall
-  wallDragRate: 0.75,       // gentle scrape drag so car never stops on wall
-  wallAlignRate: 11.0,      // smooth Asphalt-style bounce-back alignment (1/s)
-  minWallSlideSpeed: 22,    // keep car sliding smoothly when throttling against wall
+  wallMargin: 0.12,         // safety clearance so tires/bumpers never clip into wall
+  wallRestitution: 0.62,    // elastic bounce reflection coefficient
+  wallMinBounceVel: 11.5,   // minimum lateral kick away from wall (world u/s)
+  wallBounceDecay: 6.5,     // exponential decay of lateral bounce impulse (1/s)
+  wallSpeedRetention: 0.84, // retain 84% forward speed on crisp ricochet
   maxChassisRoll: 0.16,     // visual Pixar lean in turns
   wheelRadius: 0.45,
   // Drift & Mini-Turbo parameters
@@ -79,6 +80,9 @@ export function createCarState(track, options = {}) {
     braking: false,
     onCurb: false,
     wallHit: false,
+    wallHitImpact: 0,     // 0..1 impact intensity for SFX & camera shake
+    wallBounceLatVel: 0,  // decaying lateral velocity kicking car away from wall
+    wallBounceCooldown: 0,
     wrongWay: false,
     // Drift & Boost state
     drifting: false,
@@ -126,6 +130,9 @@ export function resetCarToTrack(state, track) {
   state.boostDuration = 0;
   state.boostActive = false;
   state.wallHit = false;
+  state.wallHitImpact = 0;
+  state.wallBounceLatVel = 0;
+  state.wallBounceCooldown = 0;
   state.wrongWay = false;
   state.trackIndex = proj.index;
   return state;
@@ -273,13 +280,21 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     state.heading = normalizeAngle(state.heading + angularVel * safeDt);
   }
 
-  // Integrate XZ position
+  // Integrate XZ position (forward velocity + any active wall-ricochet lateral velocity)
   const forwardX = Math.sin(state.heading);
   const forwardZ = Math.cos(state.heading);
+  const currentSample = track.samples[state.trackIndex] ?? track.samples[0];
+  if (Math.abs(state.wallBounceLatVel) > 0.05) {
+    state.x += currentSample.rx * state.wallBounceLatVel * safeDt;
+    state.z += currentSample.rz * state.wallBounceLatVel * safeDt;
+    state.wallBounceLatVel *= Math.exp(-config.wallBounceDecay * safeDt);
+  } else {
+    state.wallBounceLatVel = 0;
+  }
   state.x += forwardX * state.speed * safeDt;
   state.z += forwardZ * state.speed * safeDt;
 
-  // Project onto track for elevation, smooth curb driving, barrier collision, and progress
+  // Project onto track for elevation, smooth curb driving, barrier ricochet, and progress
   const proj = projectOntoTrack(track, state.x, state.z, state.trackIndex);
   state.trackIndex = proj.index;
   const roadSurfaceY = proj.y + 0.06;
@@ -287,6 +302,11 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
 
   const curbLimit = track.halfWidth - config.carHalfWidth * 0.5;
   state.onCurb = Math.abs(proj.lateralOffset) > curbLimit;
+
+  if (state.wallBounceCooldown > 0) {
+    state.wallBounceCooldown = Math.max(0, state.wallBounceCooldown - safeDt);
+  }
+  state.wallHitImpact = Math.max(0, state.wallHitImpact - 4.5 * safeDt);
 
   // Compute true rotated bounding-box lateral extent so wheels/bumpers NEVER clip through the barrier wall
   const trackHeading = Math.atan2(proj.tx, proj.tz);
@@ -300,22 +320,47 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   state.wallHit = false;
   if (Math.abs(proj.lateralOffset) > barrierLimit) {
     state.wallHit = true;
-    const wallSign = Math.sign(proj.lateralOffset);
-    // Push cleanly back inside barrier with a tiny bounce-off cushion
-    const clampedOffset = wallSign * Math.max(0, barrierLimit - 0.08);
+    const wallSign = Math.sign(proj.lateralOffset); // +1 = right wall, -1 = left wall
+
+    // Push car cleanly inside barrier with immediate separation cushion
+    const clampedOffset = wallSign * Math.max(0, barrierLimit - 0.16);
     state.x = proj.x + proj.rx * clampedOffset;
     state.z = proj.z + proj.rz * clampedOffset;
 
-    // Gentle bounce-back heading slightly inward from wall so car glides away instead of sticking
-    const inwardBias = -wallSign * 0.14;
-    const bounceHeading = normalizeAngle(trackHeading + inwardBias);
-    state.heading = lerpAngle(state.heading, bounceHeading, Math.min(1, config.wallAlignRate * safeDt));
+    if (state.wallBounceCooldown === 0) {
+      // Real physics vector reflection on the barrier plane!
+      const vx = forwardX * state.speed;
+      const vz = forwardZ * state.speed;
+      const vTan = vx * proj.tx + vz * proj.tz;
+      const vLat = vx * proj.rx + vz * proj.rz; // positive = moving toward +rx (right wall)
 
-    // Gentle scrape damping while keeping momentum alive (never stops dead on wall)
-    const damped = state.speed * Math.exp(-config.wallDragRate * safeDt);
-    state.speed = throttle > 0 && state.speed > 0
-      ? Math.max(Math.min(state.speed, config.minWallSlideSpeed), damped)
-      : damped;
+      // Reflect lateral component away from the wall with restitution + minimum bounce kick
+      const impactLatSpeed = Math.max(0, vLat * wallSign);
+      const bounceMag = Math.max(
+        impactLatSpeed * config.wallRestitution,
+        config.wallMinBounceVel + Math.abs(state.speed) * 0.14,
+      );
+      const vLatReflected = -wallSign * bounceMag;
+      const vTanReflected = vTan >= 0
+        ? Math.max(12, vTan * config.wallSpeedRetention)
+        : vTan * config.wallSpeedRetention;
+
+      // Reconstruct reflected world velocity and new ricochet heading
+      const newVx = proj.tx * vTanReflected + proj.rx * vLatReflected;
+      const newVz = proj.tz * vTanReflected + proj.rz * vLatReflected;
+      if (state.speed >= 0) {
+        state.heading = Math.atan2(newVx, newVz);
+      }
+      state.speed = Math.sign(state.speed || 1) * Math.min(config.maxSpeed, Math.hypot(newVx, newVz));
+
+      // Apply decaying lateral bounce velocity so car physically rebounds off the barrier (never sticks!)
+      state.wallBounceLatVel = -wallSign * bounceMag * 0.72;
+      state.wallBounceCooldown = 0.14;
+      state.wallHitImpact = clamp(0.35 + impactLatSpeed / 25, 0.35, 1.0);
+      // Cancel drift on hard wall bounce so car recovers cleanly
+      state.drifting = false;
+      state.driftDir = 0;
+    }
   }
 
   // Track Boost Pads detection

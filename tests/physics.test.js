@@ -206,3 +206,31 @@ test('driving over a track Boost Pad triggers turbo above maxSpeed', () => {
   assert.equal(car.boostActive, true);
   assert.ok(car.speed > DEFAULT_CAR_CONFIG.maxSpeed, `expected speed > ${DEFAULT_CAR_CONFIG.maxSpeed}, got ${car.speed}`);
 });
+
+test('hitting the right barrier ricochets the car back toward the center instead of sticking', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+  car.speed = 42;
+
+  // Steer right until we hit the right barrier (positive lateralOffset)
+  let hitOffset = null;
+  for (let i = 0; i < 90; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
+    if (car.wallHit) {
+      hitOffset = projectOntoTrack(track, car.x, car.z, car.trackIndex).lateralOffset;
+      break;
+    }
+  }
+  assert.ok(hitOffset !== null && hitOffset > 5, `should hit right barrier, got offset ${hitOffset}`);
+  assert.ok(car.wallBounceLatVel < -3, `expected negative bounce velocity away from right wall, got ${car.wallBounceLatVel}`);
+
+  // Release steering and coast forward for 0.35s -> car must visibly rebound inward toward track center!
+  for (let i = 0; i < 21; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  const afterOffset = projectOntoTrack(track, car.x, car.z, car.trackIndex).lateralOffset;
+  assert.ok(
+    afterOffset < hitOffset - 2.0,
+    `car must ricochet inward away from wall (hit=${hitOffset.toFixed(2)}, after=${afterOffset.toFixed(2)})`,
+  );
+});
