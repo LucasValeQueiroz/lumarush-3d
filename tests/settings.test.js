@@ -19,13 +19,18 @@ function createMemoryStorage() {
 }
 
 test('normalizeSettings falls back to safe defaults for invalid values', () => {
-  const clean = normalizeSettings({ carPreset: 'unknown', graphics: 'ultra-99', difficulty: null });
+  const clean = normalizeSettings({
+    carPreset: 'unknown',
+    graphics: 'ultra-99',
+    difficulty: null,
+    soundEnabled: 'yes',
+  });
   assert.deepEqual(clean, DEFAULT_SETTINGS);
 });
 
 test('saveSettings and loadSettings round-trip valid customization choices', () => {
   const storage = createMemoryStorage();
-  const custom = { carPreset: 'coral', graphics: 'medium', difficulty: 'kids' };
+  const custom = { carPreset: 'coral', graphics: 'ultra', difficulty: 'kids', soundEnabled: false };
 
   saveSettings(custom, storage);
   const loaded = loadSettings(storage);
@@ -34,4 +39,18 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
   assert.ok(CAR_PRESETS[loaded.carPreset]);
   assert.ok(GRAPHICS_PRESETS[loaded.graphics]);
   assert.ok(DIFFICULTY_PRESETS[loaded.difficulty]);
+});
+
+test('graphics presets scale monotonically from potato ("Tá Liso") up to ultra Forza', () => {
+  const order = ['potato', 'low', 'medium', 'high', 'ultra'];
+  for (let i = 1; i < order.length; i++) {
+    const prev = GRAPHICS_PRESETS[order[i - 1]];
+    const curr = GRAPHICS_PRESETS[order[i]];
+    assert.ok(curr.pixelRatioCap >= prev.pixelRatioCap, `${curr.id} pixelRatioCap >= ${prev.id}`);
+    assert.ok(curr.anisotropy >= prev.anisotropy, `${curr.id} anisotropy >= ${prev.id}`);
+  }
+  assert.equal(GRAPHICS_PRESETS.potato.shadows, false);
+  assert.equal(GRAPHICS_PRESETS.potato.foliageDetail, false);
+  assert.equal(GRAPHICS_PRESETS.ultra.bloom, true);
+  assert.equal(GRAPHICS_PRESETS.ultra.shadowMapSize, 4096);
 });

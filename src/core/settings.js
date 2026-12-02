@@ -1,5 +1,6 @@
 /**
- * Pure customization & graphics settings model with safe storage persistence.
+ * Pure customization, scalable graphics presets (from Potato "Tá Liso" to Ultra Forza),
+ * audio preferences, and safe storage persistence.
  */
 
 export const CAR_PRESETS = {
@@ -36,28 +37,74 @@ export const CAR_PRESETS = {
 };
 
 export const GRAPHICS_PRESETS = {
+  potato: {
+    id: 'potato',
+    shortLabel: '🥔 Tá Liso',
+    label: 'Achei a configuração aqui, tá liso 🥔',
+    pixelRatioCap: 0.75,
+    shadows: false,
+    shadowMapSize: 512,
+    bloom: false,
+    bloomStrength: 0,
+    envMap: false,
+    foliageDetail: false,
+    anisotropy: 1,
+    fxDensity: 0.25,
+  },
   low: {
     id: 'low',
+    shortLabel: 'Baixo',
     label: 'Baixo (Leve)',
     pixelRatioCap: 1.0,
     shadows: false,
     shadowMapSize: 512,
-    fxDensity: 0.45,
+    bloom: false,
+    bloomStrength: 0,
+    envMap: false,
+    foliageDetail: true,
+    anisotropy: 2,
+    fxDensity: 0.5,
   },
   medium: {
     id: 'medium',
-    label: 'Médio',
-    pixelRatioCap: 1.5,
+    shortLabel: 'Médio',
+    label: 'Médio (GTX 1050 Ti)',
+    pixelRatioCap: 1.25,
     shadows: true,
     shadowMapSize: 1024,
+    bloom: false,
+    bloomStrength: 0,
+    envMap: true,
+    foliageDetail: true,
+    anisotropy: 4,
     fxDensity: 0.75,
   },
   high: {
     id: 'high',
+    shortLabel: 'Alto',
     label: 'Alto (Pixar)',
-    pixelRatioCap: 2.0,
+    pixelRatioCap: 1.5,
     shadows: true,
     shadowMapSize: 2048,
+    bloom: false,
+    bloomStrength: 0,
+    envMap: true,
+    foliageDetail: true,
+    anisotropy: 8,
+    fxDensity: 1.0,
+  },
+  ultra: {
+    id: 'ultra',
+    shortLabel: '🔥 Ultra',
+    label: 'ULTRA FORZA 🔥 (Destruir PC)',
+    pixelRatioCap: 2.0,
+    shadows: true,
+    shadowMapSize: 4096,
+    bloom: true,
+    bloomStrength: 0.42,
+    envMap: true,
+    foliageDetail: true,
+    anisotropy: 16,
     fxDensity: 1.0,
   },
 };
@@ -85,8 +132,9 @@ export const DIFFICULTY_PRESETS = {
 
 export const DEFAULT_SETTINGS = {
   carPreset: 'cobalt',
-  graphics: 'high',
+  graphics: 'medium',
   difficulty: 'normal',
+  soundEnabled: true,
 };
 
 const STORAGE_KEY = 'lumarush3d_settings_v1';
@@ -96,8 +144,10 @@ export function normalizeSettings(raw = {}) {
   const graphics = raw && GRAPHICS_PRESETS[raw.graphics] ? raw.graphics : DEFAULT_SETTINGS.graphics;
   const difficulty =
     raw && DIFFICULTY_PRESETS[raw.difficulty] ? raw.difficulty : DEFAULT_SETTINGS.difficulty;
+  const soundEnabled =
+    raw && typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_SETTINGS.soundEnabled;
 
-  return { carPreset, graphics, difficulty };
+  return { carPreset, graphics, difficulty, soundEnabled };
 }
 
 export function loadSettings(storage = globalThis.localStorage) {
