@@ -19,17 +19,28 @@
 
     <!-- In-Race HUD -->
     <header id="hud-top" class="hud-hidden">
-      <div class="hud-pill hud-lap">
-        <span class="hud-label">VOLTA</span>
-        <span id="hud-lap-value" class="hud-value">1 / 3</span>
+      <div class="hud-left-group">
+        <div class="hud-pill hud-pos">
+          <span class="hud-label">POS</span>
+          <span id="hud-pos-value" class="hud-value">4º / 4</span>
+        </div>
+        <div class="hud-pill hud-lap">
+          <span class="hud-label">VOLTA</span>
+          <span id="hud-lap-value" class="hud-value">1 / 3</span>
+        </div>
       </div>
+
       <div class="hud-pill hud-track">
         <span class="hud-track-name">Vale Ensolarado</span>
         <span class="hud-track-sub">Copa LUMAIRAM</span>
       </div>
-      <div class="hud-pill hud-time">
-        <span class="hud-label">TEMPO</span>
-        <span id="hud-time-value" class="hud-value">00:00.0</span>
+
+      <div class="hud-right-group">
+        <div class="hud-pill hud-time">
+          <span class="hud-label">TEMPO</span>
+          <span id="hud-time-value" class="hud-value">00:00.0</span>
+        </div>
+        <button id="btn-open-settings" class="hud-icon-btn" type="button" title="Configurações e Garagem">⚙️</button>
       </div>
     </header>
 
@@ -45,7 +56,7 @@
       </div>
       <div class="hud-right-cluster">
         <div class="hud-turbo-box">
-          <span id="hud-turbo-label" class="hud-turbo-label">DRIFT TURBO</span>
+          <span id="hud-turbo-label" class="hud-turbo-label">DRIFT TURBO (SPACE)</span>
           <div class="hud-turbo-bar">
             <div id="hud-turbo-fill" class="hud-turbo-fill"></div>
           </div>
@@ -57,26 +68,52 @@
       </div>
     </footer>
 
-    <!-- Start Overlay -->
+    <!-- Start & Customization Overlay -->
     <section id="start-overlay" class="overlay-card">
       <div class="badge-pill">✨ Edição Especial LUMAIRAM</div>
       <h1 class="game-title">LumaRush <span>3D</span></h1>
       <p class="game-subtitle">
-        Acelere pelo <strong>Vale Ensolarado</strong> em 3D! Segure <strong>SPACE</strong> nas curvas para dar <strong>Drift</strong> e disparar o <strong>Mini-Turbo</strong>!
+        Corra contra <strong>3 rivais</strong> no <strong>Vale Ensolarado</strong>! Segure <strong>SPACE</strong> nas curvas para dar <strong>Drift</strong> e disparar o <strong>Mini-Turbo</strong>!
       </p>
-      <div class="controls-grid">
-        <div><strong>Acelerar / Frear:</strong> W / S ou ↑ / ↓</div>
-        <div><strong>Curvas:</strong> A / D ou ← / →</div>
-        <div><strong>Drift &amp; Mini-Turbo:</strong> Segure <strong>SPACE</strong> na curva e solte!</div>
-        <div><strong>Câmera:</strong> C &nbsp;•&nbsp; <strong>Alinhar Carro:</strong> R</div>
+
+      <div class="custom-panel">
+        <div class="custom-row">
+          <span class="custom-label">🎨 Carro: <strong id="selected-car-name">Relâmpago Azul</strong></span>
+          <div id="car-color-picker" class="swatch-row">
+            <button type="button" class="swatch active" data-car="cobalt" style="--c1:#2563eb;--c2:#fbbf24" title="Relâmpago Azul"></button>
+            <button type="button" class="swatch" data-car="coral" style="--c1:#ff5c77;--c2:#fef08a" title="Estrela Coral"></button>
+            <button type="button" class="swatch" data-car="emerald" style="--c1:#10b981;--c2:#facc15" title="Turbo Esmeralda"></button>
+            <button type="button" class="swatch" data-car="sunburst" style="--c1:#f59e0b;--c2:#1d4ed8" title="Raio Dourado"></button>
+            <button type="button" class="swatch" data-car="violet" style="--c1:#8b5cf6;--c2:#38bdf8" title="Cometa Roxo"></button>
+          </div>
+        </div>
+
+        <div class="custom-row">
+          <span class="custom-label">🤖 Rivais (Bots)</span>
+          <div id="difficulty-picker" class="seg-row">
+            <button type="button" class="seg-btn" data-difficulty="kids">Kids</button>
+            <button type="button" class="seg-btn active" data-difficulty="normal">Normal</button>
+            <button type="button" class="seg-btn" data-difficulty="pro">Pro</button>
+          </div>
+        </div>
+
+        <div class="custom-row">
+          <span class="custom-label">🖥️ Gráficos</span>
+          <div id="graphics-picker" class="seg-row">
+            <button type="button" class="seg-btn" data-graphics="low">Baixo</button>
+            <button type="button" class="seg-btn" data-graphics="medium">Médio</button>
+            <button type="button" class="seg-btn active" data-graphics="high">Alto</button>
+          </div>
+        </div>
       </div>
+
       <button id="btn-start" class="btn-primary" type="button">🏁 LARGAR AGORA!</button>
     </section>
 
     <!-- Finish Overlay -->
     <section id="finish-overlay" class="overlay-card hidden">
       <div class="badge-pill">🏆 Bandeira Quadriculada • LUMAIRAM</div>
-      <h2 class="finish-title">Corrida Concluída!</h2>
+      <h2 id="finish-rank-title" class="finish-title">🥇 1º Lugar!</h2>
       <div class="finish-stats">
         <div class="stat-box">
           <span class="stat-label">Tempo Total</span>

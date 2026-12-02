@@ -18,6 +18,7 @@ export const DEFAULT_CAR_CONFIG = {
   highSpeedSteerFactor: 0.62,
   steerSmooth: 10,          // steering response smoothness
   carHalfWidth: 1.15,       // collision margin inside barriers
+  curbWidth: 1.25,          // drivable curb width outside asphalt edge
   wallDragRate: 1.8,        // frame-rate independent gentle wall friction (1/s)
   wallAlignRate: 7.5,       // friendly Asphalt-style wall slide alignment (1/s)
   maxChassisRoll: 0.16,     // visual Pixar lean in turns
@@ -73,6 +74,7 @@ export function createCarState(track, options = {}) {
     chassisPitch: 0,
     wheelSpin: 0,
     braking: false,
+    onCurb: false,
     wallHit: false,
     wrongWay: false,
     // Drift & Boost state
@@ -269,12 +271,16 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   state.x += forwardX * state.speed * safeDt;
   state.z += forwardZ * state.speed * safeDt;
 
-  // Project onto track for elevation, barrier collision, and progress
+  // Project onto track for elevation, smooth curb driving, barrier collision, and progress
   const proj = projectOntoTrack(track, state.x, state.z, state.trackIndex);
   state.trackIndex = proj.index;
-  state.y += (proj.y - state.y) * Math.min(1, 14 * safeDt);
+  const roadSurfaceY = proj.y + 0.06;
+  state.y += (roadSurfaceY - state.y) * Math.min(1, 18 * safeDt);
 
-  const barrierLimit = track.halfWidth - config.carHalfWidth;
+  const curbLimit = track.halfWidth - config.carHalfWidth * 0.5;
+  state.onCurb = Math.abs(proj.lateralOffset) > curbLimit;
+
+  const barrierLimit = track.halfWidth + (config.curbWidth ?? 1.25) - config.carHalfWidth;
   state.wallHit = false;
   if (Math.abs(proj.lateralOffset) > barrierLimit) {
     state.wallHit = true;

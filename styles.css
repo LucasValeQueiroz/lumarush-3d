@@ -52,6 +52,33 @@ body,
   z-index: 10;
 }
 
+.hud-left-group,
+.hud-right-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-icon-btn {
+  pointer-events: auto;
+  background: var(--glass);
+  border: 2px solid var(--glass-border);
+  backdrop-filter: blur(10px);
+  border-radius: 16px;
+  width: 50px;
+  height: 50px;
+  font-size: 22px;
+  cursor: pointer;
+  color: #fff;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.28);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.hud-icon-btn:hover {
+  transform: scale(1.06);
+  border-color: var(--brand-gold);
+}
+
 .hud-pill {
   background: var(--glass);
   border: 2px solid var(--glass-border);
@@ -309,6 +336,87 @@ body,
   font-size: 13.5px;
   color: #f1f5f9;
   margin-bottom: 22px;
+}
+
+.custom-panel {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.15);
+  border-radius: 18px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+.custom-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.custom-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.custom-label strong {
+  color: var(--brand-gold);
+}
+
+.swatch-row {
+  display: flex;
+  gap: 10px;
+}
+
+.swatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, var(--c1) 55%, var(--c2) 55%);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.swatch:hover {
+  transform: scale(1.1);
+}
+
+.swatch.active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px var(--brand-gold);
+  transform: scale(1.08);
+}
+
+.seg-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.seg-btn {
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.55);
+  color: #e2e8f0;
+  border-radius: 12px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.seg-btn:hover {
+  border-color: rgba(251, 191, 36, 0.65);
+}
+
+.seg-btn.active {
+  background: linear-gradient(135deg, #2563eb, #38bdf8);
+  border-color: #fde047;
+  color: #ffffff;
 }
 
 .btn-primary {

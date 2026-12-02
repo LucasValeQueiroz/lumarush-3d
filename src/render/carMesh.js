@@ -192,7 +192,13 @@ export function createCarMesh(options = {}) {
     tailMat.emissiveIntensity = carState.braking ? 2.4 : carState.boostActive ? 1.8 : 0.45;
   }
 
-  return { root, syncFromState };
+  function setColors(newPrimary, newAccent) {
+    paintMat.color.set(newPrimary);
+    accentMat.color.set(newAccent);
+    rimMat.color.set(newAccent);
+  }
+
+  return { root, syncFromState, setColors };
 }
 
 function createWindshieldEyesTexture() {
