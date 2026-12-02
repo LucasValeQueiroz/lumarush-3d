@@ -6,36 +6,37 @@
 import { projectOntoTrack, sampleTrackAt } from './track.js';
 
 export const DEFAULT_CAR_CONFIG = {
-  maxSpeed: 54,             // world units/s (~194 km/h)
-  boostMaxSpeed: 68,        // world units/s (~245 km/h) during Mini-Turbo
+  maxSpeed: 64,             // world units/s (~230 km/h realistic sports car top speed)
+  boostMaxSpeed: 76,        // world units/s (~274 km/h) during Mini-Turbo / Boost Pad
   reverseMaxSpeed: 16,      // world units/s
-  acceleration: 34,         // world units/s^2
-  boostAcceleration: 72,    // punchy Asphalt-style Mini-Turbo thrust
-  boostKick: 12,            // instant speed kick on Mini-Turbo launch
-  braking: 52,              // world units/s^2
-  coastDecel: 10,           // natural deceleration when coasting
-  steerRate: 2.35,          // rad/s base turn rate
-  highSpeedSteerFactor: 0.62,
+  acceleration: 14.5,       // realistic progressive 0-100 km/h (~2.5s), 0-200 km/h (~7.5s)
+  boostAcceleration: 28,    // thrilling Mini-Turbo surge
+  boostKick: 8,             // smooth turbo kick without teleporting speed
+  braking: 36,              // world units/s^2
+  coastDecel: 6.5,          // realistic rolling + aero coasting deceleration
+  steerRate: 2.25,          // rad/s base turn rate
+  highSpeedSteerFactor: 0.56,
   steerSmooth: 10,          // steering response smoothness
   carHalfWidth: 1.26,       // full visual tire-to-tire half-width
   carHalfLength: 2.08,      // full front-to-rear bumper half-length
   wallOffset: 1.32,         // matches visual barrier wall distance outside asphalt
   wallMargin: 0.12,         // safety clearance so tires/bumpers never clip into wall
-  wallRestitution: 0.62,    // elastic bounce reflection coefficient
-  wallMinBounceVel: 11.5,   // minimum lateral kick away from wall (world u/s)
-  wallBounceDecay: 6.5,     // exponential decay of lateral bounce impulse (1/s)
-  wallSpeedRetention: 0.84, // retain 84% forward speed on crisp ricochet
+  wallRestitution: 0.32,    // controlled, realistic short elastic bounce
+  wallMinBounceVel: 4.2,    // gentle kick away from wall (never launches across track)
+  wallBounceSpeedFactor: 0.05,
+  wallBounceDecay: 9.5,     // quick settle back to driver control (1/s)
+  wallSpeedRetention: 0.86, // retain 86% forward speed on crisp ricochet
   maxChassisRoll: 0.16,     // visual Pixar lean in turns
   wheelRadius: 0.45,
   // Drift & Mini-Turbo parameters
   driftMinSpeed: 18,        // minimum speed (~65 km/h) to initiate/hold drift
   driftSteerBoost: 1.32,    // sharper carving rate while drifting
-  driftSpeedCapRatio: 0.95, // slight cornering scrub while sliding
+  driftSpeedCapRatio: 0.94, // slight cornering scrub while sliding
   driftMaxVisualAngle: 0.34,// ~19.5 deg rear slip angle
   driftChargeRate: 58,      // charge points per second (0..100)
   driftMinChargeForBoost: 28,
-  driftBaseBoostDuration: 1.05,
-  driftMaxBoostDuration: 2.15,
+  driftBaseBoostDuration: 1.15,
+  driftMaxBoostDuration: 2.2,
 };
 
 function normalizeAngle(angle) {
@@ -246,9 +247,10 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       // Smoothly bleed excess post-boost speed back toward normal maxSpeed
       state.speed = Math.max(effectiveMaxSpeed, state.speed - config.coastDecel * 1.4 * safeDt);
     } else {
+      // Realistic progressive acceleration curve: strong off-the-line torque tapering with aero drag
       const speedRatio = clamp(state.speed / config.maxSpeed, 0, 1);
-      const punch = 1.25 - 0.35 * speedRatio;
-      state.speed = Math.min(effectiveMaxSpeed, state.speed + config.acceleration * punch * safeDt);
+      const torqueCurve = 1.0 - 0.68 * Math.pow(speedRatio, 1.35);
+      state.speed = Math.min(effectiveMaxSpeed, state.speed + config.acceleration * torqueCurve * safeDt);
     }
   } else {
     // Natural coasting friction
@@ -334,15 +336,18 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       const vTan = vx * proj.tx + vz * proj.tz;
       const vLat = vx * proj.rx + vz * proj.rz; // positive = moving toward +rx (right wall)
 
-      // Reflect lateral component away from the wall with restitution + minimum bounce kick
+      // Reflect lateral component away from the wall with controlled, short elastic rebound
       const impactLatSpeed = Math.max(0, vLat * wallSign);
-      const bounceMag = Math.max(
-        impactLatSpeed * config.wallRestitution,
-        config.wallMinBounceVel + Math.abs(state.speed) * 0.14,
+      const bounceMag = Math.min(
+        11.0,
+        Math.max(
+          impactLatSpeed * config.wallRestitution,
+          config.wallMinBounceVel + Math.abs(state.speed) * (config.wallBounceSpeedFactor ?? 0.05),
+        ),
       );
       const vLatReflected = -wallSign * bounceMag;
       const vTanReflected = vTan >= 0
-        ? Math.max(12, vTan * config.wallSpeedRetention)
+        ? Math.max(10, vTan * config.wallSpeedRetention)
         : vTan * config.wallSpeedRetention;
 
       // Reconstruct reflected world velocity and new ricochet heading
@@ -353,9 +358,9 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       }
       state.speed = Math.sign(state.speed || 1) * Math.min(config.maxSpeed, Math.hypot(newVx, newVz));
 
-      // Apply decaying lateral bounce velocity so car physically rebounds off the barrier (never sticks!)
-      state.wallBounceLatVel = -wallSign * bounceMag * 0.72;
-      state.wallBounceCooldown = 0.14;
+      // Apply short decaying lateral bounce velocity (~0.8m-1.6m rebound, never flinging across track)
+      state.wallBounceLatVel = -wallSign * bounceMag * 0.45;
+      state.wallBounceCooldown = 0.16;
       state.wallHitImpact = clamp(0.35 + impactLatSpeed / 25, 0.35, 1.0);
       // Cancel drift on hard wall bounce so car recovers cleanly
       state.drifting = false;

@@ -27,7 +27,7 @@ test('stepBotRacer advances rivals along track and respects difficulty presets',
   const kidsBots = createBotRacers(track);
   const proBots = createBotRacers(track);
 
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 280; i++) {
     stepBotRacer(kidsBots[0], player, track, 1 / 60, 'kids');
     stepBotRacer(proBots[0], player, track, 1 / 60, 'pro');
   }

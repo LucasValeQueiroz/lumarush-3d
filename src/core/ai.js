@@ -12,10 +12,10 @@ export const BOT_ROSTER = [
     name: 'Estrela',
     primaryColor: '#ff5c77',
     accentColor: '#fef08a',
-    startT: 0.010,
-    baseLane: -3.2,
-    skill: 1.02,
-    waveFreq: 0.42,
+    startT: 0.009,
+    baseLane: -6.8,
+    skill: 1.0,
+    waveFreq: 0.36,
     wavePhase: 0.4,
   },
   {
@@ -23,10 +23,10 @@ export const BOT_ROSTER = [
     name: 'Pipoca',
     primaryColor: '#facc15',
     accentColor: '#ef4444',
-    startT: 0.017,
-    baseLane: 3.1,
-    skill: 0.96,
-    waveFreq: 0.35,
+    startT: 0.015,
+    baseLane: 6.8,
+    skill: 0.95,
+    waveFreq: 0.31,
     wavePhase: 2.2,
   },
   {
@@ -34,10 +34,10 @@ export const BOT_ROSTER = [
     name: 'Nuvem',
     primaryColor: '#14b8a6',
     accentColor: '#ffffff',
-    startT: 0.024,
-    baseLane: -0.6,
-    skill: 0.91,
-    waveFreq: 0.5,
+    startT: 0.021,
+    baseLane: 0.0,
+    skill: 0.90,
+    waveFreq: 0.42,
     wavePhase: 4.1,
   },
 ];
@@ -121,7 +121,7 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
   }
 
   const targetSpeed = DEFAULT_CAR_CONFIG.maxSpeed * diff.speedFactor * bot.skill * rubberFactor;
-  const accelRate = targetSpeed > bot.speed ? 26 : 22;
+  const accelRate = targetSpeed > bot.speed ? 13.0 : 18.0;
   bot.speed += clamp(targetSpeed - bot.speed, -accelRate * safeDt, accelRate * safeDt);
 
   // Advance arc-length progress along closed track

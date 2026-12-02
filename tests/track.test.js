@@ -11,11 +11,11 @@ test('createTrack builds a closed Sunny Valley circuit with valid tangents and a
   const track = createTrack(SUNNY_VALLEY_TRACK);
 
   assert.equal(track.id, 'sunny-valley');
-  assert.equal(track.roadWidth, 16);
-  assert.equal(track.halfWidth, 8);
+  assert.equal(track.roadWidth, 24);
+  assert.equal(track.halfWidth, 12);
   assert.equal(track.laps, 3);
-  assert.ok(track.samples.length >= 200, 'should have dense spline samples');
-  assert.ok(track.totalLength > 500, 'circuit should have realistic racing length');
+  assert.ok(track.samples.length >= 300, 'should have dense spline samples');
+  assert.ok(track.totalLength > 850, 'expanded 3-lane circuit should be > 850m');
 
   // Every sample must have unit-length tangent and horizontal right vector
   for (const s of track.samples) {
