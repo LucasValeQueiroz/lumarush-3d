@@ -10,12 +10,12 @@ export function createCameraChase(camera) {
   const targetPos = new THREE.Vector3();
   const targetLook = new THREE.Vector3();
 
-  let mode = 'CHASE'; // 'CHASE' | 'CLOSE'
+  let mode = 'CHASE'; // 'CHASE' | 'CLOSE' | 'FRONT'
   let initialized = false;
   let shakeTime = 0;
 
   function toggleMode() {
-    mode = mode === 'CHASE' ? 'CLOSE' : 'CHASE';
+    mode = mode === 'CHASE' ? 'CLOSE' : mode === 'CLOSE' ? 'FRONT' : 'CHASE';
     return mode;
   }
 
@@ -45,25 +45,36 @@ export function createCameraChase(camera) {
 
     const speedRatio = Math.min(1.25, Math.abs(carState.speed) / maxSpeed);
     const isClose = mode === 'CLOSE';
+    const isFront = mode === 'FRONT';
     const isBoosting = Boolean(carState.boostActive);
 
-    const backDist = (isClose ? 6.2 : 9.2) + speedRatio * (isClose ? 1.8 : 2.8) + (isBoosting ? 1.1 : 0);
-    const height = isClose ? 2.8 : 4.2;
-    const lookAhead = isClose ? 12.0 : 15.0;
-    const driftSway = (carState.slipAngle || 0) * 2.4;
-    const lateralSway = -carState.steerInput * Math.min(1, speedRatio) * 1.05 + driftSway;
+    if (isFront) {
+      // Cinematic Front 3/4 showcase camera (shows Pixar eyes, oval LED headlights & LUMAIRAM crest!)
+      targetPos.set(
+        carState.x + forwardX * 5.2 + rightX * 2.1,
+        carState.y + 1.85,
+        carState.z + forwardZ * 5.2 + rightZ * 2.1,
+      );
+      targetLook.set(carState.x, carState.y + 0.82, carState.z + forwardZ * 0.35);
+    } else {
+      const backDist = (isClose ? 6.2 : 9.2) + speedRatio * (isClose ? 1.8 : 2.8) + (isBoosting ? 1.1 : 0);
+      const height = isClose ? 2.8 : 4.2;
+      const lookAhead = isClose ? 12.0 : 15.0;
+      const driftSway = (carState.slipAngle || 0) * 2.4;
+      const lateralSway = -carState.steerInput * Math.min(1, speedRatio) * 1.05 + driftSway;
 
-    targetPos.set(
-      carState.x - forwardX * backDist + rightX * lateralSway,
-      carState.y + height,
-      carState.z - forwardZ * backDist + rightZ * lateralSway,
-    );
+      targetPos.set(
+        carState.x - forwardX * backDist + rightX * lateralSway,
+        carState.y + height,
+        carState.z - forwardZ * backDist + rightZ * lateralSway,
+      );
 
-    targetLook.set(
-      carState.x + forwardX * lookAhead,
-      carState.y + 1.35,
-      carState.z + forwardZ * lookAhead,
-    );
+      targetLook.set(
+        carState.x + forwardX * lookAhead,
+        carState.y + 1.35,
+        carState.z + forwardZ * lookAhead,
+      );
+    }
 
     if (!initialized) {
       currentPos.copy(targetPos);
