@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {
+  addAlpineRangeAndHills,
+  addPixarVegetation,
+  addValleyLandmarks,
+} from './worldArt.js';
 
 /**
  * Sets up the Pixar-inspired sunny daylight Three.js scene:
@@ -25,18 +30,22 @@ export function createGameScene(canvas, track) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#66c2ff');
-  scene.fog = new THREE.Fog('#b5e4ff', 175, 480);
+  scene.fog = new THREE.FogExp2('#b8e6ff', 0.00175);
 
   const camera = new THREE.PerspectiveCamera(
     64,
     window.innerWidth / window.innerHeight,
     0.2,
-    700,
+    820,
   );
 
-  // Warm Pixar 3-point sunlight
-  const hemiLight = new THREE.HemisphereLight('#d6f1ff', '#5cb83c', 1.0);
+  // Warm Pixar 3-point sunlight + subtle rim fill light
+  const hemiLight = new THREE.HemisphereLight('#d6f1ff', '#5cb83c', 1.05);
   scene.add(hemiLight);
+
+  const rimLight = new THREE.DirectionalLight('#bae6fd', 0.45);
+  rimLight.position.set(-80, 45, -70);
+  scene.add(rimLight);
 
   const sunLight = new THREE.DirectionalLight('#fff4d2', 2.05);
   sunLight.position.set(70, 105, 55);
@@ -77,15 +86,18 @@ export function createGameScene(canvas, track) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // 3. Rolling Pixar hills & smooth snow-capped mountains guaranteed clear of the track
-  addRollingHills(scene, track);
+  // 3. Sculpted alpine mountain range & rolling hills guaranteed clear of the track
+  addAlpineRangeAndHills(scene, track);
 
-  // 4. Lush varied vegetation (core trees always visible; roadside bushes/rocks toggleable in Potato mode)
+  // 4. Layered Pixar forest (oaks, pines, Ipê/Sakura blossoms) & roadside flowering bushes
   const detailFoliageGroup = new THREE.Group();
   scene.add(detailFoliageGroup);
-  addLushVegetation(scene, detailFoliageGroup, track);
+  addPixarVegetation(scene, detailFoliageGroup, track);
 
-  // 5. Animated drifting clouds & festive hot-air balloons
+  // 5. Landmarks (reflective turquoise lake, LUMAIRAM grandstands, spinning windmill, birds)
+  const landmarks = addValleyLandmarks(scene, detailFoliageGroup, track);
+
+  // 6. Animated drifting clouds & festive hot-air balloons
   const clouds = addFluffyClouds(scene);
   const balloons = addHotAirBalloons(detailFoliageGroup);
 
@@ -140,6 +152,23 @@ export function createGameScene(canvas, track) {
     for (const b of balloons) {
       b.mesh.position.y = b.baseY + Math.sin(elapsed * b.freq + b.phase) * 2.6;
       b.mesh.rotation.y += dt * 0.12;
+    }
+
+    // Spinning windmill blades & soaring valley birds
+    if (landmarks.windmillBlades) {
+      landmarks.windmillBlades.rotation.z -= dt * 0.85;
+    }
+    for (const bird of landmarks.birds) {
+      const a = elapsed * bird.speed + bird.phase;
+      bird.mesh.position.set(
+        95 + Math.cos(a) * bird.radius,
+        bird.height + Math.sin(elapsed * 1.4 + bird.phase) * 1.8,
+        25 + Math.sin(a) * bird.radius,
+      );
+      bird.mesh.rotation.y = -a;
+      const flap = Math.sin(elapsed * 7.5 + bird.phase) * 0.42;
+      bird.lw.rotation.z = 0.2 + flap;
+      bird.rw.rotation.z = -0.2 - flap;
     }
   }
 
