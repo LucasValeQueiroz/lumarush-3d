@@ -56,6 +56,7 @@ const turboLabelEl = document.getElementById('hud-turbo-label');
 const driftBadgeEl = document.getElementById('drift-status-badge');
 const wrongWayBanner = document.getElementById('wrong-way-banner');
 const countdownBanner = document.getElementById('countdown-banner');
+const takedownBanner = document.getElementById('takedown-banner');
 
 const startOverlay = document.getElementById('start-overlay');
 const finishOverlay = document.getElementById('finish-overlay');
@@ -109,6 +110,8 @@ let raceActive = false;
 let raceStartedOnce = false;
 let countdownTimer = 0;
 let lastCountdownInt = 0;
+let takedownBannerTimer = 0;
+let carBumpCooldown = 0;
 
 carMesh.syncFromState(carState);
 cameraChase.snap(carState);
@@ -308,13 +311,33 @@ function renderLoop(now) {
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       audio.update(carState, false);
     } else {
+      if (takedownBannerTimer > 0) {
+        takedownBannerTimer = Math.max(0, takedownBannerTimer - frameDt);
+        if (takedownBannerTimer === 0) takedownBanner.classList.add('hidden');
+      }
+      if (carBumpCooldown > 0) {
+        carBumpCooldown = Math.max(0, carBumpCooldown - frameDt);
+      }
+
       accumulator += frameDt;
       while (accumulator >= FIXED_DT) {
         stepCarPhysics(carState, input, track, FIXED_DT, DEFAULT_CAR_CONFIG);
         for (const bot of bots) {
           stepBotRacer(bot, carState, track, FIXED_DT, settings.difficulty);
         }
-        resolveCarCollisions(carState, bots);
+        const collision = resolveCarCollisions(carState, bots, track);
+        if (collision.takedowns.length > 0) {
+          for (const td of collision.takedowns) {
+            carFx.triggerExplosion(td.x, td.y, td.z);
+            audio.playTakedown();
+            takedownBanner.textContent = `💥 TAKEDOWN! ${td.bot.name.toUpperCase()} DESTRUÍDO!`;
+            takedownBanner.classList.remove('hidden');
+            takedownBannerTimer = 1.8;
+          }
+        } else if (collision.bumped && carBumpCooldown === 0) {
+          audio.playWallBump(0.55);
+          carBumpCooldown = 0.22;
+        }
         accumulator -= FIXED_DT;
       }
 

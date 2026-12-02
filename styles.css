@@ -109,6 +109,25 @@ body,
   text-shadow: 0 8px 32px rgba(15, 23, 42, 0.8), 0 0 28px rgba(74, 222, 128, 0.85);
 }
 
+#takedown-banner {
+  position: fixed;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 28px;
+  border-radius: 999px;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  background: linear-gradient(90deg, #ef4444, #f97316, #fbbf24);
+  border: 3px solid #fef08a;
+  box-shadow: 0 12px 34px rgba(239, 68, 68, 0.65);
+  z-index: 22;
+  pointer-events: none;
+  animation: popCount 0.3s ease-out;
+}
+
 @keyframes popCount {
   from { transform: translate(-50%, -50%) scale(1.55); opacity: 0.2; }
   to { transform: translate(-50%, -50%) scale(1); opacity: 1; }

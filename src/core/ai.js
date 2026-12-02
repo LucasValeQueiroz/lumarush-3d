@@ -1,5 +1,6 @@
 /**
- * Pure AI rival racers, friendly car-to-car bump physics, and live race standings.
+ * Pure AI rival racers, realistic car-to-car collisions, Asphalt-style Nitro Takedowns
+ * (wreck + tumble + automatic track realignment), and live race standings.
  */
 
 import { sampleTrackAt } from './track.js';
@@ -73,6 +74,14 @@ export function createBotRacers(track) {
       wheelSpin: 0,
       braking: false,
       boostActive: false,
+      // Takedown / wreck & realignment state
+      wrecked: false,
+      wreckTimer: 0,
+      wreckVelY: 0,
+      wreckSpinX: 0,
+      wreckSpinY: 0,
+      wreckSpinZ: 0,
+      respawnBlink: 0,
       progress: spec.startT,
       lap: 1,
       totalLaps: track.laps,
@@ -85,14 +94,13 @@ export function createBotRacers(track) {
 
 export function getRaceDistance(racer) {
   if (racer.finished) {
-    // Finished racers stay ahead of unfinished racers, ordered by earliest finishTime
     return racer.totalLaps + 1 + 1 / (1 + (racer.finishTime ?? racer.totalTime ?? 1));
   }
   return (racer.lap - 1) + racer.progress;
 }
 
 /**
- * Advances one AI rival along the spline with smooth lane weaving and fair rubber-banding.
+ * Advances one AI rival along the spline (or animates its wrecked tumble -> automatic realignment).
  */
 export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'normal') {
   const safeDt = clamp(dt, 0, 0.05);
@@ -101,22 +109,61 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
   const diff = DIFFICULTY_PRESETS[difficultyKey] ?? DIFFICULTY_PRESETS.normal;
   bot.totalTime += safeDt;
 
+  if (bot.respawnBlink > 0) {
+    bot.respawnBlink = Math.max(0, bot.respawnBlink - safeDt);
+  }
+
+  // Handle wrecked state (tumble dramatically, then realign cleanly on the track!)
+  if (bot.wrecked) {
+    bot.wreckTimer = Math.max(0, bot.wreckTimer - safeDt);
+    bot.speed = Math.max(0, bot.speed - 28 * safeDt);
+    bot.progress = (bot.progress + (bot.speed * safeDt) / track.totalLength) % 1;
+
+    const frame = sampleTrackAt(track, bot.progress);
+    const groundY = frame.y + 0.06;
+    bot.wreckVelY -= 26 * safeDt;
+    bot.y = Math.max(groundY, bot.y + bot.wreckVelY * safeDt);
+    if (bot.y <= groundY && bot.wreckVelY < 0) {
+      bot.wreckVelY = -bot.wreckVelY * 0.32;
+    }
+
+    bot.x = frame.x + frame.rx * bot.currentLane;
+    bot.z = frame.z + frame.rz * bot.currentLane;
+    bot.wreckSpinX += 6.2 * safeDt;
+    bot.wreckSpinY += 4.8 * safeDt;
+    bot.wreckSpinZ += 5.4 * safeDt;
+
+    // Realign bot cleanly onto track once wreck animation ends!
+    if (bot.wreckTimer === 0) {
+      bot.wrecked = false;
+      bot.wreckVelY = 0;
+      bot.wreckSpinX = 0;
+      bot.wreckSpinY = 0;
+      bot.wreckSpinZ = 0;
+      bot.currentLane = clamp(bot.baseLane, -(track.halfWidth - 2.5), track.halfWidth - 2.5);
+      bot.x = frame.x + frame.rx * bot.currentLane;
+      bot.y = groundY;
+      bot.z = frame.z + frame.rz * bot.currentLane;
+      bot.heading = frame.heading;
+      bot.speed = 14;
+      bot.respawnBlink = 1.3;
+    }
+    return bot;
+  }
+
   // Fair rubber-banding relative to player's race distance
   const playerDist = getRaceDistance(playerState);
   const botDist = getRaceDistance(bot);
-  const gap = botDist - playerDist; // positive means bot is ahead
+  const gap = botDist - playerDist;
 
   let rubberFactor = 1.0;
   if (!bot.finished) {
     if (gap > 0.12) {
-      // Bot is far ahead -> ease off slightly so race stays exciting
       rubberFactor = Math.max(0.82, 1 - (gap - 0.12) * diff.rubberBand * 2.5);
     } else if (gap < -0.1) {
-      // Bot is behind -> catch up gently
       rubberFactor = Math.min(1.16, 1 + (-gap - 0.1) * diff.rubberBand * 2.8);
     }
   } else {
-    // Cool-down cruise after crossing finish line
     rubberFactor = 0.55;
   }
 
@@ -141,7 +188,7 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
 
   // Smooth lane weaving within road bounds
   const laneWave = Math.sin(bot.totalTime * bot.waveFreq + bot.wavePhase) * 2.2;
-  const desiredLane = clamp(bot.baseLane + laneWave, -(track.halfWidth - 2.2), track.halfWidth - 2.2);
+  const desiredLane = clamp(bot.baseLane + laneWave, -(track.halfWidth - 2.5), track.halfWidth - 2.5);
   const laneDelta = desiredLane - bot.currentLane;
   bot.currentLane += laneDelta * Math.min(1, 2.5 * safeDt);
 
@@ -152,7 +199,6 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
   bot.z = frame.z + frame.rz * bot.currentLane;
   bot.heading = frame.heading;
 
-  // Visual Pixar lean & wheel rotation
   let headingDelta = bot.heading - prevHeading;
   while (headingDelta > Math.PI) headingDelta -= Math.PI * 2;
   while (headingDelta < -Math.PI) headingDelta += Math.PI * 2;
@@ -167,31 +213,90 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
 }
 
 /**
- * Resolves friendly elastic bumps between the player car and AI bots.
+ * Resolves real car-to-car collisions (player <-> bots and bot <-> bot).
+ * If the player hits a rival while Nitro/Mini-Turbo (`boostActive`) is active,
+ * triggers an Asphalt-style TAKEDOWN (wrecks & tumbles the rival, then realigns it!).
  */
-export function resolveCarCollisions(playerState, bots) {
-  const minDist = 2.65;
+export function resolveCarCollisions(playerState, bots, track = null) {
+  const minDist = 3.05;
   const minDistSq = minDist * minDist;
-  let bumped = false;
+  const maxLane = track ? track.halfWidth - 2.2 : 9.5;
 
+  let bumped = false;
+  const takedowns = [];
+
+  // 1. Player <-> Bot collisions
   for (const bot of bots) {
+    if (bot.wrecked || bot.respawnBlink > 0) continue;
+
     const dx = playerState.x - bot.x;
     const dz = playerState.z - bot.z;
     const distSq = dx * dx + dz * dz;
     if (distSq > 0.0001 && distSq < minDistSq) {
       const dist = Math.sqrt(distSq);
-      const overlap = (minDist - dist) * 0.55;
       const nx = dx / dist;
       const nz = dz / dist;
+      const overlap = minDist - dist;
 
-      playerState.x += nx * overlap;
-      playerState.z += nz * overlap;
-      // Gentle speed exchange without stalling the player
-      playerState.speed = Math.max(10, playerState.speed * 0.96);
-      bumped = true;
+      if (playerState.boostActive) {
+        // NITRO TAKEDOWN!! Smash rival into dramatic tumble and extend player boost!
+        bot.wrecked = true;
+        bot.wreckTimer = 1.65;
+        bot.wreckVelY = 11.5;
+        bot.speed *= 0.45;
+        playerState.boostTimer = Math.min(3.2, (playerState.boostTimer || 0) + 0.55);
+        playerState.boostDuration = Math.max(playerState.boostDuration || 0, playerState.boostTimer);
+        playerState.wallHitImpact = 0.9;
+        takedowns.push({ bot, x: bot.x, y: bot.y, z: bot.z });
+        bumped = true;
+      } else {
+        // Real elastic two-way bump between player and bot
+        const pushPlayer = overlap * 0.55;
+        playerState.x += nx * pushPlayer;
+        playerState.z += nz * pushPlayer;
+
+        // Impulse on player velocity vector (vx, vz) so car physically recoils
+        if (typeof playerState.vx === 'number' && typeof playerState.vz === 'number') {
+          playerState.vx += nx * 6.5;
+          playerState.vz += nz * 6.5;
+          playerState.vx *= 0.94;
+          playerState.vz *= 0.94;
+          playerState.speed = Math.max(8, Math.hypot(playerState.vx, playerState.vz));
+        } else {
+          playerState.speed = Math.max(10, playerState.speed * 0.94);
+        }
+        playerState.wallHitImpact = Math.max(playerState.wallHitImpact || 0, 0.5);
+
+        // Push bot laterally out of overlap too
+        const botRx = -Math.cos(bot.heading);
+        const botRz = Math.sin(bot.heading);
+        const latPushSign = -(nx * botRx + nz * botRz) >= 0 ? 1 : -1;
+        bot.currentLane = clamp(bot.currentLane + latPushSign * (overlap * 0.65 + 0.5), -maxLane, maxLane);
+        bot.speed = Math.max(10, bot.speed * 0.92);
+        bumped = true;
+      }
     }
   }
-  return bumped;
+
+  // 2. Bot <-> Bot gentle separation so rivals never clip through each other
+  for (let i = 0; i < bots.length; i++) {
+    const a = bots[i];
+    if (a.wrecked) continue;
+    for (let j = i + 1; j < bots.length; j++) {
+      const b = bots[j];
+      if (b.wrecked) continue;
+      const dx = a.x - b.x;
+      const dz = a.z - b.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > 0.0001 && dSq < minDistSq) {
+        const sep = a.currentLane >= b.currentLane ? 1 : -1;
+        a.currentLane = clamp(a.currentLane + sep * 0.45, -maxLane, maxLane);
+        b.currentLane = clamp(b.currentLane - sep * 0.45, -maxLane, maxLane);
+      }
+    }
+  }
+
+  return { bumped, takedowns };
 }
 
 /**

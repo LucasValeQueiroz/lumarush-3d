@@ -296,10 +296,23 @@ export function createCarMesh(options = {}) {
 
   function syncFromState(carState) {
     root.position.set(carState.x, carState.y, carState.z);
-    root.rotation.y = carState.heading + (carState.driftAngle || 0);
 
-    bodyGroup.rotation.z = carState.chassisRoll;
-    bodyGroup.rotation.x = carState.chassisPitch;
+    // Respawn invulnerability blink after bot realigns onto track
+    if (carState.respawnBlink > 0) {
+      root.visible = Math.floor(carState.respawnBlink * 14) % 2 === 0;
+    } else {
+      root.visible = true;
+    }
+
+    if (carState.wrecked) {
+      root.rotation.y = carState.heading + (carState.wreckSpinY || 0);
+      bodyGroup.rotation.x = carState.wreckSpinX || 0;
+      bodyGroup.rotation.z = carState.wreckSpinZ || 0;
+    } else {
+      root.rotation.y = carState.heading + (carState.driftAngle || 0);
+      bodyGroup.rotation.z = carState.chassisRoll;
+      bodyGroup.rotation.x = carState.chassisPitch;
+    }
 
     for (const p of frontPivots) {
       p.rotation.y = carState.steerAngle;

@@ -140,6 +140,12 @@ export function createSynthAudio() {
     playTone(135, 0.14, 'triangle', vol, 48);
   }
 
+  function playTakedown() {
+    playTone(160, 0.28, 'sawtooth', 0.45, 38);
+    playTone(523.25, 0.18, 'triangle', 0.32, 783.99);
+    setTimeout(() => playTone(783.99, 0.24, 'triangle', 0.35, 1046.5), 110);
+  }
+
   function playVictoryFanfare() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
@@ -190,6 +196,8 @@ export function createSynthAudio() {
     setEnabled,
     playCountdownBeep,
     playMiniTurbo,
+    playWallBump,
+    playTakedown,
     playVictoryFanfare,
     update,
   };
