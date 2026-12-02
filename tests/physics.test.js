@@ -9,7 +9,7 @@ import {
   speedToKmh,
 } from '../src/core/physics.js';
 
-const NO_INPUT = { forward: false, backward: false, left: false, right: false };
+const NO_INPUT = { forward: false, backward: false, left: false, right: false, drift: false };
 
 test('car accelerates smoothly up to maxSpeed and decelerates on brake', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
@@ -108,4 +108,50 @@ test('resetCarToTrack realigns car to track center and zeros speed', () => {
   resetCarToTrack(car, track);
   assert.equal(car.speed, 0);
   assert.equal(car.wrongWay, false);
+});
+
+test('holding Space while turning at speed initiates drift, charges turbo, and triggers Mini-Turbo on release', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+
+  // Build speed past driftMinSpeed
+  for (let i = 0; i < 60; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  assert.ok(car.speed >= DEFAULT_CAR_CONFIG.driftMinSpeed);
+
+  // Hold Space + Right for ~0.6s to charge drift past threshold
+  for (let i = 0; i < 38; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true, drift: true }, track, 1 / 60);
+  }
+  assert.equal(car.drifting, true, 'car should be drifting');
+  assert.equal(car.driftDir, -1, 'drift direction should lock right (-1)');
+  assert.ok(car.driftCharge >= DEFAULT_CAR_CONFIG.driftMinChargeForBoost, `expected driftCharge >= 28, got ${car.driftCharge}`);
+  assert.ok(Math.abs(car.driftAngle) > 0.15, 'car should show visual drift slip angle');
+  assert.ok(car.driftLevel >= 1, 'drift level should reach at least 1');
+
+  // Re-center heading along straight before releasing Space so Mini-Turbo accelerates cleanly
+  const straight = sampleTrackAt(track, 0.02);
+  car.x = straight.x;
+  car.z = straight.z;
+  car.heading = straight.heading;
+  car.trackIndex = 0;
+
+  // Release Space -> should trigger Mini-Turbo above normal maxSpeed
+  for (let i = 0; i < 35; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true, drift: false }, track, 1 / 60);
+  }
+  assert.equal(car.drifting, false);
+  assert.equal(car.boostActive, true, 'releasing charged drift should activate Mini-Turbo');
+  assert.ok(car.speed > DEFAULT_CAR_CONFIG.maxSpeed, `Mini-Turbo should exceed normal maxSpeed (${DEFAULT_CAR_CONFIG.maxSpeed}), got ${car.speed}`);
+});
+
+test('drift does not activate below minimum speed', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+  car.speed = 5;
+
+  stepCarPhysics(car, { ...NO_INPUT, forward: true, left: true, drift: true }, track, 1 / 60);
+  assert.equal(car.drifting, false);
+  assert.equal(car.driftCharge, 0);
 });

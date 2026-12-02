@@ -6,7 +6,7 @@
 export const SUNNY_VALLEY_TRACK = {
   id: 'sunny-valley',
   name: 'Sunny Valley',
-  subtitle: 'Lucas & Lumairam Grand Opening',
+  subtitle: 'Copa LUMAIRAM',
   roadWidth: 16,
   laps: 3,
   samplesPerSegment: 24,

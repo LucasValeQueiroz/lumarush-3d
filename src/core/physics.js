@@ -1,25 +1,36 @@
 /**
- * Pure arcade vehicle physics & race lap state.
- * Designed for responsive, joyous Pixar/Asphalt-style handling that feels great
- * for both kids and adults.
+ * Pure arcade vehicle physics, Space-bar Drift + Mini-Turbo boost, and lap state.
+ * Designed for joyous Pixar/Asphalt-style handling for both kids and adults.
  */
 
 import { projectOntoTrack, sampleTrackAt } from './track.js';
 
 export const DEFAULT_CAR_CONFIG = {
-  maxSpeed: 54,          // world units/s (~194 km/h)
-  reverseMaxSpeed: 16,   // world units/s
-  acceleration: 34,      // world units/s^2
-  braking: 52,           // world units/s^2
-  coastDecel: 10,        // natural deceleration when coasting
-  steerRate: 2.35,       // rad/s base turn rate
+  maxSpeed: 54,             // world units/s (~194 km/h)
+  boostMaxSpeed: 68,        // world units/s (~245 km/h) during Mini-Turbo
+  reverseMaxSpeed: 16,      // world units/s
+  acceleration: 34,         // world units/s^2
+  boostAcceleration: 72,    // punchy Asphalt-style Mini-Turbo thrust
+  boostKick: 12,            // instant speed kick on Mini-Turbo launch
+  braking: 52,              // world units/s^2
+  coastDecel: 10,           // natural deceleration when coasting
+  steerRate: 2.35,          // rad/s base turn rate
   highSpeedSteerFactor: 0.62,
-  steerSmooth: 10,       // steering response smoothness
-  carHalfWidth: 1.15,    // collision margin inside barriers
-  wallDragRate: 1.8,     // frame-rate independent gentle wall friction (1/s)
-  wallAlignRate: 7.5,    // friendly Asphalt-style wall slide alignment (1/s)
-  maxChassisRoll: 0.16,  // visual Pixar lean in turns
+  steerSmooth: 10,          // steering response smoothness
+  carHalfWidth: 1.15,       // collision margin inside barriers
+  wallDragRate: 1.8,        // frame-rate independent gentle wall friction (1/s)
+  wallAlignRate: 7.5,       // friendly Asphalt-style wall slide alignment (1/s)
+  maxChassisRoll: 0.16,     // visual Pixar lean in turns
   wheelRadius: 0.45,
+  // Drift & Mini-Turbo parameters
+  driftMinSpeed: 18,        // minimum speed (~65 km/h) to initiate/hold drift
+  driftSteerBoost: 1.32,    // sharper carving rate while drifting
+  driftSpeedCapRatio: 0.95, // slight cornering scrub while sliding
+  driftMaxVisualAngle: 0.34,// ~19.5 deg rear slip angle
+  driftChargeRate: 58,      // charge points per second (0..100)
+  driftMinChargeForBoost: 28,
+  driftBaseBoostDuration: 1.05,
+  driftMaxBoostDuration: 2.15,
 };
 
 function normalizeAngle(angle) {
@@ -64,6 +75,16 @@ export function createCarState(track, options = {}) {
     braking: false,
     wallHit: false,
     wrongWay: false,
+    // Drift & Boost state
+    drifting: false,
+    driftDir: 0,          // +1 left, -1 right, 0 none
+    driftAngle: 0,        // visual slip yaw offset (rad)
+    driftCharge: 0,       // 0..100
+    driftLevel: 0,        // 0 = building, 1 = gold sparks, 2 = super blue sparks
+    boostTimer: 0,        // remaining mini-turbo time (s)
+    boostDuration: 0,     // total duration of current boost (for HUD ratio)
+    boostActive: false,
+    // Track & Race progression
     trackIndex: 0,
     progress: startT,
     lastProgress: startT,
@@ -89,6 +110,14 @@ export function resetCarToTrack(state, track) {
   state.steerAngle = 0;
   state.chassisRoll = 0;
   state.chassisPitch = 0;
+  state.drifting = false;
+  state.driftDir = 0;
+  state.driftAngle = 0;
+  state.driftCharge = 0;
+  state.driftLevel = 0;
+  state.boostTimer = 0;
+  state.boostDuration = 0;
+  state.boostActive = false;
   state.wallHit = false;
   state.wrongWay = false;
   state.trackIndex = proj.index;
@@ -96,7 +125,7 @@ export function resetCarToTrack(state, track) {
 }
 
 /**
- * Advances vehicle physics and lap progression by dt seconds.
+ * Advances vehicle physics, Space-bar drift, mini-turbo boost, and lap progression by dt seconds.
  * Mutates and returns `state` for zero-GC game loops.
  */
 export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CONFIG) {
@@ -106,19 +135,94 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   const throttle = input.forward ? 1 : 0;
   const brakeOrReverse = input.backward ? 1 : 0;
   const rawSteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+  const driftPressed = Boolean(input.drift) && !state.finished;
 
   // Smooth steering input
   const steerAlpha = Math.min(1, config.steerSmooth * safeDt);
   state.steerInput += (rawSteer - state.steerInput) * steerAlpha;
-  state.steerAngle = state.steerInput * 0.42;
+  state.steerAngle = state.steerInput * 0.44;
 
-  // Longitudinal dynamics
+  // --- Drift state machine (Space bar) ---
+  const canDrift = driftPressed && state.speed >= config.driftMinSpeed && brakeOrReverse === 0;
+  if (canDrift) {
+    if (!state.drifting && rawSteer !== 0) {
+      state.drifting = true;
+      state.driftDir = rawSteer > 0 ? 1 : -1;
+    }
+    if (state.drifting) {
+      // Charge boost faster when leaning deeper into the drift
+      const intensity = rawSteer === state.driftDir ? 1.15 : 0.75;
+      state.driftCharge = Math.min(100, state.driftCharge + config.driftChargeRate * intensity * safeDt);
+      state.driftLevel = state.driftCharge >= 72 ? 2 : state.driftCharge >= config.driftMinChargeForBoost ? 1 : 0;
+    }
+  } else if (state.drifting) {
+    // Release drift -> trigger Mini-Turbo if charged enough!
+    if (state.driftCharge >= config.driftMinChargeForBoost && !state.finished) {
+      const chargeRatio = clamp(
+        (state.driftCharge - config.driftMinChargeForBoost) / (100 - config.driftMinChargeForBoost),
+        0,
+        1,
+      );
+      const duration =
+        config.driftBaseBoostDuration +
+        chargeRatio * (config.driftMaxBoostDuration - config.driftBaseBoostDuration);
+      state.boostTimer = Math.max(state.boostTimer, duration);
+      state.boostDuration = Math.max(state.boostDuration, duration);
+      // Instant Asphalt-style Mini-Turbo launch kick
+      state.speed = Math.min(
+        config.boostMaxSpeed,
+        Math.max(state.speed + config.boostKick, config.maxSpeed * 1.05),
+      );
+    }
+    state.drifting = false;
+    state.driftDir = 0;
+    state.driftCharge = 0;
+    state.driftLevel = 0;
+  } else if (state.driftCharge > 0) {
+    state.driftCharge = Math.max(0, state.driftCharge - 80 * safeDt);
+    state.driftLevel = 0;
+  }
+
+  // Update active Mini-Turbo timer
+  if (state.boostTimer > 0 && !state.finished) {
+    state.boostTimer = Math.max(0, state.boostTimer - safeDt);
+    state.boostActive = state.boostTimer > 0;
+    if (!state.boostActive) state.boostDuration = 0;
+  } else {
+    state.boostActive = false;
+    state.boostTimer = 0;
+    state.boostDuration = 0;
+  }
+
+  // Smooth visual drift slip angle
+  const targetDriftAngle = state.drifting
+    ? state.driftDir * config.driftMaxVisualAngle * (0.75 + 0.25 * Math.abs(state.steerInput))
+    : 0;
+  state.driftAngle += (targetDriftAngle - state.driftAngle) * Math.min(1, 9 * safeDt);
+
+  // --- Longitudinal dynamics ---
+  const effectiveMaxSpeed = state.boostActive
+    ? config.boostMaxSpeed
+    : state.drifting
+      ? config.maxSpeed * config.driftSpeedCapRatio
+      : config.maxSpeed;
+
   state.braking = false;
-  if (throttle > 0 && !state.finished) {
-    // Slightly higher acceleration at low speeds for punchy starts
-    const speedRatio = clamp(state.speed / config.maxSpeed, 0, 1);
-    const punch = 1.25 - 0.35 * speedRatio;
-    state.speed = Math.min(config.maxSpeed, state.speed + config.acceleration * punch * safeDt);
+  if (state.boostActive && !state.finished) {
+    // Mini-turbo propels car strongly even while easing off throttle
+    state.speed = Math.min(
+      effectiveMaxSpeed,
+      state.speed + (config.acceleration + config.boostAcceleration) * safeDt,
+    );
+  } else if (throttle > 0 && !state.finished) {
+    if (state.speed > effectiveMaxSpeed) {
+      // Smoothly bleed excess post-boost speed back toward normal maxSpeed
+      state.speed = Math.max(effectiveMaxSpeed, state.speed - config.coastDecel * 1.4 * safeDt);
+    } else {
+      const speedRatio = clamp(state.speed / config.maxSpeed, 0, 1);
+      const punch = 1.25 - 0.35 * speedRatio;
+      state.speed = Math.min(effectiveMaxSpeed, state.speed + config.acceleration * punch * safeDt);
+    }
   } else if (brakeOrReverse > 0 && !state.finished) {
     if (state.speed > 0.5) {
       state.braking = true;
@@ -138,14 +242,24 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     }
   }
 
-  // Steering scales cleanly with speed so car cannot spin in place
+  // --- Steering ---
   const absSpeed = Math.abs(state.speed);
   if (absSpeed > 0.15) {
     const speedNorm = clamp(absSpeed / config.maxSpeed, 0, 1);
     const lowSpeedRamp = clamp(absSpeed / 8, 0, 1);
     const highSpeedDamp = 1 - (1 - config.highSpeedSteerFactor) * speedNorm;
     const directionSign = state.speed >= 0 ? 1 : -1;
-    const angularVel = state.steerInput * config.steerRate * lowSpeedRamp * highSpeedDamp * directionSign;
+
+    let effectiveSteer = state.steerInput;
+    let steerMultiplier = 1;
+    if (state.drifting) {
+      // Blend locked drift direction with player modulation (tighten or widen arc)
+      effectiveSteer = state.driftDir * 0.65 + state.steerInput * 0.55;
+      steerMultiplier = config.driftSteerBoost;
+    }
+
+    const angularVel =
+      effectiveSteer * config.steerRate * steerMultiplier * lowSpeedRamp * highSpeedDamp * directionSign;
     state.heading = normalizeAngle(state.heading + angularVel * safeDt);
   }
 
@@ -176,10 +290,17 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
 
   // Visual Pixar chassis lean & pitch
   const speedRatio = clamp(absSpeed / config.maxSpeed, 0, 1);
-  const targetRoll = -state.steerInput * config.maxChassisRoll * speedRatio;
-  state.chassisRoll += (targetRoll - state.chassisRoll) * Math.min(1, 8 * safeDt);
+  const leanInput = state.drifting ? state.driftDir * 1.25 : state.steerInput;
+  const targetRoll = -leanInput * config.maxChassisRoll * speedRatio;
+  state.chassisRoll += (targetRoll - state.chassisRoll) * Math.min(1, 9 * safeDt);
 
-  const targetPitch = state.braking ? 0.05 : throttle > 0 ? -0.035 * (1 - speedRatio * 0.5) : 0;
+  const targetPitch = state.braking
+    ? 0.055
+    : state.boostActive
+      ? -0.06
+      : throttle > 0
+        ? -0.035 * (1 - speedRatio * 0.5)
+        : 0;
   state.chassisPitch += (targetPitch - state.chassisPitch) * Math.min(1, 8 * safeDt);
 
   // Wheel rotation

@@ -12,6 +12,7 @@ export function createCameraChase(camera) {
 
   let mode = 'CHASE'; // 'CHASE' | 'CLOSE'
   let initialized = false;
+  let shakeTime = 0;
 
   function toggleMode() {
     mode = mode === 'CHASE' ? 'CLOSE' : 'CHASE';
@@ -24,18 +25,21 @@ export function createCameraChase(camera) {
   }
 
   function update(carState, dt, maxSpeed = 54) {
+    shakeTime += dt;
     const forwardX = Math.sin(carState.heading);
     const forwardZ = Math.cos(carState.heading);
     const rightX = -forwardZ;
     const rightZ = forwardX;
 
-    const speedRatio = Math.min(1, Math.abs(carState.speed) / maxSpeed);
+    const speedRatio = Math.min(1.25, Math.abs(carState.speed) / maxSpeed);
     const isClose = mode === 'CLOSE';
+    const isBoosting = Boolean(carState.boostActive);
 
-    const backDist = (isClose ? 6.2 : 9.2) + speedRatio * (isClose ? 1.8 : 2.8);
+    const backDist = (isClose ? 6.2 : 9.2) + speedRatio * (isClose ? 1.8 : 2.8) + (isBoosting ? 1.1 : 0);
     const height = isClose ? 2.8 : 4.2;
-    const lookAhead = isClose ? 12.0 : 14.5;
-    const lateralSway = -carState.steerInput * speedRatio * 1.35;
+    const lookAhead = isClose ? 12.0 : 15.0;
+    const driftSway = (carState.driftAngle || 0) * 3.8;
+    const lateralSway = -carState.steerInput * Math.min(1, speedRatio) * 1.35 + driftSway;
 
     targetPos.set(
       carState.x - forwardX * backDist + rightX * lateralSway,
@@ -60,14 +64,20 @@ export function createCameraChase(camera) {
       currentLook.lerp(targetLook, lookAlpha);
     }
 
-    // Subtle dynamic FOV lift at high speed
-    const targetFov = (isClose ? 66 : 62) + speedRatio * 9;
+    // Asphalt-style dynamic FOV surge during Mini-Turbo
+    const baseFov = isClose ? 66 : 62;
+    const targetFov = baseFov + Math.min(1, speedRatio) * 8 + (isBoosting ? 11 : 0);
     if (Math.abs(camera.fov - targetFov) > 0.05) {
-      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-6 * dt));
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-7.5 * dt));
       camera.updateProjectionMatrix();
     }
 
+    // Subtle adrenaline micro-shake on Mini-Turbo
     camera.position.copy(currentPos);
+    if (isBoosting) {
+      camera.position.x += Math.sin(shakeTime * 55) * 0.07;
+      camera.position.y += Math.cos(shakeTime * 48) * 0.05;
+    }
     camera.lookAt(currentLook);
   }
 
