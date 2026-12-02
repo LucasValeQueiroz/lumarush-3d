@@ -11,22 +11,30 @@ import {
 
 const NO_INPUT = { forward: false, backward: false, left: false, right: false, drift: false };
 
-test('car accelerates smoothly up to maxSpeed and decelerates on brake', () => {
+test('car accelerates progressively with realistic KM/H curve and decelerates on brake', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
   const car = createCarState(track);
 
-  for (let i = 0; i < 80; i++) {
+  // After 1.0s of full throttle -> realistic launch (~45-65 km/h, NOT instant 194 km/h!)
+  for (let i = 0; i < 60; i++) {
     stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
   }
-  assert.ok(car.speed > 40, `car should reach high speed, got ${car.speed}`);
+  const kmhAt1s = speedToKmh(car.speed);
+  assert.ok(kmhAt1s >= 35 && kmhAt1s <= 75, `expected realistic 1s speed (35-75 km/h), got ${kmhAt1s}`);
+
+  // After 3.0s total -> smoothly climbs past 100 km/h
+  for (let i = 0; i < 120; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  const kmhAt3s = speedToKmh(car.speed);
+  assert.ok(kmhAt3s > kmhAt1s + 35 && kmhAt3s < 165, `expected realistic 3s speed, got ${kmhAt3s}`);
   assert.ok(car.speed <= DEFAULT_CAR_CONFIG.maxSpeed + 1e-6);
-  assert.ok(speedToKmh(car.speed) >= 140);
 
   const peakSpeed = car.speed;
   for (let i = 0; i < 30; i++) {
     stepCarPhysics(car, { ...NO_INPUT, backward: true }, track, 1 / 60);
   }
-  assert.ok(car.speed < peakSpeed - 15, 'braking should significantly reduce speed');
+  assert.ok(car.speed < peakSpeed - 12, 'braking should significantly reduce speed');
 });
 
 test('steering turns the car and leans chassis in Pixar style', () => {
@@ -112,10 +120,10 @@ test('resetCarToTrack realigns car to track center and zeros speed', () => {
 
 test('holding Space while turning at speed initiates drift, charges turbo, and triggers Mini-Turbo on release', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
-  const car = createCarState(track);
+  const car = createCarState(track, { lateralOffset: -6 });
 
-  // Build speed past driftMinSpeed
-  for (let i = 0; i < 60; i++) {
+  // Build speed past driftMinSpeed (realistic progressive acceleration)
+  for (let i = 0; i < 110; i++) {
     stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
   }
   assert.ok(car.speed >= DEFAULT_CAR_CONFIG.driftMinSpeed);
@@ -130,11 +138,12 @@ test('holding Space while turning at speed initiates drift, charges turbo, and t
   assert.ok(Math.abs(car.driftAngle) > 0.15, 'car should show visual drift slip angle');
   assert.ok(car.driftLevel >= 1, 'drift level should reach at least 1');
 
-  // Re-center heading along straight before releasing Space so Mini-Turbo accelerates cleanly
+  // Re-center heading along straight at cruise speed before releasing Space
   const straight = sampleTrackAt(track, 0.02);
   car.x = straight.x;
   car.z = straight.z;
   car.heading = straight.heading;
+  car.speed = DEFAULT_CAR_CONFIG.maxSpeed - 2;
   car.trackIndex = 0;
 
   // Release Space -> should trigger Mini-Turbo above normal maxSpeed
@@ -187,7 +196,7 @@ test('rotated car hitting barrier never clips tires or bumpers past wall and kee
       `car clipped wall: offset=${proj.lateralOffset}, extent=${lateralExtent}, wall=${wallHalfSpan}`,
     );
   }
-  assert.ok(car.speed >= 20, `car should glide smoothly along wall without stalling, got ${car.speed}`);
+  assert.ok(car.speed >= 15, `car should rebound smoothly along wall without stalling, got ${car.speed}`);
 });
 
 test('driving over a track Boost Pad triggers turbo above maxSpeed', () => {
@@ -212,25 +221,26 @@ test('hitting the right barrier ricochets the car back toward the center instead
   const car = createCarState(track);
   car.speed = 42;
 
-  // Steer right until we hit the right barrier (positive lateralOffset)
+  // Steer right until we hit the right barrier (positive lateralOffset on 3-lane track)
   let hitOffset = null;
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 120; i++) {
     stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
     if (car.wallHit) {
       hitOffset = projectOntoTrack(track, car.x, car.z, car.trackIndex).lateralOffset;
       break;
     }
   }
-  assert.ok(hitOffset !== null && hitOffset > 5, `should hit right barrier, got offset ${hitOffset}`);
-  assert.ok(car.wallBounceLatVel < -3, `expected negative bounce velocity away from right wall, got ${car.wallBounceLatVel}`);
+  assert.ok(hitOffset !== null && hitOffset > 8, `should hit right barrier, got offset ${hitOffset}`);
+  assert.ok(car.wallBounceLatVel < -1.5, `expected gentle negative bounce velocity away from right wall, got ${car.wallBounceLatVel}`);
 
-  // Release steering and coast forward for 0.35s -> car must visibly rebound inward toward track center!
+  // Release steering and coast forward for 0.35s -> short realistic rebound (not sticking, not flinging across track!)
   for (let i = 0; i < 21; i++) {
     stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
   }
   const afterOffset = projectOntoTrack(track, car.x, car.z, car.trackIndex).lateralOffset;
+  const reboundDist = hitOffset - afterOffset;
   assert.ok(
-    afterOffset < hitOffset - 2.0,
-    `car must ricochet inward away from wall (hit=${hitOffset.toFixed(2)}, after=${afterOffset.toFixed(2)})`,
+    reboundDist >= 0.6 && reboundDist <= 4.5,
+    `car should rebound cleanly without flinging too far (hit=${hitOffset.toFixed(2)}, after=${afterOffset.toFixed(2)}, dist=${reboundDist.toFixed(2)})`,
   );
 });

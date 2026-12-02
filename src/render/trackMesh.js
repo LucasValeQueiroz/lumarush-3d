@@ -197,28 +197,32 @@ function buildStartArch(track, s) {
 
 function createRoadTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
+  canvas.width = 512;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
   ctx.fillStyle = '#334155';
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 512, 256);
 
   // Subtle asphalt grain
   ctx.fillStyle = 'rgba(255,255,255,0.03)';
-  for (let i = 0; i < 400; i++) {
-    ctx.fillRect((i * 53) % 256, (i * 97) % 256, 2, 2);
+  for (let i = 0; i < 600; i++) {
+    ctx.fillRect((i * 73) % 512, (i * 97) % 256, 2, 2);
   }
 
-  // White edge lines
+  // Crisp white outer shoulder lines
   ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(10, 0, 6, 256);
-  ctx.fillRect(240, 0, 6, 256);
+  ctx.fillRect(14, 0, 8, 256);
+  ctx.fillRect(490, 0, 8, 256);
 
-  // Golden center dashes
+  // Two golden/white dashed dividers creating 3 spacious racing lanes!
+  const lane1X = Math.round(512 / 3) - 4;
+  const lane2X = Math.round((512 * 2) / 3) - 4;
   ctx.fillStyle = '#fde047';
-  ctx.fillRect(124, 18, 8, 96);
-  ctx.fillRect(124, 146, 8, 96);
+  for (const lx of [lane1X, lane2X]) {
+    ctx.fillRect(lx, 18, 8, 92);
+    ctx.fillRect(lx, 146, 8, 92);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;

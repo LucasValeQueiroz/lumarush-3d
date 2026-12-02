@@ -64,8 +64,8 @@ export function createGameScene(canvas, track) {
 
   // 2. Textured meadow valley ground
   const meadowTex = createMeadowTexture();
-  meadowTex.repeat.set(55, 55);
-  const groundGeo = new THREE.PlaneGeometry(1100, 1100);
+  meadowTex.repeat.set(75, 75);
+  const groundGeo = new THREE.PlaneGeometry(1600, 1600);
   const groundMat = new THREE.MeshStandardMaterial({
     map: meadowTex,
     roughness: 0.92,
@@ -303,16 +303,16 @@ function addRollingHills(scene) {
   const midHillMat = new THREE.MeshStandardMaterial({ color: '#3ea457', roughness: 0.94 });
   const mountainMat = new THREE.MeshStandardMaterial({ color: '#6b9ac4', roughness: 0.96 });
 
-  const center = { x: 75, z: 10 };
+  const center = { x: 110, z: 15 };
 
-  // Soft green rolling hills ringing the valley
+  // Soft green rolling hills ringing the expanded 3-lane valley
   for (let i = 0; i < 16; i++) {
     const angle = (i / 16) * Math.PI * 2;
-    const dist = 205 + (i % 3) * 32;
+    const dist = 295 + (i % 3) * 38;
     const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? nearHillMat : midHillMat);
-    const rx = 48 + (i % 4) * 14;
-    const ry = 18 + (i % 5) * 7;
-    const rz = 44 + ((i + 2) % 4) * 14;
+    const rx = 58 + (i % 4) * 16;
+    const ry = 22 + (i % 5) * 8;
+    const rz = 54 + ((i + 2) % 4) * 16;
     hill.scale.set(rx, ry, rz);
     hill.position.set(center.x + Math.cos(angle) * dist, -4, center.z + Math.sin(angle) * dist);
     scene.add(hill);
@@ -322,7 +322,7 @@ function addRollingHills(scene) {
   const peakGeo = new THREE.ConeGeometry(1, 1, 7);
   for (let i = 0; i < 12; i++) {
     const angle = (i / 12) * Math.PI * 2 + 0.18;
-    const dist = 340 + (i % 3) * 35;
+    const dist = 440 + (i % 3) * 42;
     const peak = new THREE.Mesh(peakGeo, mountainMat);
     const width = 72 + (i % 4) * 20;
     const height = 65 + (i % 5) * 22;
