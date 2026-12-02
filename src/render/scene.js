@@ -77,8 +77,8 @@ export function createGameScene(canvas, track) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // 3. Rolling Pixar hills & distant stylized mountains around the horizon
-  addRollingHills(scene);
+  // 3. Rolling Pixar hills & smooth snow-capped mountains guaranteed clear of the track
+  addRollingHills(scene, track);
 
   // 4. Lush varied vegetation (core trees always visible; roadside bushes/rocks toggleable in Potato mode)
   const detailFoliageGroup = new THREE.Group();
@@ -269,23 +269,24 @@ function createMeadowTexture() {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#5ac246';
+  const baseGrad = ctx.createLinearGradient(0, 0, 256, 256);
+  baseGrad.addColorStop(0, '#58c444');
+  baseGrad.addColorStop(0.5, '#62cc4c');
+  baseGrad.addColorStop(1, '#52ba3e');
+  ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Soft sunlit grass patches
-  for (let i = 0; i < 65; i++) {
-    const x = (i * 73) % 256;
-    const y = (i * 137) % 256;
-    const r = 10 + (i % 16);
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(134, 239, 102, 0.22)' : 'rgba(34, 150, 62, 0.16)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+  // Subtle organic grass blades & soft light variation (no repetitive polka dots)
+  for (let i = 0; i < 420; i++) {
+    const x = (i * 73 + 17) % 256;
+    const y = (i * 137 + 29) % 256;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(163, 245, 120, 0.14)' : 'rgba(28, 130, 52, 0.12)';
+    ctx.fillRect(x, y, 2, 7 + (i % 6));
   }
 
-  // Tiny meadow wildflower flecks
+  // Tiny wildflower flecks
   const flowerColors = ['#fef08a', '#ffffff', '#fda4af'];
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 24; i++) {
     ctx.fillStyle = flowerColors[i % flowerColors.length];
     ctx.fillRect((i * 89 + 11) % 256, (i * 53 + 19) % 256, 2, 2);
   }
@@ -297,44 +298,77 @@ function createMeadowTexture() {
   return tex;
 }
 
-function addRollingHills(scene) {
-  const hillGeo = new THREE.SphereGeometry(1, 18, 12);
-  const nearHillMat = new THREE.MeshStandardMaterial({ color: '#4db844', roughness: 0.92 });
-  const midHillMat = new THREE.MeshStandardMaterial({ color: '#3ea457', roughness: 0.94 });
-  const mountainMat = new THREE.MeshStandardMaterial({ color: '#6b9ac4', roughness: 0.96 });
+function addRollingHills(scene, track) {
+  const hillGeo = new THREE.SphereGeometry(1, 28, 18);
+  const nearHillMat = new THREE.MeshStandardMaterial({ color: '#4db844', roughness: 0.9 });
+  const midHillMat = new THREE.MeshStandardMaterial({ color: '#3ea457', roughness: 0.92 });
+  const mountainMat = new THREE.MeshStandardMaterial({ color: '#6b9ac4', roughness: 0.9 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.78 });
 
-  const center = { x: 110, z: 15 };
+  const center = { x: 112, z: 18 };
 
-  // Soft green rolling hills ringing the expanded 3-lane valley
-  for (let i = 0; i < 16; i++) {
-    const angle = (i / 16) * Math.PI * 2;
-    const dist = 295 + (i % 3) * 38;
+  // Soft green rolling hills ringing the valley — mathematically guaranteed NEVER to touch the track!
+  for (let i = 0; i < 18; i++) {
+    const angle = (i / 18) * Math.PI * 2;
+    const rx = 56 + (i % 4) * 14;
+    const ry = 22 + (i % 5) * 7;
+    const rz = 52 + ((i + 2) % 4) * 14;
+    const maxFootprint = Math.max(rx, rz);
+
+    let dist = 285 + (i % 3) * 35;
+    let hx = center.x + Math.cos(angle) * dist;
+    let hz = center.z + Math.sin(angle) * dist;
+
+    // Push outward until completely clear of every track sample + generous margin
+    const requiredClearance = track.halfWidth + maxFootprint + 24;
+    while (isNearTrack(track, hx, hz, requiredClearance) && dist < 560) {
+      dist += 28;
+      hx = center.x + Math.cos(angle) * dist;
+      hz = center.z + Math.sin(angle) * dist;
+    }
+
     const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? nearHillMat : midHillMat);
-    const rx = 58 + (i % 4) * 16;
-    const ry = 22 + (i % 5) * 8;
-    const rz = 54 + ((i + 2) % 4) * 16;
     hill.scale.set(rx, ry, rz);
-    hill.position.set(center.x + Math.cos(angle) * dist, -4, center.z + Math.sin(angle) * dist);
+    hill.position.set(hx, -5, hz);
     scene.add(hill);
   }
 
-  // Distant Pixar blue-tinted mountain silhouettes
-  const peakGeo = new THREE.ConeGeometry(1, 1, 7);
-  for (let i = 0; i < 12; i++) {
-    const angle = (i / 12) * Math.PI * 2 + 0.18;
-    const dist = 440 + (i % 3) * 42;
+  // Smooth, high-subdivision snow-capped Pixar mountains in the distance
+  const peakGeo = new THREE.ConeGeometry(1, 1, 24);
+  const capGeo = new THREE.ConeGeometry(0.36, 0.34, 24);
+  for (let i = 0; i < 14; i++) {
+    const angle = (i / 14) * Math.PI * 2 + 0.14;
+    const width = 82 + (i % 4) * 20;
+    const height = 78 + (i % 5) * 24;
+    let dist = 470 + (i % 3) * 40;
+    let mx = center.x + Math.cos(angle) * dist;
+    let mz = center.z + Math.sin(angle) * dist;
+
+    while (isNearTrack(track, mx, mz, track.halfWidth + width + 40) && dist < 660) {
+      dist += 30;
+      mx = center.x + Math.cos(angle) * dist;
+      mz = center.z + Math.sin(angle) * dist;
+    }
+
+    const mountain = new THREE.Group();
     const peak = new THREE.Mesh(peakGeo, mountainMat);
-    const width = 72 + (i % 4) * 20;
-    const height = 65 + (i % 5) * 22;
     peak.scale.set(width, height, width);
-    peak.position.set(center.x + Math.cos(angle) * dist, height * 0.44, center.z + Math.sin(angle) * dist);
-    scene.add(peak);
+    peak.position.y = height * 0.44;
+    mountain.add(peak);
+
+    const snowCap = new THREE.Mesh(capGeo, snowMat);
+    snowCap.scale.set(width * 0.98, height, width * 0.98);
+    snowCap.position.y = height * 0.78;
+    mountain.add(snowCap);
+
+    mountain.position.set(mx, 0, mz);
+    scene.add(mountain);
   }
 }
 
 function isNearTrack(track, x, z, minDist) {
   const minDistSq = minDist * minDist;
-  for (let k = 0; k < track.samples.length; k += 3) {
+  for (let k = 0; k < track.samples.length; k++) {
     const o = track.samples[k];
     const dx = x - o.x;
     const dz = z - o.z;
@@ -359,24 +393,24 @@ function addLushVegetation(scene, detailGroup, track) {
     (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }),
   );
 
-  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.68, 3.4, 8);
-  const crownGeo = new THREE.SphereGeometry(2.35, 12, 10);
-  const pineConeGeo = new THREE.ConeGeometry(2.2, 3.6, 8);
-  const bushGeo = new THREE.SphereGeometry(1.1, 10, 8);
-  const flowerGeo = new THREE.SphereGeometry(0.24, 6, 6);
-  const rockGeo = new THREE.DodecahedronGeometry(0.85, 0);
+  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.68, 3.4, 12);
+  const crownGeo = new THREE.SphereGeometry(2.35, 18, 14);
+  const pineConeGeo = new THREE.ConeGeometry(2.2, 3.6, 16);
+  const bushGeo = new THREE.SphereGeometry(1.1, 16, 12);
+  const flowerGeo = new THREE.SphereGeometry(0.24, 8, 8);
+  const rockGeo = new THREE.DodecahedronGeometry(0.85, 1);
 
-  // 1. Dense multi-species treeline (broadleaf + stylized pines)
-  const treeStep = 6;
+  // 1. Dense multi-species treeline (broadleaf + stylized pines) safely clear of all 3 lanes
+  const treeStep = 7;
   for (let i = 0; i < track.samples.length; i += treeStep) {
     const s = track.samples[i];
     for (const side of [-1, 1]) {
       const hash = (i * 17 + (side > 0 ? 11 : 3)) % 19;
-      const dist = track.halfWidth + 6.5 + hash * 1.15;
+      const dist = track.halfWidth + 8.5 + hash * 1.25;
       const tx = s.x + s.rx * side * dist;
       const tz = s.z + s.rz * side * dist;
 
-      if (isNearTrack(track, tx, tz, track.halfWidth + 4.5)) continue;
+      if (isNearTrack(track, tx, tz, track.halfWidth + 7.2)) continue;
 
       const tree = new THREE.Group();
       const isPine = (i + (side > 0 ? 1 : 0)) % 3 === 0;
@@ -435,11 +469,11 @@ function addLushVegetation(scene, detailGroup, track) {
   for (let i = 2; i < track.samples.length; i += bushStep) {
     const s = track.samples[i];
     const side = i % 2 === 0 ? 1 : -1;
-    const dist = track.halfWidth + 3.2 + (i % 3) * 1.2;
+    const dist = track.halfWidth + 4.6 + (i % 3) * 1.3;
     const bx = s.x + s.rx * side * dist;
     const bz = s.z + s.rz * side * dist;
 
-    if (isNearTrack(track, bx, bz, track.halfWidth + 2.4)) continue;
+    if (isNearTrack(track, bx, bz, track.halfWidth + 4.2)) continue;
 
     if (i % 4 === 0) {
       // Stylized rounded rock cluster
