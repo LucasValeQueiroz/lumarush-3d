@@ -28,6 +28,7 @@ import { createCarEffects } from './render/fx.js';
 import { createSynthAudio } from './audio/synthAudio.js';
 import { createVoiceIntroPlayer } from './audio/voiceIntro.js';
 import { createMinimap } from './ui/minimap.js';
+import { createLanClient } from './net/lanClient.js';
 
 // Register PWA Service Worker for offline installability
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -87,6 +88,8 @@ const btnRestart = document.getElementById('btn-restart');
 const btnOpenSettings = document.getElementById('btn-open-settings');
 const btnToggleSound = document.getElementById('btn-toggle-sound');
 const btnPreviewVoice = document.getElementById('btn-preview-voice');
+const btnInstallApp = document.getElementById('btn-install-app');
+const lanStatusPill = document.getElementById('lan-status-pill');
 const uiBadgeEl = document.getElementById('ui-badge');
 const uiSubtitleEl = document.getElementById('ui-subtitle');
 const selectedCarNameEl = document.getElementById('selected-car-name');
@@ -124,6 +127,57 @@ scene.add(carMesh.root);
 const carMeshP2 = createCarMesh({ primaryColor: '#ff5c77', accentColor: '#fef08a' });
 carMeshP2.root.visible = false;
 scene.add(carMeshP2.root);
+
+// PWA Install Prompt ("Baixar / Instalar App" on Windows/Chrome/Edge/Android)
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  btnInstallApp?.classList.remove('hidden');
+});
+btnInstallApp?.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  btnInstallApp.classList.add('hidden');
+});
+
+// Zero-cost Local LAN Multiplayer (auto-connects when hosted via `node server/lanServer.mjs`)
+const lanPeers = new Map(); // id -> { mesh, state }
+const lanClient = createLanClient({
+  onStatus: ({ connected, lanInfo, peerCount }) => {
+    if (!lanStatusPill) return;
+    if (connected && lanInfo) {
+      const ipText = lanInfo.ips?.[0] ? ` • ${lanInfo.ips[0]}:${lanInfo.port}` : '';
+      lanStatusPill.textContent = `🌐 LAN Ativa (${peerCount + 1} online${ipText})`;
+      lanStatusPill.classList.remove('hidden');
+    } else {
+      lanStatusPill.classList.add('hidden');
+    }
+  },
+  onPeerState: (msg) => {
+    let peer = lanPeers.get(msg.id);
+    if (!peer) {
+      const spec = CAR_PRESETS[msg.carPreset] || CAR_PRESETS.emerald;
+      const mesh = createCarMesh({ primaryColor: spec.primaryColor, accentColor: spec.accentColor });
+      scene.add(mesh.root);
+      peer = { mesh, state: { ...msg, wheelSpin: 0, driftAngle: 0, chassisPitch: 0 } };
+      lanPeers.set(msg.id, peer);
+    }
+    const spec = CAR_PRESETS[msg.carPreset];
+    if (spec) peer.mesh.setColors(spec.primaryColor, spec.accentColor);
+    Object.assign(peer.state, msg);
+    peer.mesh.syncFromState(peer.state, true);
+  },
+  onPeerLeave: (id) => {
+    const peer = lanPeers.get(id);
+    if (peer) {
+      scene.remove(peer.mesh.root);
+      lanPeers.delete(id);
+    }
+  },
+});
 
 // Spawn 3 charismatic AI rival cars in 3D
 let bots = createBotRacers(track);
@@ -178,9 +232,10 @@ function syncSettingsUI() {
 
   carMesh.setColors(carSpec.primaryColor, carSpec.accentColor);
 
-  // Give P2 a contrasting color automatically if P1 picked coral
+  // Give P2 a contrasting color automatically if P1 picked coral & keep hidden in 1P mode!
   const p2Spec = settings.carPreset === 'coral' ? CAR_PRESETS.cobalt : CAR_PRESETS.coral;
   carMeshP2.setColors(p2Spec.primaryColor, p2Spec.accentColor);
+  carMeshP2.root.visible = isSplitScreen();
 
   applyGraphicsPreset(gfxSpec, trackMesh);
   audio.setEnabled(settings.soundEnabled);
@@ -382,10 +437,9 @@ function startNewRace(fullIntro = true) {
   carStateP2 = createCarState(track, { lateralOffset: 3.4 });
   bots = createBotRacers(track);
 
-  carMesh.syncFromState(carState);
-  carMeshP2.root.visible = split;
-  carMeshP2.syncFromState(carStateP2);
-  bots.forEach((b, i) => botMeshes[i].syncFromState(b));
+  carMesh.syncFromState(carState, true);
+  carMeshP2.syncFromState(carStateP2, split);
+  bots.forEach((b, i) => botMeshes[i].syncFromState(b, true));
 
   cameraChase.snap(carState);
   cameraChaseP2.snap(carStateP2);
@@ -525,14 +579,17 @@ function renderLoop(now) {
         accumulator -= FIXED_DT;
       }
 
-      carMesh.syncFromState(carState);
+      carMesh.syncFromState(carState, true);
       carFx.update(frameDt, carState);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+      lanClient.sendState(carState, settings.carPreset);
 
       if (split) {
-        carMeshP2.syncFromState(carStateP2);
+        carMeshP2.syncFromState(carStateP2, true);
         carFxP2.update(frameDt, carStateP2);
         cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+      } else {
+        carMeshP2.root.visible = false;
       }
 
       bots.forEach((b, i) => botMeshes[i].syncFromState(b));
