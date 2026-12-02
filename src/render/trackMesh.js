@@ -51,6 +51,13 @@ export function buildTrackMesh(track) {
   // 5. Thematic "LUMAIRAM" roadside billboards along scenic turns
   addRoadsideBillboards(group, track);
 
+  group.userData.setAnisotropy = (value) => {
+    roadTex.anisotropy = value;
+    curbTex.anisotropy = value;
+    roadTex.needsUpdate = true;
+    curbTex.needsUpdate = true;
+  };
+
   return group;
 }
 

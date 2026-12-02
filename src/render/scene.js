@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 /**
  * Sets up the Pixar-inspired sunny daylight Three.js scene:
@@ -77,13 +80,43 @@ export function createGameScene(canvas, track) {
   // 3. Rolling Pixar hills & distant stylized mountains around the horizon
   addRollingHills(scene);
 
-  // 4. Lush varied vegetation (broadleaf trees, pines, flowering bushes, stylized rocks)
-  addLushVegetation(scene, track);
+  // 4. Lush varied vegetation (core trees always visible; roadside bushes/rocks toggleable in Potato mode)
+  const detailFoliageGroup = new THREE.Group();
+  scene.add(detailFoliageGroup);
+  addLushVegetation(scene, detailFoliageGroup, track);
 
   // 5. Animated drifting clouds & festive hot-air balloons
   const clouds = addFluffyClouds(scene);
-  const balloons = addHotAirBalloons(scene);
+  const balloons = addHotAirBalloons(detailFoliageGroup);
 
+  // 6. Procedural PMREM sky environment map for Forza-style clearcoat car reflections
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.add(createSkyDome());
+  const envLight = new THREE.HemisphereLight('#ffffff', '#5ac246', 1.4);
+  envScene.add(envLight);
+  const envSun = new THREE.Mesh(
+    new THREE.SphereGeometry(35, 12, 12),
+    new THREE.MeshBasicMaterial({ color: '#fff8d6' }),
+  );
+  envSun.position.set(160, 140, 180);
+  envScene.add(envSun);
+  const envRT = pmremGenerator.fromScene(envScene, 0.04);
+  pmremGenerator.dispose();
+
+  // 7. Post-processing composer (active in ULTRA FORZA mode)
+  const composer = new EffectComposer(renderer);
+  const renderPass = new RenderPass(scene, camera);
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.42,
+    0.55,
+    0.78,
+  );
+  composer.addPass(renderPass);
+  composer.addPass(bloomPass);
+
+  let bloomEnabled = false;
   let elapsed = 0;
 
   function updateWorld(dt, carX, carZ) {
@@ -112,9 +145,12 @@ export function createGameScene(canvas, track) {
 
   let currentPixelRatioCap = 2.0;
 
-  function applyGraphicsPreset(preset) {
-    currentPixelRatioCap = preset.pixelRatioCap ?? 2.0;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentPixelRatioCap));
+  function applyGraphicsPreset(preset, trackMesh = null) {
+    currentPixelRatioCap = preset.pixelRatioCap ?? 1.25;
+    const pr = Math.min(window.devicePixelRatio || 1, currentPixelRatioCap);
+    renderer.setPixelRatio(pr);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
     renderer.shadowMap.enabled = Boolean(preset.shadows);
     sunLight.castShadow = Boolean(preset.shadows);
     if (preset.shadowMapSize && sunLight.shadow.mapSize.width !== preset.shadowMapSize) {
@@ -126,13 +162,43 @@ export function createGameScene(canvas, track) {
       }
     }
     renderer.shadowMap.needsUpdate = true;
+
+    // Reflections (PMREM environment map) & detail foliage toggle
+    scene.environment = preset.envMap ? envRT.texture : null;
+    detailFoliageGroup.visible = preset.foliageDetail !== false;
+
+    // Anisotropic filtering on road & meadow textures
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const targetAniso = Math.min(maxAniso, preset.anisotropy ?? 4);
+    meadowTex.anisotropy = targetAniso;
+    meadowTex.needsUpdate = true;
+    if (trackMesh && typeof trackMesh.userData.setAnisotropy === 'function') {
+      trackMesh.userData.setAnisotropy(targetAniso);
+    }
+
+    // Ultra Forza Bloom post-processing
+    bloomEnabled = Boolean(preset.bloom);
+    bloomPass.strength = preset.bloomStrength ?? 0.42;
+    composer.setPixelRatio(pr);
+    composer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  function renderFrame() {
+    if (bloomEnabled) {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
   }
 
   function handleResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentPixelRatioCap));
+    const pr = Math.min(window.devicePixelRatio || 1, currentPixelRatioCap);
+    renderer.setPixelRatio(pr);
     renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setPixelRatio(pr);
+    composer.setSize(window.innerWidth, window.innerHeight);
   }
   window.addEventListener('resize', handleResize);
 
@@ -142,6 +208,7 @@ export function createGameScene(canvas, track) {
     camera,
     updateWorld,
     applyGraphicsPreset,
+    renderFrame,
     dispose: () => window.removeEventListener('resize', handleResize),
   };
 }
@@ -276,7 +343,7 @@ function isNearTrack(track, x, z, minDist) {
   return false;
 }
 
-function addLushVegetation(scene, track) {
+function addLushVegetation(scene, detailGroup, track) {
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.9 });
   const pineTrunkMat = new THREE.MeshStandardMaterial({ color: '#6b4226', roughness: 0.92 });
   const rockMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.88 });
@@ -381,7 +448,7 @@ function addLushVegetation(scene, track) {
       rock.position.set(bx, Math.max(-0.1, s.y - 0.1), bz);
       rock.rotation.set(0.2, i * 0.5, 0.1);
       rock.castShadow = true;
-      scene.add(rock);
+      detailGroup.add(rock);
     } else {
       // Flowering Pixar bush
       const bush = new THREE.Group();
@@ -408,7 +475,7 @@ function addLushVegetation(scene, track) {
       }
 
       bush.position.set(bx, Math.max(-0.25, s.y - 0.3), bz);
-      scene.add(bush);
+      detailGroup.add(bush);
     }
   }
 }

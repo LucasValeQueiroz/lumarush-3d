@@ -13,17 +13,37 @@ export function createCarMesh(options = {}) {
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const paintMat = new THREE.MeshStandardMaterial({
+  // Forza-inspired clearcoat metallic paint (shines with PMREM envMap on Medium/High/Ultra)
+  const paintMat = new THREE.MeshPhysicalMaterial({
     color: primaryColor,
-    roughness: 0.25,
-    metalness: 0.25,
+    roughness: 0.28,
+    metalness: 0.45,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
   });
 
-  const accentMat = new THREE.MeshStandardMaterial({
+  const accentMat = new THREE.MeshPhysicalMaterial({
     color: accentColor,
-    roughness: 0.3,
-    metalness: 0.2,
+    roughness: 0.25,
+    metalness: 0.35,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.1,
   });
+
+  // Soft baked contact AO shadow under the car (keeps cars grounded even in Potato mode!)
+  const aoTex = createContactShadowTexture();
+  const aoPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.0, 5.1),
+    new THREE.MeshBasicMaterial({
+      map: aoTex,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    }),
+  );
+  aoPlane.rotation.x = -Math.PI / 2;
+  aoPlane.position.set(0, 0.03, 0);
+  root.add(aoPlane);
 
   const darkMat = new THREE.MeshStandardMaterial({
     color: '#1e293b',
@@ -247,4 +267,18 @@ function createWindshieldEyesTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function createContactShadowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 128, 12, 64, 128, 62);
+  grad.addColorStop(0, 'rgba(15, 23, 42, 0.85)');
+  grad.addColorStop(0.65, 'rgba(15, 23, 42, 0.38)');
+  grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 256);
+  return new THREE.CanvasTexture(canvas);
 }

@@ -79,6 +79,41 @@ body,
   border-color: var(--brand-gold);
 }
 
+.hud-fps-pill {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #4ade80;
+  font-variant-numeric: tabular-nums;
+}
+
+#countdown-banner {
+  position: fixed;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 96px;
+  font-weight: 900;
+  color: #fde047;
+  text-shadow: 0 8px 32px rgba(15, 23, 42, 0.8), 0 0 24px rgba(251, 191, 36, 0.75);
+  z-index: 25;
+  pointer-events: none;
+  animation: popCount 0.45s ease-out;
+}
+
+#countdown-banner.go {
+  color: #4ade80;
+  text-shadow: 0 8px 32px rgba(15, 23, 42, 0.8), 0 0 28px rgba(74, 222, 128, 0.85);
+}
+
+@keyframes popCount {
+  from { transform: translate(-50%, -50%) scale(1.55); opacity: 0.2; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+
 .hud-pill {
   background: var(--glass);
   border: 2px solid var(--glass-border);
@@ -395,6 +430,21 @@ body,
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+}
+
+.seg-row-5 {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.seg-row-5 .seg-btn {
+  padding: 7px 4px;
+  font-size: 12px;
+}
+
+.seg-btn.seg-ultra.active {
+  background: linear-gradient(135deg, #f97316, #ef4444, #a855f7);
+  border-color: #fde047;
 }
 
 .seg-btn {
