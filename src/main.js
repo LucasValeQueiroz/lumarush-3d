@@ -19,12 +19,14 @@ import {
   loadSettings,
   saveSettings,
 } from './core/settings.js';
+import { getStrings, getVoiceTracks } from './core/i18n.js';
 import { createGameScene } from './render/scene.js';
 import { buildTrackMesh } from './render/trackMesh.js';
 import { createCarMesh } from './render/carMesh.js';
 import { createCameraChase } from './render/cameraChase.js';
 import { createCarEffects } from './render/fx.js';
 import { createSynthAudio } from './audio/synthAudio.js';
+import { createVoiceIntroPlayer } from './audio/voiceIntro.js';
 import { createMinimap } from './ui/minimap.js';
 
 // Register PWA Service Worker for offline installability
@@ -65,6 +67,9 @@ const driftBadgeEl = document.getElementById('drift-status-badge');
 const wrongWayBanner = document.getElementById('wrong-way-banner');
 const countdownBanner = document.getElementById('countdown-banner');
 const takedownBanner = document.getElementById('takedown-banner');
+const voiceIntroOverlay = document.getElementById('voice-intro-overlay');
+const voiceIntroText = document.getElementById('voice-intro-text');
+const voiceIntroSkip = document.getElementById('voice-intro-skip');
 const splitDivider = document.getElementById('split-divider');
 const hudP2Panel = document.getElementById('hud-p2-panel');
 const hudP2Pos = document.getElementById('hud-p2-pos');
@@ -81,6 +86,9 @@ const btnStart = document.getElementById('btn-start');
 const btnRestart = document.getElementById('btn-restart');
 const btnOpenSettings = document.getElementById('btn-open-settings');
 const btnToggleSound = document.getElementById('btn-toggle-sound');
+const btnPreviewVoice = document.getElementById('btn-preview-voice');
+const uiBadgeEl = document.getElementById('ui-badge');
+const uiSubtitleEl = document.getElementById('ui-subtitle');
 const selectedCarNameEl = document.getElementById('selected-car-name');
 const selectedGraphicsLabelEl = document.getElementById('selected-graphics-label');
 
@@ -95,6 +103,8 @@ const { scene, camera, cameraP2, updateWorld, applyGraphicsPreset, renderFrame }
 );
 const audio = createSynthAudio();
 audio.setEnabled(settings.soundEnabled);
+const voiceIntro = createVoiceIntroPlayer();
+let introPlaying = false;
 
 const trackMesh = buildTrackMesh(track);
 scene.add(trackMesh);
@@ -150,9 +160,22 @@ function isSplitScreen() {
 function syncSettingsUI() {
   const carSpec = CAR_PRESETS[settings.carPreset];
   const gfxSpec = GRAPHICS_PRESETS[settings.graphics];
+  const str = getStrings(settings.language);
 
   selectedCarNameEl.textContent = carSpec.name;
   selectedGraphicsLabelEl.textContent = gfxSpec.label;
+  if (uiBadgeEl) uiBadgeEl.textContent = str.badge;
+  if (uiSubtitleEl) uiSubtitleEl.innerHTML = str.subtitle;
+  if (btnPreviewVoice) btnPreviewVoice.textContent = str.btnPreviewVoice;
+  if (voiceIntroSkip) voiceIntroSkip.textContent = str.skipIntroHint;
+  if (!raceStartedOnce) btnStart.textContent = str.btnStart;
+  btnRestart.textContent = str.btnRestart;
+  wrongWayBanner.textContent = str.wrongWay;
+  const trackNameEl = document.querySelector('.hud-track-name');
+  const trackSubEl = document.querySelector('.hud-track-sub');
+  if (trackNameEl) trackNameEl.textContent = str.trackName;
+  if (trackSubEl) trackSubEl.textContent = str.trackSub;
+
   carMesh.setColors(carSpec.primaryColor, carSpec.accentColor);
 
   // Give P2 a contrasting color automatically if P1 picked coral
@@ -163,6 +186,9 @@ function syncSettingsUI() {
   audio.setEnabled(settings.soundEnabled);
   btnToggleSound.textContent = settings.soundEnabled ? '🔊' : '🔇';
 
+  document.querySelectorAll('#lang-picker .lang-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.lang === settings.language);
+  });
   document.querySelectorAll('#car-color-picker .swatch').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.car === settings.carPreset);
   });
@@ -176,6 +202,23 @@ function syncSettingsUI() {
     btn.classList.toggle('active', btn.dataset.graphics === settings.graphics);
   });
 }
+
+document.getElementById('lang-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.lang-btn');
+  if (!btn || !btn.dataset.lang) return;
+  settings = saveSettings({ ...settings, language: btn.dataset.lang });
+  syncSettingsUI();
+});
+
+btnPreviewVoice?.addEventListener('click', () => {
+  runVoiceIntro(true, false);
+});
+
+voiceIntroOverlay?.addEventListener('click', () => {
+  if (introPlaying) {
+    voiceIntro.stop();
+  }
+});
 
 document.getElementById('car-color-picker').addEventListener('click', (e) => {
   const btn = e.target.closest('.swatch');
@@ -265,6 +308,10 @@ window.addEventListener('keydown', (e) => {
     cameraChase.toggleMode();
     cameraChaseP2.toggleMode();
   }
+  if (introPlaying && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) {
+    voiceIntro.stop();
+    return;
+  }
   if (e.code === 'Escape' && raceStartedOnce && !carState.finished) {
     if (raceActive) {
       openSettingsPause();
@@ -299,7 +346,36 @@ if (touchControlsEl) {
   });
 }
 
-function startNewRace() {
+async function runVoiceIntro(fullIntro = true, startCountdownAfter = true) {
+  if (introPlaying) return;
+  introPlaying = true;
+  voiceIntroOverlay.classList.remove('hidden');
+
+  await voiceIntro.playIntroSequence(settings.language, {
+    fullIntro,
+    soundEnabled: settings.soundEnabled,
+    onPhase: (phase, text) => {
+      if (phase === 'brand') {
+        voiceIntroText.textContent = text;
+        voiceIntroText.classList.remove('ready-phase');
+      } else if (phase === 'ready') {
+        voiceIntroText.textContent = text;
+        voiceIntroText.classList.add('ready-phase');
+      }
+    },
+  });
+
+  voiceIntroOverlay.classList.add('hidden');
+  introPlaying = false;
+
+  if (startCountdownAfter) {
+    raceActive = true;
+    countdownTimer = 2.4;
+    lastCountdownInt = 4;
+  }
+}
+
+function startNewRace(fullIntro = true) {
   audio.unlock();
   const split = isSplitScreen();
   carState = createCarState(track, { lateralOffset: split ? -3.4 : 0 });
@@ -314,11 +390,9 @@ function startNewRace() {
   cameraChase.snap(carState);
   cameraChaseP2.snap(carStateP2);
 
-  raceActive = true;
+  raceActive = false;
   raceStartedOnce = true;
-  countdownTimer = 2.4;
-  lastCountdownInt = 4;
-  btnStart.textContent = '🏁 LARGAR AGORA!';
+  btnStart.textContent = getStrings(settings.language).btnStart;
 
   startOverlay.classList.add('hidden');
   finishOverlay.classList.add('hidden');
@@ -330,13 +404,15 @@ function startNewRace() {
   gameRoot.classList.toggle('split-mode', split);
   wrongWayBanner.classList.add('hidden');
   driftBadgeEl.classList.add('hidden');
+
+  runVoiceIntro(fullIntro, true);
 }
 
 function openSettingsPause() {
   raceActive = false;
   clearInputs();
   countdownBanner.classList.add('hidden');
-  btnStart.textContent = '▶️ CONTINUAR CORRIDA';
+  btnStart.textContent = getStrings(settings.language).btnResume;
   startOverlay.classList.remove('hidden');
 }
 
@@ -357,10 +433,10 @@ btnStart.addEventListener('click', () => {
   if (raceStartedOnce && !carState.finished && !carStateP2.finished) {
     resumeRace();
   } else {
-    startNewRace();
+    startNewRace(true);
   }
 });
-btnRestart.addEventListener('click', startNewRace);
+btnRestart.addEventListener('click', () => startNewRace(false));
 btnOpenSettings.addEventListener('click', openSettingsPause);
 
 function handleCollisionFeedback(collision, fxEngine) {
@@ -409,7 +485,7 @@ function renderLoop(now) {
         countdownBanner.classList.remove('hidden', 'go');
         audio.playCountdownBeep(false);
       } else if (countdownTimer === 0) {
-        countdownBanner.textContent = 'JÁ!';
+        countdownBanner.textContent = getVoiceTracks(settings.language).goText;
         countdownBanner.classList.remove('hidden');
         countdownBanner.classList.add('go');
         audio.playCountdownBeep(true);

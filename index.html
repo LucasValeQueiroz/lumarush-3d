@@ -54,6 +54,13 @@
 
     <div id="countdown-banner" class="hidden">3</div>
     <div id="takedown-banner" class="hidden">💥 TAKEDOWN!</div>
+
+    <!-- Cinematic LUMA ESPORTES / LUMA SPORTS Voice Intro Overlay -->
+    <div id="voice-intro-overlay" class="hidden">
+      <div class="intro-kicker">★ LUMARUSH 3D ★</div>
+      <div id="voice-intro-text" class="intro-headline">LUMA ESPORTES</div>
+      <div id="voice-intro-skip" class="intro-skip">Clique ou pressione Enter para pular</div>
+    </div>
     <div id="wrong-way-banner" class="hidden">⚠️ CONTRAMÃO! Dê meia-volta</div>
     <div id="drift-status-badge" class="hidden">🔥 DRIFT!</div>
 
@@ -111,9 +118,16 @@
 
     <!-- Start & Customization Overlay -->
     <section id="start-overlay" class="overlay-card">
-      <div class="badge-pill">✨ Edição Especial LUMAIRAM</div>
+      <div class="top-lang-bar">
+        <div id="lang-picker" class="lang-pills">
+          <button type="button" class="lang-btn active" data-lang="pt">🇧🇷 PT</button>
+          <button type="button" class="lang-btn" data-lang="en">🇺🇸 EN</button>
+        </div>
+        <button id="btn-preview-voice" class="lang-btn preview-voice-btn" type="button">🎙️ Ouvir Intro</button>
+      </div>
+      <div id="ui-badge" class="badge-pill">✨ Edição Especial LUMAIRAM</div>
       <h1 class="game-title">LumaRush <span>3D</span></h1>
-      <p class="game-subtitle">
+      <p id="ui-subtitle" class="game-subtitle">
         Corra contra <strong>3 rivais</strong> no <strong>Vale Ensolarado</strong>! Na curva, dê um toque no <strong>SPACE</strong> (freio de mão) e jogue o volante pro lado oposto para fazer um <strong>Drift real</strong>!
       </p>
 
