@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SUNNY_VALLEY_TRACK, createTrack, sampleTrackAt } from '../src/core/track.js';
+import {
+  DEFAULT_CAR_CONFIG,
+  createCarState,
+  stepCarPhysics,
+  resetCarToTrack,
+  speedToKmh,
+} from '../src/core/physics.js';
+
+const NO_INPUT = { forward: false, backward: false, left: false, right: false };
+
+test('car accelerates smoothly up to maxSpeed and decelerates on brake', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+
+  for (let i = 0; i < 80; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  assert.ok(car.speed > 40, `car should reach high speed, got ${car.speed}`);
+  assert.ok(car.speed <= DEFAULT_CAR_CONFIG.maxSpeed + 1e-6);
+  assert.ok(speedToKmh(car.speed) >= 140);
+
+  const peakSpeed = car.speed;
+  for (let i = 0; i < 30; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, backward: true }, track, 1 / 60);
+  }
+  assert.ok(car.speed < peakSpeed - 15, 'braking should significantly reduce speed');
+});
+
+test('steering turns the car and leans chassis in Pixar style', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+  const initialHeading = car.heading;
+
+  for (let i = 0; i < 45; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true, left: true }, track, 1 / 60);
+  }
+
+  assert.notEqual(car.heading, initialHeading);
+  assert.ok(car.chassisRoll < -0.02, 'turning left should produce noticeable chassis roll');
+  assert.ok(car.wheelSpin > 0, 'wheels should spin forward');
+});
+
+test('barrier collision keeps car inside track bounds without freezing', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+
+  // Steer hard right into the barrier
+  let hitDetected = false;
+  for (let i = 0; i < 120; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
+    if (car.wallHit) hitDetected = true;
+  }
+
+  assert.ok(hitDetected, 'steering continuously into barrier should trigger wallHit');
+  assert.ok(car.speed > 5, 'friendly wall slide should keep car moving');
+});
+
+test('lap counter requires passing all checkpoints before counting a lap', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+
+  // Teleport near finish line without checkpoints -> should NOT count a lap
+  const beforeFinish = sampleTrackAt(track, 0.95);
+  car.x = beforeFinish.x;
+  car.z = beforeFinish.z;
+  car.progress = 0.95;
+
+  const afterFinish = sampleTrackAt(track, 0.02);
+  car.x = afterFinish.x;
+  car.z = afterFinish.z;
+  car.heading = afterFinish.heading;
+  stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  assert.equal(car.lap, 1, 'crossing start line without checkpoints must not increment lap');
+
+  // Now walk through checkpoints 1, 2, 3 and cross finish line
+  for (const t of [0.25, 0.55, 0.85]) {
+    const p = sampleTrackAt(track, t);
+    car.x = p.x;
+    car.z = p.z;
+    car.heading = p.heading;
+    car.trackIndex = null;
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  assert.equal(car.maxCheckpoint, 3);
+
+  const cross = sampleTrackAt(track, 0.03);
+  car.x = cross.x;
+  car.z = cross.z;
+  car.heading = cross.heading;
+  car.trackIndex = null;
+  stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+
+  assert.equal(car.lap, 2, 'valid full lap should increment lap counter');
+  assert.equal(car.lapTimes.length, 1);
+  assert.ok(car.bestLapTime > 0);
+});
+
+test('resetCarToTrack realigns car to track center and zeros speed', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+  car.speed = 35;
+  car.x += 5;
+  car.heading += 1.5;
+
+  resetCarToTrack(car, track);
+  assert.equal(car.speed, 0);
+  assert.equal(car.wrongWay, false);
+});

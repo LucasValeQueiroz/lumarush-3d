@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LumaRush 3D — Lucas &amp; Lumairam</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas" aria-label="LumaRush 3D Race Canvas"></canvas>
+
+    <!-- In-Race HUD -->
+    <header id="hud-top" class="hud-hidden">
+      <div class="hud-pill hud-lap">
+        <span class="hud-label">VOLTA</span>
+        <span id="hud-lap-value" class="hud-value">1 / 3</span>
+      </div>
+      <div class="hud-pill hud-track">
+        <span class="hud-track-name">Vale Ensolarado</span>
+        <span class="hud-track-sub">Copa Lucas &amp; Lumairam</span>
+      </div>
+      <div class="hud-pill hud-time">
+        <span class="hud-label">TEMPO</span>
+        <span id="hud-time-value" class="hud-value">00:00.0</span>
+      </div>
+    </header>
+
+    <div id="wrong-way-banner" class="hidden">⚠️ CONTRAMÃO! Dê meia-volta</div>
+
+    <footer id="hud-bottom" class="hud-hidden">
+      <div class="hud-controls-hint">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Dirigir</span>
+        <span><kbd>C</kbd> Câmera</span>
+        <span><kbd>R</kbd> Alinhar</span>
+      </div>
+      <div class="hud-speedometer">
+        <span id="hud-speed-value">0</span>
+        <span class="hud-speed-unit">KM/H</span>
+      </div>
+    </footer>
+
+    <!-- Start Overlay -->
+    <section id="start-overlay" class="overlay-card">
+      <div class="badge-pill">✨ Edição Especial Lucas &amp; Lumairam</div>
+      <h1 class="game-title">LumaRush <span>3D</span></h1>
+      <p class="game-subtitle">
+        Acelere pelo <strong>Vale Ensolarado</strong> em 3D! Controles suaves para crianças e adrenalina para adultos.
+      </p>
+      <div class="controls-grid">
+        <div><strong>Acelerar / Frear:</strong> W / S ou ↑ / ↓</div>
+        <div><strong>Curvas:</strong> A / D ou ← / →</div>
+        <div><strong>Câmera:</strong> C &nbsp;•&nbsp; <strong>Alinhar Carro:</strong> R</div>
+      </div>
+      <button id="btn-start" class="btn-primary" type="button">🏁 LARGAR AGORA!</button>
+    </section>
+
+    <!-- Finish Overlay -->
+    <section id="finish-overlay" class="overlay-card hidden">
+      <div class="badge-pill">🏆 Bandeira Quadriculada!</div>
+      <h2 class="finish-title">Corrida Concluída!</h2>
+      <div class="finish-stats">
+        <div class="stat-box">
+          <span class="stat-label">Tempo Total</span>
+          <span id="finish-total-time" class="stat-value">00:00.0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Melhor Volta</span>
+          <span id="finish-best-lap" class="stat-value">00:00.0</span>
+        </div>
+      </div>
+      <button id="btn-restart" class="btn-primary" type="button">🔄 CORRER NOVAMENTE</button>
+    </section>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

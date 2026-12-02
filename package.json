@@ -1,0 +1,10 @@
+{
+  "name": "lumarush-3d",
+  "version": "0.1.0",
+  "description": "Pixar-inspired 3D arcade racing game in the browser built with Three.js",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "license": "MIT"
+}
