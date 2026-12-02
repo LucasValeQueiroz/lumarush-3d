@@ -1,0 +1,18 @@
+{
+  "name": "LumaRush 3D — LUMAIRAM",
+  "short_name": "LumaRush 3D",
+  "description": "Pixar & Forza-inspired 3D arcade racing game in the browser with real Drift physics, Nitro Takedowns, and 2-Player Local Split-Screen.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -149,6 +149,7 @@ export const DEFAULT_SETTINGS = {
   carPreset: 'cobalt',
   graphics: 'medium',
   difficulty: 'normal',
+  players: 1,
   soundEnabled: true,
 };
 
@@ -159,10 +160,11 @@ export function normalizeSettings(raw = {}) {
   const graphics = raw && GRAPHICS_PRESETS[raw.graphics] ? raw.graphics : DEFAULT_SETTINGS.graphics;
   const difficulty =
     raw && DIFFICULTY_PRESETS[raw.difficulty] ? raw.difficulty : DEFAULT_SETTINGS.difficulty;
+  const players = raw && Number(raw.players) === 2 ? 2 : 1;
   const soundEnabled =
     raw && typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_SETTINGS.soundEnabled;
 
-  return { carPreset, graphics, difficulty, soundEnabled };
+  return { carPreset, graphics, difficulty, players, soundEnabled };
 }
 
 export function loadSettings(storage = globalThis.localStorage) {
