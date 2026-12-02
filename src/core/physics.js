@@ -21,11 +21,11 @@ export const DEFAULT_CAR_CONFIG = {
   carHalfLength: 2.08,      // full front-to-rear bumper half-length
   wallOffset: 1.32,         // matches visual barrier wall distance outside asphalt
   wallMargin: 0.12,         // safety clearance so tires/bumpers never clip into wall
-  wallRestitution: 0.32,    // controlled, realistic short elastic bounce
-  wallMinBounceVel: 4.2,    // gentle kick away from wall (never launches across track)
-  wallBounceSpeedFactor: 0.05,
-  wallBounceDecay: 9.5,     // quick settle back to driver control (1/s)
-  wallSpeedRetention: 0.86, // retain 86% forward speed on crisp ricochet
+  wallRestitution: 0.36,    // proportional elastic bounce on angled wall impacts
+  wallMinBounceVel: 2.4,    // gentle un-sticking nudge on light scrapes (no exaggerated fling!)
+  wallBounceSpeedFactor: 0.03,
+  wallBounceDecay: 10.5,    // crisp, natural settle back to driver control (1/s)
+  wallSpeedRetention: 0.88, // retain 88% forward speed on crisp ricochet
   maxChassisRoll: 0.16,     // visual Pixar lean in turns
   wheelRadius: 0.45,
   // Drift & Mini-Turbo parameters
@@ -81,6 +81,7 @@ export function createCarState(track, options = {}) {
     braking: false,
     onCurb: false,
     wallHit: false,
+    wallHitSide: 0,       // +1 right wall, -1 left wall (for impact sparks)
     wallHitImpact: 0,     // 0..1 impact intensity for SFX & camera shake
     wallBounceLatVel: 0,  // decaying lateral velocity kicking car away from wall
     wallBounceCooldown: 0,
@@ -272,8 +273,17 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     let effectiveSteer = state.steerInput;
     let steerMultiplier = 1;
     if (state.drifting) {
-      // Blend locked drift direction with player modulation (tighten or widen arc)
-      effectiveSteer = state.driftDir * 0.65 + state.steerInput * 0.55;
+      // True counter-steering drift control:
+      // - Steer into drift -> tight apex carving
+      // - Neutral -> smooth sweeping drift arc
+      // - Counter-steer opposite -> widens arc cleanly without hitting inner/outer walls
+      if (rawSteer === state.driftDir) {
+        effectiveSteer = state.driftDir * 1.15;
+      } else if (rawSteer === -state.driftDir) {
+        effectiveSteer = state.driftDir * 0.22;
+      } else {
+        effectiveSteer = state.driftDir * 0.68;
+      }
       steerMultiplier = config.driftSteerBoost;
     }
 
@@ -295,6 +305,14 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   }
   state.x += forwardX * state.speed * safeDt;
   state.z += forwardZ * state.speed * safeDt;
+  // Subtle outward lateral powerslide inertia during Space-bar drift
+  if (state.drifting && state.speed > 12) {
+    const rightVecX = -forwardZ;
+    const rightVecZ = forwardX;
+    const slideVel = -state.driftDir * Math.min(4.8, state.speed * 0.085);
+    state.x += rightVecX * slideVel * safeDt;
+    state.z += rightVecZ * slideVel * safeDt;
+  }
 
   // Project onto track for elevation, smooth curb driving, barrier ricochet, and progress
   const proj = projectOntoTrack(track, state.x, state.z, state.trackIndex);
@@ -358,8 +376,9 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       }
       state.speed = Math.sign(state.speed || 1) * Math.min(config.maxSpeed, Math.hypot(newVx, newVz));
 
-      // Apply short decaying lateral bounce velocity (~0.8m-1.6m rebound, never flinging across track)
-      state.wallBounceLatVel = -wallSign * bounceMag * 0.45;
+      // Apply proportional short decaying lateral bounce velocity (gentle on scrape, crisper on hard hit)
+      state.wallHitSide = wallSign;
+      state.wallBounceLatVel = -wallSign * bounceMag * 0.38;
       state.wallBounceCooldown = 0.16;
       state.wallHitImpact = clamp(0.35 + impactLatSpeed / 25, 0.35, 1.0);
       // Cancel drift on hard wall bounce so car recovers cleanly
