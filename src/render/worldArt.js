@@ -201,18 +201,123 @@ function createSculptedRockGeometry(seed) {
   return geo;
 }
 
-function createLeafBillboardCluster(leafMat, scale = 1.0) {
-  // 3 intersecting alpha-cutout leaf cards give rich 3D volume from every camera angle!
-  const group = new THREE.Group();
-  const cardGeo = new THREE.PlaneGeometry(3.4 * scale, 3.4 * scale);
-  for (let i = 0; i < 3; i++) {
-    const card = new THREE.Mesh(cardGeo, leafMat);
-    card.rotation.y = (i * Math.PI) / 3;
-    card.rotation.x = (i === 2 ? 0.38 : -0.18);
-    card.castShadow = true;
-    group.add(card);
+/**
+ * Builds a lush AAA volumetric foliage canopy using the Spherical-Normal Leaf Cloud
+ * technique (used in Zelda BotW / Ghibli / Forza): an inner shaded core surrounded
+ * by 18 outward-oriented lacy alpha-cutout leaf puffs with spherical normals so the
+ * canopy shades smoothly as one rich, sunlit organic volume (no harsh X-card seams!).
+ */
+function createVolumetricCanopyGeometry(radius = 2.4, puffCount = 18) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  const cardSize = radius * 1.18;
+  const half = cardSize * 0.5;
+  const up = new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3();
+  const localUp = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  const center = new THREE.Vector3();
+
+  let vOff = 0;
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+  for (let i = 0; i < puffCount; i++) {
+    // Fibonacci sphere distribution around canopy shell
+    const y = 1 - (i / (puffCount - 1)) * 1.68; // fuller top, slightly tucked bottom
+    const rAtY = Math.sqrt(Math.max(0.05, 1 - y * y));
+    const theta = goldenAngle * i;
+
+    const shellR = radius * (0.68 + (i % 3) * 0.14);
+    dir.set(Math.cos(theta) * rAtY, y * 0.82, Math.sin(theta) * rAtY).normalize();
+    center.copy(dir).multiplyScalar(shellR);
+
+    // Tangent basis facing outward from canopy center
+    if (Math.abs(dir.y) > 0.92) {
+      right.set(1, 0, 0);
+    } else {
+      right.crossVectors(up, dir).normalize();
+    }
+    localUp.crossVectors(dir, right).normalize();
+
+    // Slight random in-plane card roll so every puff breaks silhouette organically
+    const roll = i * 1.37;
+    const cr = Math.cos(roll);
+    const sr = Math.sin(roll);
+    const rx = right.x * cr + localUp.x * sr;
+    const ry = right.y * cr + localUp.y * sr;
+    const rz = right.z * cr + localUp.z * sr;
+    const ux = -right.x * sr + localUp.x * cr;
+    const uy = -right.y * sr + localUp.y * cr;
+    const uz = -right.z * sr + localUp.z * cr;
+
+    const corners = [
+      [-half, -half, 0, 0],
+      [half, -half, 1, 0],
+      [half, half, 1, 1],
+      [-half, half, 0, 1],
+    ];
+
+    // Spherical normal blended slightly upward for warm sunlit crown shading
+    const nx = dir.x * 0.82;
+    const ny = Math.min(1, dir.y * 0.72 + 0.38);
+    const nz = dir.z * 0.82;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+
+    for (const [cx, cy, u, v] of corners) {
+      positions.push(
+        center.x + rx * cx + ux * cy,
+        center.y + ry * cx + uy * cy,
+        center.z + rz * cx + uz * cy,
+      );
+      normals.push(nx / nLen, ny / nLen, nz / nLen);
+      uvs.push(u, v);
+    }
+
+    indices.push(vOff, vOff + 1, vOff + 2, vOff, vOff + 2, vOff + 3);
+    vOff += 4;
   }
-  return group;
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+/**
+ * Builds an organic curved tree trunk with flared root buttresses using CatmullRomCurve3 + TubeGeometry.
+ */
+function createCurvedTrunkGeometry(bendX = 0.35, bendZ = 0.2, height = 4.6) {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(bendX * 0.35, height * 0.35, bendZ * 0.35),
+    new THREE.Vector3(bendX, height * 0.72, bendZ),
+    new THREE.Vector3(bendX * 0.65, height, bendZ * 0.8),
+  ]);
+  const geo = new THREE.TubeGeometry(curve, 10, 0.44, 10, false);
+  // Taper trunk smoothly from flared roots at y=0 to slimmer upper trunk
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const hNorm = Math.max(0, Math.min(1, y / height));
+    const pt = curve.getPoint(hNorm);
+    const flare = hNorm < 0.2 ? 1.55 - hNorm * 2.75 : 1.0 - hNorm * 0.52;
+    pos.setX(i, pt.x + (pos.getX(i) - pt.x) * flare);
+    pos.setZ(i, pt.z + (pos.getZ(i) - pt.z) * flare);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createLeafBillboardCluster(leafMat, scale = 1.0) {
+  const geo = createVolumetricCanopyGeometry(1.5 * scale, 10);
+  const mesh = new THREE.Mesh(geo, leafMat);
+  mesh.castShadow = true;
+  return mesh;
 }
 
 export function addPixarVegetation(scene, detailGroup, track) {
@@ -288,15 +393,30 @@ export function addPixarVegetation(scene, detailGroup, track) {
     (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45 }),
   );
 
-  const trunkGeo = new THREE.CylinderGeometry(0.32, 0.78, 4.1, 12);
-  const branchGeo = new THREE.CylinderGeometry(0.14, 0.28, 2.2, 8);
-  const pineConeGeo = new THREE.ConeGeometry(2.5, 3.3, 14, 1, true);
+  const curvedTrunkGeos = [
+    createCurvedTrunkGeometry(0.32, 0.18, 4.6),
+    createCurvedTrunkGeometry(-0.28, 0.25, 4.8),
+    createCurvedTrunkGeometry(0.22, -0.3, 4.4),
+  ];
+  const pineTrunkGeo = new THREE.CylinderGeometry(0.18, 0.62, 7.6, 10);
+  const branchGeo = new THREE.CylinderGeometry(0.11, 0.24, 2.4, 8);
+  const pineBoughGeo = new THREE.ConeGeometry(2.6, 2.8, 14, 1, true);
+  const volumetricCrownGeo = createVolumetricCanopyGeometry(2.65, 22);
+  const volumetricSubCrownGeo = createVolumetricCanopyGeometry(1.9, 14);
+  const coreShadowGeo = new THREE.SphereGeometry(1.65, 12, 10);
+  const bushVolGeo = createVolumetricCanopyGeometry(1.2, 10);
   const flowerGeo = new THREE.SphereGeometry(0.22, 8, 8);
   const rockGeos = [1.1, 2.9, 4.7].map((s) => createSculptedRockGeometry(s));
   const fernBladeGeo = new THREE.PlaneGeometry(0.42, 1.45);
   fernBladeGeo.translate(0, 0.72, 0);
 
-  // 1. Rich multi-species forest with textured bark, branches & lacy alpha-cutout foliage
+  const coreMats = {
+    oak: new THREE.MeshStandardMaterial({ color: '#14532d', roughness: 0.9 }),
+    ipe: new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.85 }),
+    sakura: new THREE.MeshStandardMaterial({ color: '#be123c', roughness: 0.85 }),
+  };
+
+  // 1. Rich AAA volumetric forest (curved bark trunks, spherical-normal leaf clouds & 7-tier pines)
   const treeStep = 6;
   for (let i = 0; i < track.samples.length; i += treeStep) {
     const s = track.samples[i];
@@ -310,62 +430,74 @@ export function addPixarVegetation(scene, detailGroup, track) {
 
       const tree = new THREE.Group();
       const speciesRoll = (i + (side > 0 ? 2 : 0)) % 9;
-      const scale = 0.88 + (hash % 6) * 0.14;
+      const scale = 0.92 + (hash % 6) * 0.14;
 
       if (speciesRoll === 0 || speciesRoll === 3 || speciesRoll === 6) {
-        // 5-tier Alpine Pine with jagged evergreen needle boughs
-        const trunk = new THREE.Mesh(trunkGeo, pineTrunkMat);
-        trunk.scale.set(0.68, 0.85, 0.68);
-        trunk.position.y = 1.6;
+        // 7-tier dense Alpine Pine with staggered jagged evergreen boughs
+        const trunk = new THREE.Mesh(pineTrunkGeo, pineTrunkMat);
+        trunk.position.y = 3.8;
         trunk.castShadow = true;
         tree.add(trunk);
 
         const pMat = pineBoughMats[hash % pineBoughMats.length];
-        for (let tier = 0; tier < 5; tier++) {
-          const cone = new THREE.Mesh(pineConeGeo, pMat);
-          const sTier = 1.12 - tier * 0.17;
-          cone.scale.set(sTier, sTier * 0.88, sTier);
-          cone.position.y = 2.6 + tier * 1.38;
-          cone.rotation.y = tier * 0.75;
+        for (let tier = 0; tier < 7; tier++) {
+          const cone = new THREE.Mesh(pineBoughGeo, pMat);
+          const sTier = 1.24 - tier * 0.145;
+          cone.scale.set(sTier, sTier * 0.84, sTier);
+          cone.position.y = 2.1 + tier * 1.18;
+          cone.rotation.y = tier * 0.95;
           cone.castShadow = true;
           tree.add(cone);
         }
       } else {
-        // Sculpted Oak or Blossom Tree (Ipê Amarelo / Coral Sakura) with lacy leaf canopies
+        // Volumetric AAA Oak or Blossom Tree (Ipê Amarelo / Coral Sakura)
         const isBlossom = speciesRoll === 8;
+        const blossomIdx = hash % blossomLeafMats.length;
         const leafMat = isBlossom
-          ? blossomLeafMats[hash % blossomLeafMats.length]
+          ? blossomLeafMats[blossomIdx]
           : oakLeafMats[hash % oakLeafMats.length];
+        const innerCoreMat = isBlossom
+          ? (blossomIdx === 0 ? coreMats.ipe : coreMats.sakura)
+          : coreMats.oak;
 
-        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-        trunk.position.y = 2.0;
-        trunk.rotation.z = ((hash % 3) - 1) * 0.05;
+        const trunk = new THREE.Mesh(curvedTrunkGeos[hash % curvedTrunkGeos.length], trunkMat);
         trunk.castShadow = true;
         tree.add(trunk);
 
-        // 2 natural diverging branches
-        const b1 = new THREE.Mesh(branchGeo, trunkMat);
-        b1.position.set(0.75, 3.3, 0.25);
-        b1.rotation.z = -0.58;
-        const b2 = new THREE.Mesh(branchGeo, trunkMat);
-        b2.position.set(-0.7, 3.1, -0.3);
-        b2.rotation.z = 0.52;
-        b2.rotation.x = -0.25;
-        tree.add(b1, b2);
-
-        // 4 overlapping alpha-cutout lacy leaf clusters
-        const clusterCoords = [
-          [0, 4.8, 0, 1.15],
-          [-1.4, 4.1, 0.55, 0.88],
-          [1.45, 4.3, -0.4, 0.92],
-          [0.2, 5.6, -0.45, 0.84],
+        // 3 diverging bark branches reaching into the canopy
+        const branchSpecs = [
+          [0.75, 3.6, 0.25, 0, 0, -0.58],
+          [-0.72, 3.4, -0.28, -0.25, 0, 0.54],
+          [0.15, 3.8, -0.68, -0.52, 0.2, 0.12],
         ];
-        for (const [cx, cy, cz, cs] of clusterCoords) {
-          const cl = createLeafBillboardCluster(leafMat, cs);
-          cl.position.set(cx, cy, cz);
-          cl.rotation.y = cx * 1.3 + hash;
-          tree.add(cl);
+        for (const [bx, by, bz, rx, ry, rz] of branchSpecs) {
+          const br = new THREE.Mesh(branchGeo, trunkMat);
+          br.position.set(bx, by, bz);
+          br.rotation.set(rx, ry, rz);
+          tree.add(br);
         }
+
+        // Inner shaded core gives lush foliage depth + main & secondary spherical-normal leaf clouds
+        const core = new THREE.Mesh(coreShadowGeo, innerCoreMat);
+        core.position.set(0.15, 5.1, 0.1);
+        tree.add(core);
+
+        const mainCloud = new THREE.Mesh(volumetricCrownGeo, leafMat);
+        mainCloud.position.set(0.15, 5.2, 0.1);
+        mainCloud.castShadow = true;
+        tree.add(mainCloud);
+
+        const sub1 = new THREE.Mesh(volumetricSubCrownGeo, leafMat);
+        sub1.position.set(-1.55, 4.45, 0.55);
+        sub1.rotation.y = 1.2;
+        sub1.castShadow = true;
+        tree.add(sub1);
+
+        const sub2 = new THREE.Mesh(volumetricSubCrownGeo, leafMat);
+        sub2.position.set(1.6, 4.7, -0.5);
+        sub2.rotation.y = 2.6;
+        sub2.castShadow = true;
+        tree.add(sub2);
       }
 
       // Always plant firmly in the meadow ground (never float beside elevated track hills!)
@@ -414,12 +546,14 @@ export function addPixarVegetation(scene, detailGroup, track) {
       outcrop.rotation.y = i * 0.7;
       detailGroup.add(outcrop);
     } else {
-      // Lacy leafy roadside bush with flower clusters
+      // Volumetric leafy roadside bush with flower clusters
       const bush = new THREE.Group();
-      const cl1 = createLeafBillboardCluster(bushLeafMat, 0.65);
+      const cl1 = new THREE.Mesh(bushVolGeo, bushLeafMat);
       cl1.position.y = 0.85;
-      const cl2 = createLeafBillboardCluster(bushLeafMat, 0.48);
-      cl2.position.set(0.8, 0.62, 0.3);
+      cl1.castShadow = true;
+      const cl2 = new THREE.Mesh(bushVolGeo, bushLeafMat);
+      cl2.scale.setScalar(0.72);
+      cl2.position.set(0.85, 0.62, 0.3);
       bush.add(cl1, cl2);
 
       const fMat = flowerMats[i % flowerMats.length];
