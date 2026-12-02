@@ -13,7 +13,7 @@ export function buildTrackMesh(track) {
   const roadTex = createRoadTexture();
   roadTex.repeat.set(1, Math.round(track.totalLength / 10));
 
-  const roadMesh = buildRibbonMesh(samples, -track.halfWidth, track.halfWidth, 0.05, new THREE.MeshStandardMaterial({
+  const roadMesh = buildRibbonMesh(samples, -(track.halfWidth + 0.15), track.halfWidth + 0.15, 0.06, new THREE.MeshStandardMaterial({
     map: roadTex,
     roughness: 0.82,
     metalness: 0.05,
@@ -21,23 +21,26 @@ export function buildTrackMesh(track) {
   roadMesh.receiveShadow = true;
   group.add(roadMesh);
 
-  // 2. Red & white stylized curbs along both sides
+  // 2. Red & white stylized curbs seamlessly overlapping road & barrier edges (zero green gap)
   const curbTex = createCurbTexture();
   curbTex.repeat.set(1, Math.round(track.totalLength / 4));
   const curbMat = new THREE.MeshStandardMaterial({
     map: curbTex,
     roughness: 0.7,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
 
-  const leftCurb = buildRibbonMesh(samples, -track.halfWidth - 1.2, -track.halfWidth, 0.09, curbMat);
-  const rightCurb = buildRibbonMesh(samples, track.halfWidth, track.halfWidth + 1.2, 0.09, curbMat);
+  const leftCurb = buildRibbonMesh(samples, -(track.halfWidth + 1.42), -(track.halfWidth - 0.12), 0.066, curbMat);
+  const rightCurb = buildRibbonMesh(samples, track.halfWidth - 0.12, track.halfWidth + 1.42, 0.066, curbMat);
   leftCurb.receiveShadow = true;
   rightCurb.receiveShadow = true;
   group.add(leftCurb, rightCurb);
 
-  // 3. Colorful low Pixar-style barriers along track edges
-  const leftBarrier = buildBarrierWall(samples, -(track.halfWidth + 1.35), '#38bdf8');
-  const rightBarrier = buildBarrierWall(samples, track.halfWidth + 1.35, '#ff6b6b');
+  // 3. Colorful low Pixar-style barriers tucked snugly against outer curb edge
+  const leftBarrier = buildBarrierWall(samples, -(track.halfWidth + 1.32), '#38bdf8');
+  const rightBarrier = buildBarrierWall(samples, track.halfWidth + 1.32, '#ff6b6b');
   group.add(leftBarrier, rightBarrier);
 
   // 4. Start / Finish checkered strip & LUMAIRAM arch
@@ -88,7 +91,8 @@ function buildRibbonMesh(samples, leftOffset, rightOffset, yOffset, material) {
 
 function buildBarrierWall(samples, lateralOffset, colorHex) {
   const n = samples.length;
-  const height = 0.9;
+  const height = 0.95;
+  const skirtDepth = 0.65;
   const positions = [];
   const indices = [];
 
@@ -96,7 +100,7 @@ function buildBarrierWall(samples, lateralOffset, colorHex) {
     const s = samples[i % n];
     const x = s.x + s.rx * lateralOffset;
     const z = s.z + s.rz * lateralOffset;
-    const y0 = s.y;
+    const y0 = s.y - skirtDepth;
     const y1 = s.y + height;
 
     positions.push(x, y0, z, x, y1, z);

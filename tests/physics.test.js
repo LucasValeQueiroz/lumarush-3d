@@ -155,3 +155,13 @@ test('drift does not activate below minimum speed', () => {
   assert.equal(car.drifting, false);
   assert.equal(car.driftCharge, 0);
 });
+
+test('driving onto the curb sets onCurb without triggering an invisible wall hit', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { lateralOffset: track.halfWidth - 0.1 });
+  car.speed = 35;
+
+  stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  assert.equal(car.onCurb, true, 'car wheels on curb should set onCurb');
+  assert.equal(car.wallHit, false, 'curb edge must not act as an invisible wall');
+});

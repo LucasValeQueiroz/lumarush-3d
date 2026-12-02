@@ -110,9 +110,28 @@ export function createGameScene(canvas, track) {
     }
   }
 
+  let currentPixelRatioCap = 2.0;
+
+  function applyGraphicsPreset(preset) {
+    currentPixelRatioCap = preset.pixelRatioCap ?? 2.0;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentPixelRatioCap));
+    renderer.shadowMap.enabled = Boolean(preset.shadows);
+    sunLight.castShadow = Boolean(preset.shadows);
+    if (preset.shadowMapSize && sunLight.shadow.mapSize.width !== preset.shadowMapSize) {
+      sunLight.shadow.mapSize.width = preset.shadowMapSize;
+      sunLight.shadow.mapSize.height = preset.shadowMapSize;
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
+
   function handleResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentPixelRatioCap));
     renderer.setSize(window.innerWidth, window.innerHeight);
   }
   window.addEventListener('resize', handleResize);
@@ -122,6 +141,7 @@ export function createGameScene(canvas, track) {
     scene,
     camera,
     updateWorld,
+    applyGraphicsPreset,
     dispose: () => window.removeEventListener('resize', handleResize),
   };
 }
