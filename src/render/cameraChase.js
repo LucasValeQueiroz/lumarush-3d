@@ -13,9 +13,11 @@ export function createCameraChase(camera) {
   let mode = 'CHASE'; // 'CHASE' | 'CLOSE' | 'FRONT'
   let initialized = false;
   let shakeTime = 0;
+  let frontSmoothHeading = 0;
 
   function toggleMode() {
     mode = mode === 'CHASE' ? 'CLOSE' : mode === 'CLOSE' ? 'FRONT' : 'CHASE';
+    initialized = false;
     return mode;
   }
 
@@ -49,13 +51,32 @@ export function createCameraChase(camera) {
     const isBoosting = Boolean(carState.boostActive);
 
     if (isFront) {
-      // Cinematic Front 3/4 showcase camera (shows Pixar eyes, oval LED headlights & LUMAIRAM crest!)
+      // Locked-distance Front 3/4 cinematic camera: only smoothly damps heading angle,
+      // never lags longitudinally behind the car so the car stays perfectly framed at any speed!
+      const desiredHeading = carState.heading + (carState.driftAngle || 0) * 0.45;
+      if (!initialized) {
+        frontSmoothHeading = desiredHeading;
+      } else {
+        let hDiff = desiredHeading - frontSmoothHeading;
+        while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+        while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+        frontSmoothHeading += hDiff * (1 - Math.exp(-7.5 * dt));
+      }
+      const fX = Math.sin(frontSmoothHeading);
+      const fZ = Math.cos(frontSmoothHeading);
+      const rX = -fZ;
+      const rZ = fX;
+
       targetPos.set(
-        carState.x + forwardX * 5.2 + rightX * 2.1,
+        carState.x + fX * 5.6 + rX * 2.15,
         carState.y + 1.85,
-        carState.z + forwardZ * 5.2 + rightZ * 2.1,
+        carState.z + fZ * 5.6 + rZ * 2.15,
       );
-      targetLook.set(carState.x, carState.y + 0.82, carState.z + forwardZ * 0.35);
+      targetLook.set(carState.x, carState.y + 0.82, carState.z + fZ * 0.25);
+
+      currentPos.copy(targetPos);
+      currentLook.copy(targetLook);
+      initialized = true;
     } else {
       const backDist = (isClose ? 6.2 : 9.2) + speedRatio * (isClose ? 1.8 : 2.8) + (isBoosting ? 1.1 : 0);
       const height = isClose ? 2.8 : 4.2;
@@ -74,17 +95,17 @@ export function createCameraChase(camera) {
         carState.y + 1.35,
         carState.z + forwardZ * lookAhead,
       );
-    }
 
-    if (!initialized) {
-      currentPos.copy(targetPos);
-      currentLook.copy(targetLook);
-      initialized = true;
-    } else {
-      const posAlpha = 1 - Math.exp(-8.5 * dt);
-      const lookAlpha = 1 - Math.exp(-12.0 * dt);
-      currentPos.lerp(targetPos, posAlpha);
-      currentLook.lerp(targetLook, lookAlpha);
+      if (!initialized) {
+        currentPos.copy(targetPos);
+        currentLook.copy(targetLook);
+        initialized = true;
+      } else {
+        const posAlpha = 1 - Math.exp(-8.5 * dt);
+        const lookAlpha = 1 - Math.exp(-12.0 * dt);
+        currentPos.lerp(targetPos, posAlpha);
+        currentLook.lerp(targetLook, lookAlpha);
+      }
     }
 
     // Asphalt-style dynamic FOV surge during Mini-Turbo
