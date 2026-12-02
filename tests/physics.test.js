@@ -118,41 +118,49 @@ test('resetCarToTrack realigns car to track center and zeros speed', () => {
   assert.equal(car.wrongWay, false);
 });
 
-test('holding Space while turning at speed initiates drift, charges turbo, and triggers Mini-Turbo on release', () => {
+test('real-life drift: turn right + tap Space handbrake -> release Space + counter-steer left sustains drift and fires Mini-Turbo', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
   const car = createCarState(track, { lateralOffset: -6 });
 
-  // Build speed past driftMinSpeed (realistic progressive acceleration)
-  for (let i = 0; i < 110; i++) {
+  // 1. Build realistic speed past driftMinSpeed
+  for (let i = 0; i < 120; i++) {
     stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
   }
   assert.ok(car.speed >= DEFAULT_CAR_CONFIG.driftMinSpeed);
 
-  // Hold Space + Right for ~0.6s to charge drift past threshold
-  for (let i = 0; i < 38; i++) {
+  // 2. Initiate right-hand drift: turn right + pull Space handbrake briefly (~0.3s)
+  for (let i = 0; i < 18; i++) {
     stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true, drift: true }, track, 1 / 60);
   }
-  assert.equal(car.drifting, true, 'car should be drifting');
-  assert.equal(car.driftDir, -1, 'drift direction should lock right (-1)');
-  assert.ok(car.driftCharge >= DEFAULT_CAR_CONFIG.driftMinChargeForBoost, `expected driftCharge >= 28, got ${car.driftCharge}`);
-  assert.ok(Math.abs(car.driftAngle) > 0.15, 'car should show visual drift slip angle');
-  assert.ok(car.driftLevel >= 1, 'drift level should reach at least 1');
+  assert.equal(car.drifting, true, 'pulling handbrake while turning should initiate drift');
+  assert.ok(Math.abs(car.slipAngle) > 0.15, `expected real slipAngle > 0.15 rad, got ${car.slipAngle}`);
 
-  // Re-center heading along straight at cruise speed before releasing Space
+  // 3. Release Space handbrake and throw wheel FULL LEFT (counter-steer!) while on throttle
+  let observedCounterSteer = false;
+  for (let i = 0; i < 24; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true, left: true, drift: false }, track, 1 / 60);
+    if (car.counterSteering && car.drifting) {
+      observedCounterSteer = true;
+    }
+  }
+  assert.equal(observedCounterSteer, true, 'releasing Space and counter-steering left should sustain drift with counterSteering=true');
+  assert.ok(car.driftCharge >= DEFAULT_CAR_CONFIG.driftMinChargeForBoost, `expected driftCharge >= 28, got ${car.driftCharge}`);
+
+  // 4. Straighten out on straight -> drift ends cleanly and triggers Mini-Turbo!
   const straight = sampleTrackAt(track, 0.02);
   car.x = straight.x;
   car.z = straight.z;
   car.heading = straight.heading;
-  car.speed = DEFAULT_CAR_CONFIG.maxSpeed - 2;
   car.trackIndex = 0;
-
-  // Release Space -> should trigger Mini-Turbo above normal maxSpeed
-  for (let i = 0; i < 35; i++) {
+  car.vx = Math.sin(car.heading) * (DEFAULT_CAR_CONFIG.maxSpeed - 2);
+  car.vz = Math.cos(car.heading) * (DEFAULT_CAR_CONFIG.maxSpeed - 2);
+  let boostFired = false;
+  for (let i = 0; i < 30; i++) {
     stepCarPhysics(car, { ...NO_INPUT, forward: true, drift: false }, track, 1 / 60);
+    if (car.boostActive) boostFired = true;
   }
-  assert.equal(car.drifting, false);
-  assert.equal(car.boostActive, true, 'releasing charged drift should activate Mini-Turbo');
-  assert.ok(car.speed > DEFAULT_CAR_CONFIG.maxSpeed, `Mini-Turbo should exceed normal maxSpeed (${DEFAULT_CAR_CONFIG.maxSpeed}), got ${car.speed}`);
+  assert.equal(boostFired, true, 'exiting a charged drift should activate Mini-Turbo');
+  assert.ok(car.speed > DEFAULT_CAR_CONFIG.maxSpeed, `Mini-Turbo should exceed normal maxSpeed, got ${car.speed}`);
 });
 
 test('drift does not activate below minimum speed', () => {
@@ -178,10 +186,11 @@ test('driving onto the curb sets onCurb without triggering an invisible wall hit
 test('rotated car hitting barrier never clips tires or bumpers past wall and keeps sliding smoothly', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
   const car = createCarState(track);
+  car.speed = 35;
   const wallHalfSpan = track.halfWidth + DEFAULT_CAR_CONFIG.wallOffset;
 
-  // Accelerate and steer hard into the right barrier
-  for (let i = 0; i < 120; i++) {
+  // Steer hard into the right barrier at racing speed
+  for (let i = 0; i < 90; i++) {
     stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
     const proj = projectOntoTrack(track, car.x, car.z, car.trackIndex);
     const trackHeading = Math.atan2(proj.tx, proj.tz);

@@ -24,10 +24,22 @@ export function createCameraChase(camera) {
     update(carState, 1 / 60, 54);
   }
 
-  function update(carState, dt, maxSpeed = 54) {
+  function update(carState, dt, maxSpeed = 64) {
     shakeTime += dt;
-    const forwardX = Math.sin(carState.heading);
-    const forwardZ = Math.cos(carState.heading);
+
+    // Follow a blend of car heading and real velocity vector so you SEE the car sideways during a Drift!
+    let camHeading = carState.heading;
+    const velSpeed = Math.hypot(carState.vx || 0, carState.vz || 0);
+    if (velSpeed > 8 && Math.abs(carState.slipAngle || 0) > 0.04) {
+      const velHeading = Math.atan2(carState.vx, carState.vz);
+      let diff = velHeading - carState.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      camHeading = carState.heading + diff * 0.68;
+    }
+
+    const forwardX = Math.sin(camHeading);
+    const forwardZ = Math.cos(camHeading);
     const rightX = -forwardZ;
     const rightZ = forwardX;
 
@@ -38,8 +50,8 @@ export function createCameraChase(camera) {
     const backDist = (isClose ? 6.2 : 9.2) + speedRatio * (isClose ? 1.8 : 2.8) + (isBoosting ? 1.1 : 0);
     const height = isClose ? 2.8 : 4.2;
     const lookAhead = isClose ? 12.0 : 15.0;
-    const driftSway = (carState.driftAngle || 0) * 3.8;
-    const lateralSway = -carState.steerInput * Math.min(1, speedRatio) * 1.35 + driftSway;
+    const driftSway = (carState.slipAngle || 0) * 2.4;
+    const lateralSway = -carState.steerInput * Math.min(1, speedRatio) * 1.05 + driftSway;
 
     targetPos.set(
       carState.x - forwardX * backDist + rightX * lateralSway,

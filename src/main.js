@@ -348,8 +348,16 @@ function renderLoop(now) {
       } else if (carState.drifting) {
         turboFillEl.style.width = `${Math.round(carState.driftCharge)}%`;
         turboFillEl.classList.toggle('level-2', carState.driftLevel >= 2);
-        turboLabelEl.textContent = carState.driftLevel >= 2 ? '⚡ SUPER DRIFT!' : '🔥 DRIFT CHARGING';
-        driftBadgeEl.textContent = carState.driftLevel >= 2 ? '⚡ SOLTE SPACE: SUPER TURBO!' : '🔥 DRIFT!';
+        turboLabelEl.textContent = carState.counterSteering
+          ? '🔥 CONTRA-ESTERÇO!'
+          : carState.driftLevel >= 2
+            ? '⚡ SUPER DRIFT!'
+            : '🔥 DRIFT CHARGING';
+        driftBadgeEl.textContent = carState.counterSteering
+          ? '🔥 DRIFT PERFEITO! (CONTRA-ESTERÇO)'
+          : carState.driftLevel >= 2
+            ? '⚡ SUPER DRIFT! ALINHE PARA TURBO!'
+            : '🔥 DRIFT!';
         driftBadgeEl.classList.remove('hidden');
         driftBadgeEl.classList.remove('turbo-active');
       } else {
