@@ -289,5 +289,33 @@ export function createCarEffects(scene) {
     flameMesh.instanceMatrix.needsUpdate = true;
   }
 
-  return { update };
+  function triggerExplosion(x, y, z) {
+    sparkMat.color.set('#fb923c');
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2 + Math.random() * 0.3;
+      const spd = 8 + Math.random() * 14;
+      spawnSpark(
+        x + (Math.random() - 0.5) * 1.2,
+        y + 0.8 + Math.random() * 0.6,
+        z + (Math.random() - 0.5) * 1.2,
+        Math.cos(a) * spd,
+        5 + Math.random() * 9,
+        Math.sin(a) * spd,
+      );
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 2 + Math.random() * 6;
+      spawnSmoke(
+        x + (Math.random() - 0.5) * 1.4,
+        y + 0.7 + Math.random() * 0.7,
+        z + (Math.random() - 0.5) * 1.4,
+        Math.cos(a) * spd,
+        2.5 + Math.random() * 4.5,
+        Math.sin(a) * spd,
+      );
+    }
+  }
+
+  return { update, triggerExplosion };
 }

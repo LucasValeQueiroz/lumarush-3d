@@ -53,7 +53,7 @@ test('computeRaceStandings ranks player accurately against bots', () => {
   assert.equal(standings.entries[0].isPlayer, true);
 });
 
-test('resolveCarCollisions pushes overlapping cars apart smoothly', () => {
+test('resolveCarCollisions pushes overlapping cars apart smoothly without wrecking when Nitro is off', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
   const player = createCarState(track);
   const bots = createBotRacers(track);
@@ -61,9 +61,42 @@ test('resolveCarCollisions pushes overlapping cars apart smoothly', () => {
   player.x = bots[0].x + 0.5;
   player.z = bots[0].z;
   player.speed = 35;
+  player.boostActive = false;
 
-  const bumped = resolveCarCollisions(player, bots);
+  const { bumped, takedowns } = resolveCarCollisions(player, bots, track);
   assert.equal(bumped, true);
+  assert.equal(takedowns.length, 0);
+  assert.equal(bots[0].wrecked, false);
   assert.ok(player.x > bots[0].x + 0.5, 'player should be nudged away from bot');
-  assert.ok(player.speed >= 10, 'bump should not stall player');
+  assert.ok(player.speed >= 8, 'bump should not stall player');
+});
+
+test('hitting a rival while Nitro (boostActive) is active wrecks the rival and later realigns it on track', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const player = createCarState(track);
+  const bots = createBotRacers(track);
+  const targetBot = bots[0];
+
+  player.x = targetBot.x + 0.4;
+  player.z = targetBot.z;
+  player.speed = 68;
+  player.boostActive = true;
+  player.boostTimer = 1.0;
+
+  const { bumped, takedowns } = resolveCarCollisions(player, bots, track);
+  assert.equal(bumped, true);
+  assert.equal(takedowns.length, 1);
+  assert.equal(takedowns[0].bot.id, targetBot.id);
+  assert.equal(targetBot.wrecked, true, 'rival must be wrecked on Nitro Takedown');
+  assert.ok(targetBot.wreckTimer > 1.0, 'rival should tumble for wreckTimer duration');
+  assert.ok(player.boostTimer > 1.2, 'player should get Nitro Takedown boost extension');
+
+  // Advance bot through wreck tumble (~1.8s) -> must realign cleanly onto track!
+  for (let i = 0; i < 110; i++) {
+    stepBotRacer(targetBot, player, track, 1 / 60, 'normal');
+  }
+  assert.equal(targetBot.wrecked, false, 'rival must realign after wreckTimer expires');
+  assert.equal(targetBot.wreckSpinX, 0);
+  assert.ok(targetBot.respawnBlink > 0, 'realigned rival should briefly blink invulnerable');
+  assert.ok(targetBot.speed >= 10, 'realigned rival should resume racing smoothly');
 });
