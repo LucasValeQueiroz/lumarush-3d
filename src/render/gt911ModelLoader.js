@@ -210,9 +210,35 @@ function splitGeometryLeftRight(sourceGeo) {
 }
 
 /**
+ * Computes the baked static yaw angle (in radians around Y) of a centered wheel
+ * geometry using 2D XZ covariance (PCA): a wheel's rolling diameter (~0.72) is
+ * much larger than its tire width (~0.26), so the major principal axis in XZ
+ * gives the exact static showroom turn angle baked into the GLB!
+ */
+function computeBakedWheelYaw(parts) {
+  let cxx = 0;
+  let czz = 0;
+  let cxz = 0;
+  for (const p of parts) {
+    const pos = p.geo.attributes.position;
+    if (!pos) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      cxx += x * x;
+      czz += z * z;
+      cxz += x * z;
+    }
+  }
+  // Angle between the wheel's major rolling axis and +Z (positive = turned toward +X)
+  return 0.5 * Math.atan2(2 * cxz, czz - cxx);
+}
+
+/**
  * Finds combined axle wheel meshes (`Cylinder.000_*`, `Cylinder.001_*`), splits
  * them into 4 independent corner wheels (FL, FR, RL, RR), centers each wheel
- * around its exact hub origin, and wraps them in `steerPivot -> spinGroup`.
+ * around its exact hub origin, removes any static showroom yaw baked into the
+ * front wheels via XZ PCA, and wraps them in `steerPivot -> spinGroup`.
  */
 function rigIndependentWheels(group) {
   group.updateMatrixWorld(true);
@@ -264,9 +290,22 @@ function rigIndependentWheels(group) {
       const steerPivot = new THREE.Group();
       steerPivot.position.copy(center);
 
-      const spinGroup = new THREE.Group();
+      // Translate all parts to exact hub origin (0,0,0) first
       for (const p of parts) {
         p.geo.translate(-center.x, -center.y, -center.z);
+      }
+
+      // Straighten any baked static showroom steer angle so wheels point 100% straight
+      // along +Z at rest and spin cleanly around their true X axle with ZERO wobble!
+      const bakedYaw = computeBakedWheelYaw(parts);
+      if (Math.abs(bakedYaw) > 0.01) {
+        for (const p of parts) {
+          p.geo.rotateY(-bakedYaw);
+        }
+      }
+
+      const spinGroup = new THREE.Group();
+      for (const p of parts) {
         const m = new THREE.Mesh(p.geo, p.material);
         m.castShadow = true;
         m.receiveShadow = true;
