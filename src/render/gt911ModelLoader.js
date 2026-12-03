@@ -218,13 +218,13 @@ function rigIndependentWheels(group) {
   group.updateMatrixWorld(true);
   const invGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
 
-  // Group sub-meshes by axle prefix ('cylinder.000' vs 'cylinder.001')
+  // Group sub-meshes by axle prefix ('cylinder000' vs 'cylinder001'; Three.js strips dots from GLB names!)
   const axles = new Map();
   group.traverse((obj) => {
     if (!obj.isMesh || !obj.visible) return;
-    const m = obj.name.match(/^(Cylinder\.00[01])/i);
+    const m = obj.name.match(/^(Cylinder\.?00[01])/i);
     if (!m) return;
-    const key = m[1].toLowerCase();
+    const key = m[1].replace('.', '').toLowerCase();
     if (!axles.has(key)) axles.set(key, []);
     axles.get(key).push(obj);
   });
