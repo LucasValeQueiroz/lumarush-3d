@@ -591,8 +591,11 @@ export function createCarMesh(options = {}) {
   }
 
   // Asynchronously upgrade to the real CC-BY 4.0 Draco GT 911 Carrera 4S 3D mesh
-  // with Pixar windshield eyes, dynamic Forza clearcoat & LUMAIRAM plate/crest!
+  // with Pixar windshield eyes, dynamic Forza clearcoat, LUMAIRAM plate/crest
+  // & 4 independently rigged spinning/steering wheels!
   let glbTailMaterials = [];
+  let glbWheelSpins = [];
+  let glbFrontPivots = [];
   let glbSetAccent = null;
   if (typeof window !== 'undefined') {
     instantiateGt911Model({
@@ -601,9 +604,11 @@ export function createCarMesh(options = {}) {
       crestTexture: crestTex,
       accentColor,
     })
-      .then(({ group, tailMaterials, setAccent }) => {
+      .then(({ group, tailMaterials, wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
         glbContainer.add(group);
         glbTailMaterials = tailMaterials;
+        glbWheelSpins = gSpins;
+        glbFrontPivots = gPivots;
         glbSetAccent = setAccent;
         proceduralBodyGroup.visible = false;
         proceduralWheelsGroup.visible = false;
@@ -638,10 +643,17 @@ export function createCarMesh(options = {}) {
       bodyGroup.rotation.x = carState.chassisPitch;
     }
 
+    const visualSteer = (carState.steerAngle || 0) * 1.15;
     for (const p of frontPivots) {
-      p.rotation.y = carState.steerAngle;
+      p.rotation.y = visualSteer;
+    }
+    for (const p of glbFrontPivots) {
+      p.rotation.y = visualSteer;
     }
     for (const w of wheelSpins) {
+      w.rotation.x = carState.wheelSpin;
+    }
+    for (const w of glbWheelSpins) {
       w.rotation.x = carState.wheelSpin;
     }
 
