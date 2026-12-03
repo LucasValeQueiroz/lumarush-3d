@@ -1,86 +1,203 @@
 import * as THREE from 'three';
 
 /**
- * Lightweight InstancedMesh particle & decal effects:
- * - Space-bar Drift sparks (orange/gold -> electric blue) & white tire smoke
- * - Persistent dark rubber tire skid marks laid down on the asphalt while drifting
- * - Wall-scrape impact sparks along the colliding car side
- * - Mini-Turbo / Boost Pad dual cyan exhaust flames
+ * AAA Forza / Need for Speed visual FX system:
+ *  - Soft volumetric billowing tire smoke (`THREE.Sprite` multi-puff cloud alpha texture)
+ *  - Additive hot-glowing drift & wall-scrape sparks (orange -> gold -> electric cyan)
+ *  - Dual live Nitro afterburner exhaust plasma jets (flickering outer cyan cone + white-hot core)
+ *    plus trailing additive plasma glow puffs
+ *  - Persistent dark rubber tire skid marks laid down on the asphalt during Drift
+ *  - Fiery additive Nitro Takedown explosion bursts
  */
+
+let sharedSmokeTex = null;
+let sharedGlowTex = null;
+
+function getSmokeTexture() {
+  if (sharedSmokeTex) return sharedSmokeTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  // Layered multi-puff soft billowing cloud alpha texture (zero polygon edges!)
+  const puffs = [
+    [64, 64, 54, 0.55],
+    [46, 56, 38, 0.35],
+    [82, 58, 36, 0.35],
+    [58, 78, 36, 0.3],
+    [72, 46, 34, 0.3],
+  ];
+  for (const [cx, cy, r, alpha] of puffs) {
+    const g = ctx.createRadialGradient(cx, cy, r * 0.12, cx, cy, r);
+    g.addColorStop(0, `rgba(241, 245, 249, ${alpha})`);
+    g.addColorStop(0.55, `rgba(203, 213, 225, ${alpha * 0.55})`);
+    g.addColorStop(1, 'rgba(203, 213, 225, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  sharedSmokeTex = new THREE.CanvasTexture(canvas);
+  sharedSmokeTex.colorSpace = THREE.SRGBColorSpace;
+  return sharedSmokeTex;
+}
+
+function getAdditiveGlowTexture() {
+  if (sharedGlowTex) return sharedGlowTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 60);
+  g.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+  g.addColorStop(0.22, 'rgba(255, 255, 255, 0.85)');
+  g.addColorStop(0.55, 'rgba(255, 255, 255, 0.28)');
+  g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+
+  sharedGlowTex = new THREE.CanvasTexture(canvas);
+  sharedGlowTex.colorSpace = THREE.SRGBColorSpace;
+  return sharedGlowTex;
+}
+
 export function createCarEffects(scene) {
-  const SPARK_COUNT = 56;
-  const SMOKE_COUNT = 34;
-  const FLAME_COUNT = 22;
-  const SKID_COUNT = 200;
+  const SPARK_COUNT = 54;
+  const SMOKE_COUNT = 42;
+  const PLASMA_COUNT = 28;
+  const SKID_COUNT = 220;
 
-  const dummy = new THREE.Object3D();
+  const smokeTex = getSmokeTexture();
+  const glowTex = getAdditiveGlowTexture();
 
-  // 1. Drift & wall-scrape sparks
-  const sparkGeo = new THREE.BoxGeometry(0.16, 0.16, 0.44);
-  const sparkMat = new THREE.MeshBasicMaterial({
-    color: '#fde047',
-    transparent: true,
-    opacity: 0.95,
-  });
-  const sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, SPARK_COUNT);
-  sparkMesh.frustumCulled = false;
-  scene.add(sparkMesh);
-
-  const sparks = Array.from({ length: SPARK_COUNT }, () => ({
-    life: 0,
-    maxLife: 0.3,
-    pos: new THREE.Vector3(),
-    vel: new THREE.Vector3(),
-  }));
-  let sparkCursor = 0;
-
-  // 2. Drift tire smoke puffs
-  const smokeGeo = new THREE.SphereGeometry(0.32, 7, 6);
-  const smokeMat = new THREE.MeshBasicMaterial({
-    color: '#f8fafc',
-    transparent: true,
-    opacity: 0.55,
-  });
-  const smokeMesh = new THREE.InstancedMesh(smokeGeo, smokeMat, SMOKE_COUNT);
-  smokeMesh.frustumCulled = false;
-  scene.add(smokeMesh);
-
-  const smokes = Array.from({ length: SMOKE_COUNT }, () => ({
-    life: 0,
-    maxLife: 0.45,
-    pos: new THREE.Vector3(),
-    vel: new THREE.Vector3(),
-  }));
+  // 1. Volumetric soft-billboard tire smoke sprites
+  const smokes = [];
+  for (let i = 0; i < SMOKE_COUNT; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: smokeTex,
+      color: '#e2e8f0',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.visible = false;
+    scene.add(sprite);
+    smokes.push({
+      sprite,
+      mat,
+      life: 0,
+      maxLife: 0.65,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      baseSize: 0.65,
+      rotSpeed: (Math.random() - 0.5) * 2.2,
+    });
+  }
   let smokeCursor = 0;
 
-  // 3. Mini-Turbo dual exhaust flames
-  const flameGeo = new THREE.ConeGeometry(0.24, 1.15, 7);
-  flameGeo.rotateX(-Math.PI / 2);
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: '#38bdf8',
+  // 2. Additive glowing drift & impact sparks
+  const sparks = [];
+  for (let i = 0; i < SPARK_COUNT; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: '#fde047',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.visible = false;
+    scene.add(sprite);
+    sparks.push({
+      sprite,
+      mat,
+      life: 0,
+      maxLife: 0.34,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      size: 0.42,
+    });
+  }
+  let sparkCursor = 0;
+
+  // 3. Trailing additive Nitro plasma puffs behind exhausts
+  const plasmas = [];
+  for (let i = 0; i < PLASMA_COUNT; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.visible = false;
+    scene.add(sprite);
+    plasmas.push({
+      sprite,
+      mat,
+      life: 0,
+      maxLife: 0.22,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      size: 0.85,
+    });
+  }
+  let plasmaCursor = 0;
+
+  // 4. Dual live Nitro Afterburner Exhaust Cones (outer cyan plasma + inner white-hot core)
+  const afterburnerGroup = new THREE.Group();
+  afterburnerGroup.visible = false;
+  const outerJetGeo = new THREE.ConeGeometry(0.19, 1.75, 12, 1, true);
+  outerJetGeo.translate(0, -0.875, 0);
+  outerJetGeo.rotateX(Math.PI / 2);
+  const outerJetMat = new THREE.MeshBasicMaterial({
+    color: '#0ea5e9',
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
   });
-  const flameMesh = new THREE.InstancedMesh(flameGeo, flameMat, FLAME_COUNT);
-  flameMesh.frustumCulled = false;
-  scene.add(flameMesh);
 
-  const flames = Array.from({ length: FLAME_COUNT }, () => ({
-    life: 0,
-    maxLife: 0.18,
-    pos: new THREE.Vector3(),
-    vel: new THREE.Vector3(),
-    yaw: 0,
-  }));
-  let flameCursor = 0;
+  const innerJetGeo = new THREE.ConeGeometry(0.1, 1.15, 10, 1, true);
+  innerJetGeo.translate(0, -0.575, 0);
+  innerJetGeo.rotateX(Math.PI / 2);
+  const innerJetMat = new THREE.MeshBasicMaterial({
+    color: '#f0f9ff',
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
 
-  // 4. Persistent dark rubber tire skid marks on asphalt (ring buffer)
-  const skidGeo = new THREE.PlaneGeometry(0.34, 1.05);
+  const jetPairs = [];
+  for (const ex of [-0.46, 0.46]) {
+    const jetRoot = new THREE.Group();
+    jetRoot.position.set(ex, 0.36, -2.14);
+    const outer = new THREE.Mesh(outerJetGeo, outerJetMat);
+    const inner = new THREE.Mesh(innerJetGeo, innerJetMat);
+    jetRoot.add(outer, inner);
+    afterburnerGroup.add(jetRoot);
+    jetPairs.push(jetRoot);
+  }
+  scene.add(afterburnerGroup);
+
+  // 5. Persistent dark rubber tire skid marks on asphalt (ring buffer)
+  const dummy = new THREE.Object3D();
+  const skidGeo = new THREE.PlaneGeometry(0.32, 1.05);
   skidGeo.rotateX(-Math.PI / 2);
   const skidMat = new THREE.MeshBasicMaterial({
     color: '#0f172a',
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.44,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -3,
@@ -88,7 +205,6 @@ export function createCarEffects(scene) {
   });
   const skidMesh = new THREE.InstancedMesh(skidGeo, skidMat, SKID_COUNT);
   skidMesh.frustumCulled = false;
-  // Initialize all skid instances hidden
   dummy.scale.setScalar(0);
   dummy.updateMatrix();
   for (let i = 0; i < SKID_COUNT; i++) {
@@ -100,30 +216,40 @@ export function createCarEffects(scene) {
 
   let spawnAccum = 0;
   let skidAccum = 0;
+  let flickerTime = 0;
 
-  function spawnSpark(x, y, z, vx, vy, vz) {
-    const p = sparks[sparkCursor];
-    sparkCursor = (sparkCursor + 1) % SPARK_COUNT;
-    p.life = p.maxLife;
-    p.pos.set(x, y, z);
-    p.vel.set(vx, vy, vz);
-  }
-
-  function spawnSmoke(x, y, z, vx, vy, vz) {
+  function spawnSmoke(x, y, z, vx, vy, vz, size = 0.7, tint = '#e2e8f0') {
     const p = smokes[smokeCursor];
     smokeCursor = (smokeCursor + 1) % SMOKE_COUNT;
     p.life = p.maxLife;
     p.pos.set(x, y, z);
     p.vel.set(vx, vy, vz);
+    p.baseSize = size;
+    p.mat.color.set(tint);
+    p.mat.rotation = Math.random() * Math.PI * 2;
+    p.sprite.visible = true;
   }
 
-  function spawnFlame(x, y, z, vx, vy, vz, yaw) {
-    const p = flames[flameCursor];
-    flameCursor = (flameCursor + 1) % FLAME_COUNT;
+  function spawnSpark(x, y, z, vx, vy, vz, color = '#fde047', size = 0.42) {
+    const p = sparks[sparkCursor];
+    sparkCursor = (sparkCursor + 1) % SPARK_COUNT;
     p.life = p.maxLife;
     p.pos.set(x, y, z);
     p.vel.set(vx, vy, vz);
-    p.yaw = yaw;
+    p.size = size;
+    p.mat.color.set(color);
+    p.sprite.visible = true;
+  }
+
+  function spawnPlasma(x, y, z, vx, vy, vz, color = '#38bdf8', size = 0.9) {
+    const p = plasmas[plasmaCursor];
+    plasmaCursor = (plasmaCursor + 1) % PLASMA_COUNT;
+    p.life = p.maxLife;
+    p.pos.set(x, y, z);
+    p.vel.set(vx, vy, vz);
+    p.size = size;
+    p.mat.color.set(color);
+    p.sprite.visible = true;
   }
 
   function stampSkidMark(x, y, z, yaw) {
@@ -137,21 +263,36 @@ export function createCarEffects(scene) {
   }
 
   function update(dt, carState) {
-    const visualHeading = carState.heading + carState.driftAngle;
+    flickerTime += dt * 42;
+
+    const visualHeading = carState.heading + (carState.driftAngle || 0);
     const fx = Math.sin(visualHeading);
     const fz = Math.cos(visualHeading);
     const rx = -fz;
     const rz = fx;
 
-    // Lay down persistent rubber skid marks behind both rear wheels during Drift
+    // Live Dual Nitro Afterburner Jets attached to rear exhaust tips
+    if (carState.boostActive) {
+      afterburnerGroup.visible = true;
+      afterburnerGroup.position.set(carState.x, carState.y, carState.z);
+      afterburnerGroup.rotation.y = visualHeading;
+      const pulse = 0.85 + Math.sin(flickerTime) * 0.22 + Math.cos(flickerTime * 1.7) * 0.12;
+      for (const jet of jetPairs) {
+        jet.scale.set(0.95 + Math.random() * 0.15, 0.95 + Math.random() * 0.15, pulse);
+      }
+    } else {
+      afterburnerGroup.visible = false;
+    }
+
+    // Persistent rubber skid marks behind both rear wheels during Drift
     if (carState.drifting && carState.speed > 12) {
       skidAccum += dt;
-      if (skidAccum >= 0.028) {
+      if (skidAccum >= 0.025) {
         skidAccum = 0;
-        for (const side of [-1.05, 1.05]) {
-          const wx = carState.x - fx * 1.25 + rx * side;
+        for (const side of [-0.92, 0.92]) {
+          const wx = carState.x - fx * 1.3 + rx * side;
           const wy = carState.y + 0.02;
-          const wz = carState.z - fz * 1.25 + rz * side;
+          const wz = carState.z - fz * 1.3 + rz * side;
           stampSkidMark(wx, wy, wz, visualHeading);
         }
       }
@@ -161,158 +302,162 @@ export function createCarEffects(scene) {
     if (spawnAccum >= 0.018) {
       spawnAccum = 0;
 
-      // Drift sparks & smoke from both rear wheels
+      // Billowing volumetric tire smoke & glowing drift sparks
       if (carState.drifting) {
-        sparkMat.color.set(
-          carState.driftLevel >= 2 ? '#38bdf8' : carState.driftLevel === 1 ? '#facc15' : '#fb923c',
-        );
+        const sparkColor =
+          carState.driftLevel >= 2 ? '#38bdf8' : carState.driftLevel === 1 ? '#facc15' : '#fb923c';
 
-        for (const side of [-1.05, 1.05]) {
-          const wx = carState.x - fx * 1.35 + rx * side;
-          const wy = carState.y + 0.18;
-          const wz = carState.z - fz * 1.35 + rz * side;
+        for (const side of [-0.92, 0.92]) {
+          const wx = carState.x - fx * 1.38 + rx * side;
+          const wy = carState.y + 0.2;
+          const wz = carState.z - fz * 1.38 + rz * side;
 
-          spawnSpark(
-            wx,
-            wy,
-            wz,
-            -fx * 10 + (Math.random() - 0.5) * 6,
-            2.2 + Math.random() * 3.2,
-            -fz * 10 + (Math.random() - 0.5) * 6,
+          spawnSmoke(
+            wx + (Math.random() - 0.5) * 0.25,
+            wy + 0.08,
+            wz + (Math.random() - 0.5) * 0.25,
+            -fx * 2.6 + (Math.random() - 0.5) * 2.2,
+            1.2 + Math.random() * 1.1,
+            -fz * 2.6 + (Math.random() - 0.5) * 2.2,
+            0.78 + Math.random() * 0.28,
+            '#e2e8f0',
           );
 
-          if (Math.random() < 0.65) {
-            spawnSmoke(
+          if (Math.random() < 0.85) {
+            spawnSpark(
               wx,
-              wy + 0.12,
+              wy + 0.04,
               wz,
-              -fx * 3 + (Math.random() - 0.5) * 2,
-              1.4 + Math.random() * 1.2,
-              -fz * 3 + (Math.random() - 0.5) * 2,
+              -fx * 11 + (Math.random() - 0.5) * 5.5,
+              1.8 + Math.random() * 2.8,
+              -fz * 11 + (Math.random() - 0.5) * 5.5,
+              sparkColor,
+              0.36 + Math.random() * 0.2,
             );
           }
         }
       }
 
-      // Metallic sparks on wall impact
+      // Metallic additive sparks on wall impact
       if (carState.wallHitImpact > 0.22 && carState.wallHitSide) {
-        sparkMat.color.set('#fde047');
-        const side = carState.wallHitSide * 1.15;
+        const side = carState.wallHitSide * 1.08;
         const sx = carState.x + rx * side;
-        const sy = carState.y + 0.55;
+        const sy = carState.y + 0.5;
         const sz = carState.z + rz * side;
-        for (let k = 0; k < 2; k++) {
+        for (let k = 0; k < 3; k++) {
           spawnSpark(
             sx,
             sy,
             sz,
             -fx * 9 - rx * carState.wallHitSide * 4 + (Math.random() - 0.5) * 4,
-            2.5 + Math.random() * 3.5,
+            2.4 + Math.random() * 3.6,
             -fz * 9 - rz * carState.wallHitSide * 4 + (Math.random() - 0.5) * 4,
+            '#fde047',
+            0.44,
           );
         }
       }
 
-      // Mini-Turbo dual exhaust flames
+      // Trailing Nitro plasma glow puffs from dual rear exhausts
       if (carState.boostActive) {
-        for (const ex of [-0.42, 0.42]) {
-          const px = carState.x - fx * 2.25 + rx * ex;
-          const py = carState.y + 0.42;
-          const pz = carState.z - fz * 2.25 + rz * ex;
-          spawnFlame(
+        for (const ex of [-0.46, 0.46]) {
+          const px = carState.x - fx * 2.35 + rx * ex;
+          const py = carState.y + 0.36;
+          const pz = carState.z - fz * 2.35 + rz * ex;
+          spawnPlasma(
             px,
             py,
             pz,
-            -fx * 14 + (Math.random() - 0.5) * 1.2,
-            (Math.random() - 0.5) * 0.8,
-            -fz * 14 + (Math.random() - 0.5) * 1.2,
-            visualHeading,
+            -fx * 13 + (Math.random() - 0.5) * 1.4,
+            0.3 + Math.random() * 0.6,
+            -fz * 13 + (Math.random() - 0.5) * 1.4,
+            Math.random() < 0.45 ? '#bae6fd' : '#0ea5e9',
+            0.72 + Math.random() * 0.32,
           );
         }
       }
     }
 
-    // Integrate sparks
-    for (let i = 0; i < SPARK_COUNT; i++) {
-      const p = sparks[i];
-      if (p.life > 0) {
-        p.life -= dt;
-        p.vel.y -= 12 * dt;
-        p.pos.addScaledVector(p.vel, dt);
-        const s = Math.max(0, p.life / p.maxLife);
-        dummy.position.copy(p.pos);
-        dummy.rotation.set(s * 3, s * 2, 0);
-        dummy.scale.setScalar(s * 1.15);
-      } else {
-        dummy.scale.setScalar(0);
-      }
-      dummy.updateMatrix();
-      sparkMesh.setMatrixAt(i, dummy.matrix);
-    }
-    sparkMesh.instanceMatrix.needsUpdate = true;
-
-    // Integrate smoke
+    // Integrate billowing volumetric tire smoke
     for (let i = 0; i < SMOKE_COUNT; i++) {
       const p = smokes[i];
       if (p.life > 0) {
         p.life -= dt;
-        p.pos.addScaledVector(p.vel, dt);
         const t = 1 - Math.max(0, p.life / p.maxLife);
-        const s = (0.5 + t * 1.6) * (1 - t * 0.7);
-        dummy.position.copy(p.pos);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.setScalar(Math.max(0, s));
+        p.pos.addScaledVector(p.vel, dt);
+        p.vel.multiplyScalar(1 - dt * 1.8);
+        p.sprite.position.copy(p.pos);
+        const scale = p.baseSize * (0.75 + t * 2.45);
+        p.sprite.scale.set(scale, scale, 1);
+        p.mat.rotation += p.rotSpeed * dt;
+        // Smooth fade-in then organic fade-out
+        p.mat.opacity = t < 0.15 ? (t / 0.15) * 0.52 : (1 - t) * 0.52;
       } else {
-        dummy.scale.setScalar(0);
+        p.sprite.visible = false;
       }
-      dummy.updateMatrix();
-      smokeMesh.setMatrixAt(i, dummy.matrix);
     }
-    smokeMesh.instanceMatrix.needsUpdate = true;
 
-    // Integrate flames
-    for (let i = 0; i < FLAME_COUNT; i++) {
-      const p = flames[i];
+    // Integrate glowing additive sparks
+    for (let i = 0; i < SPARK_COUNT; i++) {
+      const p = sparks[i];
       if (p.life > 0) {
         p.life -= dt;
+        const lifeRatio = Math.max(0, p.life / p.maxLife);
+        p.vel.y -= 11 * dt;
         p.pos.addScaledVector(p.vel, dt);
-        const s = Math.max(0, p.life / p.maxLife);
-        dummy.position.copy(p.pos);
-        dummy.rotation.set(0, p.yaw, 0);
-        dummy.scale.set(s * 1.2, s * 1.2, s * 1.5);
+        p.sprite.position.copy(p.pos);
+        const s = p.size * (0.4 + lifeRatio * 0.9);
+        p.sprite.scale.set(s, s, 1);
+        p.mat.opacity = lifeRatio;
       } else {
-        dummy.scale.setScalar(0);
+        p.sprite.visible = false;
       }
-      dummy.updateMatrix();
-      flameMesh.setMatrixAt(i, dummy.matrix);
     }
-    flameMesh.instanceMatrix.needsUpdate = true;
+
+    // Integrate Nitro plasma trail puffs
+    for (let i = 0; i < PLASMA_COUNT; i++) {
+      const p = plasmas[i];
+      if (p.life > 0) {
+        p.life -= dt;
+        const lifeRatio = Math.max(0, p.life / p.maxLife);
+        p.pos.addScaledVector(p.vel, dt);
+        p.sprite.position.copy(p.pos);
+        const s = p.size * (1.25 - lifeRatio * 0.45);
+        p.sprite.scale.set(s, s, 1);
+        p.mat.opacity = lifeRatio * 0.85;
+      } else {
+        p.sprite.visible = false;
+      }
+    }
   }
 
   function triggerExplosion(x, y, z) {
-    sparkMat.color.set('#fb923c');
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2 + Math.random() * 0.3;
-      const spd = 8 + Math.random() * 14;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + Math.random() * 0.3;
+      const spd = 7 + Math.random() * 13;
       spawnSpark(
-        x + (Math.random() - 0.5) * 1.2,
-        y + 0.8 + Math.random() * 0.6,
-        z + (Math.random() - 0.5) * 1.2,
+        x + (Math.random() - 0.5) * 1.1,
+        y + 0.7 + Math.random() * 0.6,
+        z + (Math.random() - 0.5) * 1.1,
         Math.cos(a) * spd,
-        5 + Math.random() * 9,
+        4.5 + Math.random() * 8.5,
         Math.sin(a) * spd,
+        i % 2 === 0 ? '#fb923c' : '#fde047',
+        0.78,
       );
     }
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 16; i++) {
       const a = Math.random() * Math.PI * 2;
-      const spd = 2 + Math.random() * 6;
+      const spd = 2 + Math.random() * 5.5;
       spawnSmoke(
-        x + (Math.random() - 0.5) * 1.4,
+        x + (Math.random() - 0.5) * 1.2,
         y + 0.7 + Math.random() * 0.7,
-        z + (Math.random() - 0.5) * 1.4,
+        z + (Math.random() - 0.5) * 1.2,
         Math.cos(a) * spd,
-        2.5 + Math.random() * 4.5,
+        2.5 + Math.random() * 4.2,
         Math.sin(a) * spd,
+        1.15,
+        '#94a3b8',
       );
     }
   }
