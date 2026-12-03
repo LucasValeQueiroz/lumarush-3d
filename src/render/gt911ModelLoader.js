@@ -157,8 +157,138 @@ function applyPlanarFrontUvs(mesh) {
 }
 
 /**
+ * Splits an indexed or non-indexed BufferGeometry in car-local space into
+ * Left (x < 0) and Right (x >= 0) triangle subsets so combined axle meshes
+ * become independent Left & Right wheels that spin and steer around their exact hubs.
+ */
+function splitGeometryLeftRight(sourceGeo) {
+  const geo = sourceGeo.index ? sourceGeo.toNonIndexed() : sourceGeo.clone();
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  const uv = geo.attributes.uv;
+
+  const leftPos = [];
+  const leftNorm = [];
+  const leftUv = [];
+  const rightPos = [];
+  const rightNorm = [];
+  const rightUv = [];
+
+  for (let i = 0; i < pos.count; i += 3) {
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    const targetPos = cx < 0 ? leftPos : rightPos;
+    const targetNorm = cx < 0 ? leftNorm : rightNorm;
+    const targetUv = cx < 0 ? leftUv : rightUv;
+
+    for (let k = 0; k < 3; k++) {
+      const idx = i + k;
+      targetPos.push(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
+      if (norm) targetNorm.push(norm.getX(idx), norm.getY(idx), norm.getZ(idx));
+      if (uv) targetUv.push(uv.getX(idx), uv.getY(idx));
+    }
+  }
+
+  function makeGeo(pArr, nArr, uArr) {
+    if (pArr.length === 0) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3));
+    if (nArr.length > 0) {
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
+    } else {
+      g.computeVertexNormals();
+    }
+    if (uArr.length > 0) {
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uArr, 2));
+    }
+    return g;
+  }
+
+  return {
+    left: makeGeo(leftPos, leftNorm, leftUv),
+    right: makeGeo(rightPos, rightNorm, rightUv),
+  };
+}
+
+/**
+ * Finds combined axle wheel meshes (`Cylinder.000_*`, `Cylinder.001_*`), splits
+ * them into 4 independent corner wheels (FL, FR, RL, RR), centers each wheel
+ * around its exact hub origin, and wraps them in `steerPivot -> spinGroup`.
+ */
+function rigIndependentWheels(group) {
+  group.updateMatrixWorld(true);
+  const invGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
+
+  // Group sub-meshes by axle prefix ('cylinder.000' vs 'cylinder.001')
+  const axles = new Map();
+  group.traverse((obj) => {
+    if (!obj.isMesh || !obj.visible) return;
+    const m = obj.name.match(/^(Cylinder\.00[01])/i);
+    if (!m) return;
+    const key = m[1].toLowerCase();
+    if (!axles.has(key)) axles.set(key, []);
+    axles.get(key).push(obj);
+  });
+
+  const wheelSpins = [];
+  const frontPivots = [];
+
+  for (const meshes of axles.values()) {
+    const leftParts = [];
+    const rightParts = [];
+
+    for (const mesh of meshes) {
+      const toLocal = new THREE.Matrix4().multiplyMatrices(invGroup, mesh.matrixWorld);
+      const baked = mesh.geometry.clone();
+      baked.applyMatrix4(toLocal);
+
+      const { left, right } = splitGeometryLeftRight(baked);
+      if (left) leftParts.push({ geo: left, material: mesh.material });
+      if (right) rightParts.push({ geo: right, material: mesh.material });
+
+      // Hide original static combined axle mesh
+      mesh.visible = false;
+    }
+
+    for (const parts of [leftParts, rightParts]) {
+      if (parts.length === 0) continue;
+
+      // Compute exact combined bounding box center of this corner wheel
+      const wheelBox = new THREE.Box3();
+      for (const p of parts) {
+        p.geo.computeBoundingBox();
+        wheelBox.union(p.geo.boundingBox);
+      }
+      const center = new THREE.Vector3();
+      wheelBox.getCenter(center);
+
+      const steerPivot = new THREE.Group();
+      steerPivot.position.copy(center);
+
+      const spinGroup = new THREE.Group();
+      for (const p of parts) {
+        p.geo.translate(-center.x, -center.y, -center.z);
+        const m = new THREE.Mesh(p.geo, p.material);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        spinGroup.add(m);
+      }
+
+      steerPivot.add(spinGroup);
+      group.add(steerPivot);
+
+      wheelSpins.push(spinGroup);
+      if (center.z > 0) {
+        frontPivots.push(steerPivot);
+      }
+    }
+  }
+
+  return { wheelSpins, frontPivots };
+}
+
+/**
  * Clones and customizes the GT 911 GLB for a single car instance.
- * Returns `{ group, tailMaterials, setAccent }`.
+ * Returns `{ group, tailMaterials, wheelSpins, frontPivots, setAccent }`.
  */
 export async function instantiateGt911Model({
   paintMat,
@@ -258,9 +388,14 @@ export async function instantiateGt911Model({
     group.add(crestMesh);
   }
 
+  // Split combined axle meshes into 4 independent spinning & steering wheels!
+  const { wheelSpins, frontPivots } = rigIndependentWheels(group);
+
   return {
     group,
     tailMaterials,
+    wheelSpins,
+    frontPivots,
     setAccent: (hex) => {
       for (const m of accentMaterials) m.color.set(hex);
     },
