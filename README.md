@@ -70,9 +70,10 @@ python -m http.server 8080
 
 ---
 
-## 🎨 3D Model Attribution
+## 🎨 3D Model & Environment Attribution
 
 - GT 911 Carrera 4S base 3D mesh (`assets/models/gt911-draco.glb`) adapted from **"Free Porsche 911 Carrera 4S"** by **[Karol Miklas](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf)** under the **[CC Attribution 4.0 (CC-BY 4.0)](https://creativecommons.org/licenses/by/4.0/)** license (modified in LumaRush 3D with Pixar-style expressive windshield eyes, dynamic Forza clearcoat paint, LUMAIRAM license plate & crest, and trademark badges removed).
+- Photorealistic 360° Sky & HDR IBL Environment (`assets/env/sunny_sky_2k.jpg`, `assets/env/sunny_sky_1k.hdr`) from **[Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)** (*Kloofendal 48d Partly Cloudy Pure Sky*) under **CC0 1.0 Universal (Public Domain)**.
 
 ---
 

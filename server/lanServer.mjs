@@ -27,6 +27,7 @@ const MIME_TYPES = {
   '.mp3': 'audio/mpeg',
   '.glb': 'model/gltf-binary',
   '.gltf': 'model/gltf+json',
+  '.hdr': 'application/octet-stream',
   '.wasm': 'application/wasm',
   '.ico': 'image/x-icon',
 };
