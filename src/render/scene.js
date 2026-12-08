@@ -11,6 +11,7 @@ import {
 } from './worldArt.js';
 import { createGrassField } from './grassField.js';
 import { createLivingFauna } from './fauna.js';
+import { createFestivalBalloons } from './hotAirBalloons.js';
 
 /**
  * Sets up the Pixar-inspired sunny daylight Three.js scene:
@@ -129,9 +130,9 @@ export function createGameScene(canvas, track) {
   // 5c. Living Valley Fauna (sculpted soaring alpine birds, fluttering butterflies & lake koi)
   const fauna = createLivingFauna(scene, detailFoliageGroup, track);
 
-  // 6. Animated drifting clouds & festive hot-air balloons
+  // 6. Animated drifting clouds & realistic Forza festival hot-air balloons
   const clouds = addFluffyClouds(scene);
-  const balloons = addHotAirBalloons(detailFoliageGroup);
+  const festivalBalloons = createFestivalBalloons(detailFoliageGroup);
 
   // 6. Fallback procedural PMREM + Real CC0 Poly Haven 360° Photorealistic Sky & HDR IBL
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -233,11 +234,8 @@ export function createGameScene(canvas, track) {
       if (c.mesh.position.x > 360) c.mesh.position.x = -290;
     }
 
-    // Gentle hot-air balloon bobbing
-    for (const b of balloons) {
-      b.mesh.position.y = b.baseY + Math.sin(elapsed * b.freq + b.phase) * 2.6;
-      b.mesh.rotation.y += dt * 0.12;
-    }
+    // Festival hot-air balloons bobbing, swaying & firing periodic propane burner flames
+    festivalBalloons.update(elapsed, dt);
 
     // Spinning windmill blades, soaring valley birds, butterflies & koi
     if (landmarks.windmillBlades) {
