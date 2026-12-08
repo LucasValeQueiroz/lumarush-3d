@@ -1011,26 +1011,32 @@ function createBoostPadTexture() {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#0284c7';
+  // High-contrast dark metallic base so glowing cyan/gold chevrons pop in bright daylight
+  ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, 0, 128, 256);
 
-  // Glowing cyan/gold speed chevrons
+  // Subtle side neon rails
+  ctx.fillStyle = '#0284c7';
+  ctx.fillRect(0, 0, 8, 256);
+  ctx.fillRect(120, 0, 8, 256);
+
+  // Crisp glowing cyan/gold forward speed chevrons
   for (let i = 0; i < 3; i++) {
-    const y = 30 + i * 82;
-    ctx.fillStyle = i % 2 === 0 ? '#38bdf8' : '#fde047';
+    const y = 26 + i * 82;
+    ctx.fillStyle = i % 2 === 0 ? '#22d3ee' : '#facc15';
     ctx.beginPath();
     ctx.moveTo(64, y);
-    ctx.lineTo(116, y + 48);
-    ctx.lineTo(94, y + 48);
-    ctx.lineTo(64, y + 20);
-    ctx.lineTo(34, y + 48);
-    ctx.lineTo(12, y + 48);
+    ctx.lineTo(114, y + 48);
+    ctx.lineTo(90, y + 48);
+    ctx.lineTo(64, y + 22);
+    ctx.lineTo(38, y + 48);
+    ctx.lineTo(14, y + 48);
     ctx.closePath();
     ctx.fill();
   }
 
-  ctx.strokeStyle = '#e0f2fe';
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 5;
   ctx.strokeRect(3, 3, 122, 250);
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1053,9 +1059,10 @@ function addBoostPads(group, track) {
 
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
-      emissive: '#38bdf8',
-      emissiveIntensity: 0.75,
-      roughness: 0.25,
+      emissive: '#ffffff',
+      emissiveMap: tex,
+      emissiveIntensity: 0.9,
+      roughness: 0.3,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
@@ -1063,7 +1070,9 @@ function addBoostPads(group, track) {
 
     const mesh = new THREE.Mesh(padGeo, mat);
     mesh.rotation.order = 'YXZ';
-    mesh.rotation.y = Math.atan2(s.tx, s.tz);
+    // PlaneGeometry local +Y maps to (0,0,-1) after rotation.x = -PI/2,
+    // so add PI to align the chevron tips & scroll animation forward along (s.tx, s.tz).
+    mesh.rotation.y = Math.atan2(s.tx, s.tz) + Math.PI;
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(
       s.x + s.rx * (pad.lateralOffset ?? 0),
