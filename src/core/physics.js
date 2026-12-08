@@ -31,17 +31,17 @@ export const DEFAULT_CAR_CONFIG = {
   driftMinChargeForBoost: 28,
   driftBaseBoostDuration: 1.15,
   driftMaxBoostDuration: 2.2,
-  // Collision & wall ricochet parameters
-  carHalfWidth: 1.26,        // full visual tire-to-tire half-width
-  carHalfLength: 2.08,       // full front-to-rear bumper half-length
+  // Collision & wall ricochet parameters (matched to 1.38x hero car scale)
+  carHalfWidth: 1.68,        // full visual tire-to-tire half-width
+  carHalfLength: 2.86,       // full front-to-rear bumper half-length
   wallOffset: 1.32,          // matches visual barrier wall distance outside asphalt
-  wallMargin: 0.12,          // safety clearance so tires/bumpers never clip wall
+  wallMargin: 0.14,          // safety clearance so tires/bumpers never clip wall
   wallRestitution: 0.36,     // proportional elastic bounce on angled wall impacts
   wallMinBounceVel: 2.4,     // gentle un-sticking nudge on light scrapes
   wallBounceSpeedFactor: 0.03,
   wallSpeedRetention: 0.88,  // retain 88% forward speed on crisp ricochet
   maxChassisRoll: 0.17,      // visual Pixar lean in turns
-  wheelRadius: 0.45,
+  wheelRadius: 0.62,
 };
 
 function normalizeAngle(angle) {
