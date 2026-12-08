@@ -49,16 +49,16 @@ export function createGameScene(canvas, track) {
     820,
   );
 
-  // Warm Pixar 3-point sunlight + subtle rim fill light
-  const hemiLight = new THREE.HemisphereLight('#d6f1ff', '#5cb83c', 1.05);
+  // Cinematic Forza Golden-Daylight 3-point lighting (warm sun + deep cool sky/shadow contrast)
+  const hemiLight = new THREE.HemisphereLight('#b8ddff', '#2b5e2e', 0.68);
   scene.add(hemiLight);
 
-  const rimLight = new THREE.DirectionalLight('#bae6fd', 0.45);
-  rimLight.position.set(-80, 45, -70);
+  const rimLight = new THREE.DirectionalLight('#93c5fd', 0.42);
+  rimLight.position.set(-90, 42, -80);
   scene.add(rimLight);
 
-  const sunLight = new THREE.DirectionalLight('#fff4d2', 2.05);
-  sunLight.position.set(70, 105, 55);
+  const sunLight = new THREE.DirectionalLight('#ffe4b0', 2.65);
+  sunLight.position.set(88, 60, 68);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048;
   sunLight.shadow.mapSize.height = 2048;
@@ -164,8 +164,6 @@ export function createGameScene(canvas, track) {
       skyDome.visible = false;
       physicalSky.visible = false;
       sunGroup.visible = false;
-      // Hide cartoon sphere clouds once photorealistic sky clouds are active
-      for (const c of clouds) c.mesh.visible = false;
     },
     undefined,
     () => {
@@ -215,21 +213,20 @@ export function createGameScene(canvas, track) {
     sunGroup.position.set(carX + 115, 112, carZ + 330);
     grassField.update(dt);
 
-    // Follow player with directional shadow camera
-    sunLight.position.set(carX + 52, 88, carZ + 42);
+    // Follow player with dramatic golden-daylight directional shadow camera
+    sunLight.position.set(carX + 86, 58, carZ + 66);
     sunLight.target.position.set(carX, 0, carZ);
     sunLight.target.updateMatrixWorld();
 
     // Subtle atmospheric drift on the photorealistic 360° sky dome
     if (photoSkyTex && scene.backgroundRotation) {
-      scene.backgroundRotation.y = elapsed * 0.0045;
+      scene.backgroundRotation.y = elapsed * 0.0035;
     }
 
-    // Gentle cloud drift (used only if procedural fallback sky is active)
+    // Real parallax drift for the volumetric 3D cumulus cloud layers
     for (const c of clouds) {
-      if (!c.mesh.visible) continue;
       c.mesh.position.x += c.speed * dt;
-      if (c.mesh.position.x > 320) c.mesh.position.x = -260;
+      if (c.mesh.position.x > 360) c.mesh.position.x = -290;
     }
 
     // Gentle hot-air balloon bobbing
@@ -276,22 +273,24 @@ export function createGameScene(canvas, track) {
     }
     renderer.shadowMap.needsUpdate = true;
 
-    // Real CC0 Poly Haven HDR IBL reflections + photorealistic 360° sky (fallback to procedural on Potato)
+    // Real CC0 Poly Haven HDR IBL reflections + photorealistic 360° sky + volumetric clouds
     lastEnvMapEnabled = Boolean(preset.envMap);
     scene.environment = lastEnvMapEnabled ? (hdrEnvTex || fallbackEnvRT.texture) : null;
+    if ('environmentIntensity' in scene) {
+      scene.environmentIntensity = lastEnvMapEnabled ? 0.92 : 1.0;
+    }
     if (photoSkyTex) {
       scene.background = photoSkyTex;
       physicalSky.visible = false;
       skyDome.visible = false;
       sunGroup.visible = false;
-      for (const c of clouds) c.mesh.visible = false;
     } else {
       physicalSky.visible = false;
       skyDome.visible = true;
       sunGroup.visible = true;
     }
-    renderer.toneMappingExposure = 1.04;
-    sunLight.intensity = preset.envMap ? 2.25 : 2.0;
+    renderer.toneMappingExposure = 0.96;
+    sunLight.intensity = preset.envMap ? 2.65 : 2.15;
     detailFoliageGroup.visible = preset.foliageDetail !== false;
     grassField.setGrassCount(preset.grassCount ?? 0);
 
@@ -307,10 +306,10 @@ export function createGameScene(canvas, track) {
       trackMesh.userData.setPbrEnabled(Boolean(preset.pbrRoad));
     }
 
-    // Ultra Forza Bloom post-processing (subtle, only on true emissives — never blurs the sky!)
+    // Ultra Forza Bloom post-processing (high threshold prevents snowy peak blowout!)
     bloomEnabled = Boolean(preset.bloom);
-    bloomPass.strength = Math.min(0.24, preset.bloomStrength ?? 0.22);
-    bloomPass.threshold = 1.18;
+    bloomPass.strength = Math.min(0.22, preset.bloomStrength ?? 0.2);
+    bloomPass.threshold = 1.32;
     composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
   }
@@ -774,67 +773,157 @@ function addLushVegetation(scene, detailGroup, track) {
   }
 }
 
+/**
+ * Generates a photorealistic soft volumetric cumulus cloud sprite texture
+ * using multi-octave FBM noise with sunlit warm-white crowns and soft
+ * atmospheric blue-grey shaded undersides (zero cartoon sphere edges!).
+ */
+function createVolumetricCloudTexture(seed = 1) {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const data = img.data;
+
+  // Fast deterministic 2D value noise for organic wispy cumulus edges
+  function hash2(ix, iy) {
+    const n = Math.sin(ix * 127.1 + iy * 311.7 + seed * 74.7) * 43758.5453123;
+    return n - Math.floor(n);
+  }
+  function noise2(x, y) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy);
+    const b = hash2(ix + 1, iy);
+    const c = hash2(ix, iy + 1);
+    const d = hash2(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+  function fbm(x, y) {
+    let val = 0;
+    let amp = 0.52;
+    let freq = 1;
+    for (let o = 0; o < 5; o++) {
+      val += amp * noise2(x * freq, y * freq);
+      freq *= 2.05;
+      amp *= 0.5;
+    }
+    return val;
+  }
+
+  // Sculpted cumulus silhouette lobes (flat atmospheric base + billowing upper crowns)
+  const lobes = [
+    { cx: 0.5, cy: 0.56, rx: 0.34, ry: 0.3 },
+    { cx: 0.32, cy: 0.62, rx: 0.24, ry: 0.24 },
+    { cx: 0.69, cy: 0.62, rx: 0.23, ry: 0.23 },
+    { cx: 0.44, cy: 0.44, rx: 0.21, ry: 0.24 },
+    { cx: 0.6, cy: 0.48, rx: 0.19, ry: 0.22 },
+  ];
+
+  for (let py = 0; py < h; py++) {
+    const v = py / h;
+    for (let px = 0; px < w; px++) {
+      const u = px / w;
+
+      let shape = 0;
+      for (const l of lobes) {
+        const dx = (u - l.cx) / l.rx;
+        const dy = (v - l.cy) / l.ry;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 1.35) {
+          shape = Math.max(shape, Math.max(0, 1 - d2));
+        }
+      }
+
+      // Flatten cloud underside gently like real cumulus condensation level
+      if (v > 0.72) {
+        shape *= Math.max(0, 1 - (v - 0.72) * 3.6);
+      }
+
+      const n = fbm(u * 6.5, v * 5.2);
+      const density = Math.max(0, Math.min(1, (shape * 1.18 + (n - 0.46) * 0.72) * 1.45 - 0.18));
+      const alpha = Math.pow(density, 1.25);
+
+      // Volumetric self-shadowing: warm sunlit cream top -> cool blue-grey underside
+      const sunHeight = Math.max(0, Math.min(1, 1.08 - v * 1.15 + (n - 0.5) * 0.28));
+      const r = Math.round(168 + sunHeight * 87);
+      const g = Math.round(186 + sunHeight * 67);
+      const b = Math.round(210 + sunHeight * 42);
+
+      const idx = (py * w + px) * 4;
+      data[idx] = Math.min(255, r);
+      data[idx + 1] = Math.min(255, g);
+      data[idx + 2] = Math.min(255, b);
+      data[idx + 3] = Math.round(alpha * 235);
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function addFluffyClouds(scene) {
-  // Dual-tone Pixar cumulus cloud materials (sunlit white crown + soft sky-blue belly, immune to fog)
-  const cloudTopMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    emissive: '#e0f2fe',
-    emissiveIntensity: 0.28,
-    roughness: 0.92,
-    metalness: 0.0,
-    fog: false,
-  });
-  const cloudBellyMat = new THREE.MeshStandardMaterial({
-    color: '#cce5ff',
-    emissive: '#93c5fd',
-    emissiveIntensity: 0.16,
-    roughness: 0.96,
-    metalness: 0.0,
-    fog: false,
-  });
-  const puffGeo = new THREE.SphereGeometry(6.2, 14, 12);
+  // 3 distinct FBM volumetric cumulus textures for natural non-repeating drifting clouds
+  const cloudTextures = [
+    createVolumetricCloudTexture(1.3),
+    createVolumetricCloudTexture(4.7),
+    createVolumetricCloudTexture(9.2),
+  ];
 
   const cloudDefs = [
-    { pos: [-75, 62, 55], scale: 1.35, speed: 1.4 },
-    { pos: [65, 68, 170], scale: 1.65, speed: 1.1 },
-    { pos: [215, 64, 80], scale: 1.4, speed: 1.6 },
-    { pos: [170, 74, -105], scale: 1.55, speed: 1.2 },
-    { pos: [20, 62, -165], scale: 1.3, speed: 1.5 },
-    { pos: [-115, 66, -65], scale: 1.5, speed: 1.3 },
-    { pos: [95, 78, 15], scale: 1.7, speed: 0.95 },
-    { pos: [-175, 70, 135], scale: 1.55, speed: 1.25 },
-    { pos: [145, 72, 225], scale: 1.8, speed: 1.05 },
-    { pos: [-15, 76, 240], scale: 1.6, speed: 1.15 },
-    { pos: [260, 72, -35], scale: 1.75, speed: 1.3 },
-    { pos: [-210, 68, -140], scale: 1.5, speed: 1.2 },
-    { pos: [110, 84, -210], scale: 1.65, speed: 1.0 },
-    { pos: [-90, 82, 185], scale: 1.45, speed: 1.35 },
+    { pos: [-85, 68, 80], sx: 58, sy: 26, speed: 1.8, opacity: 0.78 },
+    { pos: [70, 74, 195], sx: 74, sy: 32, speed: 1.35, opacity: 0.82 },
+    { pos: [215, 70, 95], sx: 64, sy: 28, speed: 2.0, opacity: 0.74 },
+    { pos: [175, 80, -110], sx: 72, sy: 32, speed: 1.5, opacity: 0.76 },
+    { pos: [20, 68, -175], sx: 60, sy: 27, speed: 1.85, opacity: 0.74 },
+    { pos: [-125, 72, -70], sx: 66, sy: 29, speed: 1.6, opacity: 0.76 },
+    { pos: [95, 88, 25], sx: 78, sy: 34, speed: 1.15, opacity: 0.72 },
+    { pos: [-185, 76, 150], sx: 68, sy: 30, speed: 1.55, opacity: 0.75 },
+    { pos: [155, 78, 245], sx: 84, sy: 36, speed: 1.25, opacity: 0.7 },
+    { pos: [-20, 82, 255], sx: 76, sy: 33, speed: 1.4, opacity: 0.72 },
+    { pos: [275, 78, -30], sx: 80, sy: 34, speed: 1.65, opacity: 0.68 },
+    { pos: [-225, 74, -155], sx: 68, sy: 30, speed: 1.45, opacity: 0.72 },
   ];
 
   const clouds = [];
-  for (const def of cloudDefs) {
-    const cloud = new THREE.Group();
-    const puffs = [
-      { ox: 0, oy: 1.4, oz: 0, sc: 1.22, top: true },
-      { ox: 5.8, oy: 0.3, oz: 0.8, sc: 0.95, top: true },
-      { ox: -5.6, oy: 0.4, oz: -0.7, sc: 0.98, top: true },
-      { ox: 2.4, oy: 3.1, oz: -0.8, sc: 0.88, top: true },
-      { ox: -2.6, oy: 2.5, oz: 1.1, sc: 0.82, top: true },
-      { ox: 0.5, oy: -1.6, oz: 0.2, sc: 1.18, top: false },
-      { ox: -4.2, oy: -1.4, oz: -0.3, sc: 0.9, top: false },
-      { ox: 4.5, oy: -1.3, oz: 0.4, sc: 0.88, top: false },
+  cloudDefs.forEach((def, idx) => {
+    const cloudGroup = new THREE.Group();
+    const texA = cloudTextures[idx % cloudTextures.length];
+    const texB = cloudTextures[(idx + 1) % cloudTextures.length];
+
+    // Layered multi-depth volumetric sprite cluster for real 3D cloud parallax
+    const layers = [
+      { ox: 0, oy: 0, oz: 0, scale: 1.0, op: def.opacity, tex: texA },
+      { ox: def.sx * 0.22, oy: -2.2, oz: -6, scale: 0.78, op: def.opacity * 0.72, tex: texB },
+      { ox: -def.sx * 0.2, oy: -1.5, oz: 5, scale: 0.72, op: def.opacity * 0.65, tex: texB },
     ];
-    for (const p of puffs) {
-      const puff = new THREE.Mesh(puffGeo, p.top ? cloudTopMat : cloudBellyMat);
-      puff.position.set(p.ox, p.oy, p.oz);
-      puff.scale.set(p.sc * 1.35, p.sc * 0.72, p.sc);
-      cloud.add(puff);
+    for (const l of layers) {
+      const mat = new THREE.SpriteMaterial({
+        map: l.tex,
+        transparent: true,
+        opacity: l.op,
+        depthWrite: false,
+        fog: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.set(l.ox, l.oy, l.oz);
+      sprite.scale.set(def.sx * l.scale, def.sy * l.scale, 1);
+      cloudGroup.add(sprite);
     }
-    cloud.position.set(...def.pos);
-    cloud.scale.setScalar(def.scale);
-    scene.add(cloud);
-    clouds.push({ mesh: cloud, speed: def.speed });
-  }
+
+    cloudGroup.position.set(...def.pos);
+    scene.add(cloudGroup);
+    clouds.push({ mesh: cloudGroup, speed: def.speed });
+  });
   return clouds;
 }
 
