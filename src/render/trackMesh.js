@@ -450,48 +450,131 @@ function createArmcoNormalMap() {
 
 function buildStartArch(track, s) {
   const arch = new THREE.Group();
-  const halfSpan = track.halfWidth + 1.4;
+  const halfSpan = track.halfWidth + 2.0;
 
-  // Checkered finish strip on the asphalt
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: '#cbd5e1',
+    metalness: 0.78,
+    roughness: 0.34,
+  });
+  const darkSteelMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    metalness: 0.65,
+    roughness: 0.42,
+  });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.9 });
+
+  // 1. Checkered start/finish strip on asphalt
   const checkerTex = createCheckerTexture();
   const stripGeo = new THREE.PlaneGeometry(track.roadWidth, 3.2);
   const stripMat = new THREE.MeshStandardMaterial({
     map: checkerTex,
     roughness: 0.65,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const strip = new THREE.Mesh(stripGeo, stripMat);
   strip.rotation.x = -Math.PI / 2;
   strip.position.y = 0.08;
   arch.add(strip);
 
-  // Two stylized pillars
-  const pillarGeo = new THREE.CylinderGeometry(0.55, 0.7, 8.2, 12);
-  const pillarMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 });
-  const leftPillar = new THREE.Mesh(pillarGeo, pillarMat);
-  leftPillar.position.set(-halfSpan, 4.1, 0);
-  leftPillar.castShadow = true;
+  // 2. Twin Steel Lattice Truss Towers with Concrete Footers (F1 / Forza GP Gantry)
+  const legGeo = new THREE.CylinderGeometry(0.11, 0.12, 9.2, 8);
+  const strutGeo = new THREE.BoxGeometry(0.92, 0.1, 0.1);
+  const diagGeo = new THREE.BoxGeometry(1.18, 0.08, 0.08);
+  const footerGeo = new THREE.BoxGeometry(1.45, 0.85, 1.45);
 
-  const rightPillar = new THREE.Mesh(pillarGeo, pillarMat);
-  rightPillar.position.set(halfSpan, 4.1, 0);
-  rightPillar.castShadow = true;
-  arch.add(leftPillar, rightPillar);
+  for (const side of [-1, 1]) {
+    const tower = new THREE.Group();
+    tower.position.set(side * halfSpan, 0, 0);
 
-  // Top banner with "LumaRush 3D ★ LUMAIRAM"
-  const bannerTex = createBannerTexture('LumaRush 3D  ★  LUMAIRAM');
-  const bannerGeo = new THREE.BoxGeometry(halfSpan * 2 + 1.4, 2.3, 0.8);
-  const sideMat = new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.4 });
-  const faceMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.35 });
+    const footer = new THREE.Mesh(footerGeo, concreteMat);
+    footer.position.y = 0.32;
+    footer.receiveShadow = true;
+    tower.add(footer);
+
+    // 4 vertical steel truss corner columns
+    for (const lx of [-0.42, 0.42]) {
+      for (const lz of [-0.42, 0.42]) {
+        const leg = new THREE.Mesh(legGeo, steelMat);
+        leg.position.set(lx, 4.7, lz);
+        leg.castShadow = true;
+        tower.add(leg);
+      }
+    }
+
+    // Horizontal & diagonal steel cross-bracing bays
+    for (let bay = 0; bay < 5; bay++) {
+      const y = 1.4 + bay * 1.65;
+      const barFront = new THREE.Mesh(strutGeo, darkSteelMat);
+      barFront.position.set(0, y, 0.42);
+      const barBack = new THREE.Mesh(strutGeo, darkSteelMat);
+      barBack.position.set(0, y, -0.42);
+      const diag = new THREE.Mesh(diagGeo, steelMat);
+      diag.position.set(0, y + 0.72, 0.42);
+      diag.rotation.z = bay % 2 === 0 ? 0.65 : -0.65;
+      tower.add(barFront, barBack, diag);
+    }
+    arch.add(tower);
+  }
+
+  // 3. Overhead Steel Truss Bridge + High-Contrast Motorsport Digital Banner
+  const spanWidth = halfSpan * 2 + 1.2;
+  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(spanWidth, 0.32, 1.15), darkSteelMat);
+  topBeam.position.set(0, 9.3, 0);
+  const botBeam = new THREE.Mesh(new THREE.BoxGeometry(spanWidth, 0.28, 1.15), darkSteelMat);
+  botBeam.position.set(0, 6.75, 0);
+  arch.add(topBeam, botBeam);
+
+  const bannerTex = createMotorsportBannerTexture('LUMAIRAM GP', 'LUMARUSH 3D  ★  VALE ENSOLARADO', '#dc2626', '#facc15');
+  const bannerGeo = new THREE.BoxGeometry(spanWidth - 0.6, 2.25, 0.92);
+  const faceMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.32, metalness: 0.15 });
   const banner = new THREE.Mesh(bannerGeo, [
-    sideMat,
-    sideMat,
-    sideMat,
-    sideMat,
+    darkSteelMat,
+    darkSteelMat,
+    darkSteelMat,
+    darkSteelMat,
     faceMat,
     faceMat,
   ]);
-  banner.position.set(0, 7.8, 0);
+  banner.position.set(0, 8.02, 0);
   banner.castShadow = true;
   arch.add(banner);
+
+  // 4. Formula 1 Style 5-Pod Start Traffic Light Array suspended under gantry center
+  const podHousingGeo = new THREE.BoxGeometry(0.62, 1.05, 0.48);
+  const lensGeo = new THREE.CircleGeometry(0.16, 14);
+  const redLensMat = new THREE.MeshStandardMaterial({
+    color: '#ef4444',
+    emissive: '#dc2626',
+    emissiveIntensity: 1.5,
+    roughness: 0.15,
+  });
+  const greenLensMat = new THREE.MeshStandardMaterial({
+    color: '#22c55e',
+    emissive: '#16a34a',
+    emissiveIntensity: 1.4,
+    roughness: 0.15,
+  });
+
+  for (let i = -2; i <= 2; i++) {
+    const pod = new THREE.Group();
+    pod.position.set(i * 1.15, 6.08, 0);
+    const box = new THREE.Mesh(podHousingGeo, darkSteelMat);
+    pod.add(box);
+
+    for (const faceZ of [-0.25, 0.25]) {
+      const topLens = new THREE.Mesh(lensGeo, redLensMat);
+      topLens.position.set(0, 0.22, faceZ);
+      if (faceZ < 0) topLens.rotation.y = Math.PI;
+      const botLens = new THREE.Mesh(lensGeo, greenLensMat);
+      botLens.position.set(0, -0.22, faceZ);
+      if (faceZ < 0) botLens.rotation.y = Math.PI;
+      pod.add(topLens, botLens);
+    }
+    arch.add(pod);
+  }
 
   arch.position.set(s.x, s.y, s.z);
   arch.rotation.y = Math.atan2(s.tx, s.tz);
@@ -669,28 +752,121 @@ function createCheckerTexture() {
   return tex;
 }
 
-function createBannerTexture(text) {
+function createMotorsportBannerTexture(title, subtitle, accentHex = '#dc2626', trimHex = '#facc15') {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
-  canvas.height = 160;
+  canvas.height = 192;
   const ctx = canvas.getContext('2d');
 
-  const grad = ctx.createLinearGradient(0, 0, 1024, 0);
-  grad.addColorStop(0, '#1d4ed8');
-  grad.addColorStop(0.5, '#3b82f6');
-  grad.addColorStop(1, '#ff6b6b');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1024, 160);
+  // Sleek dark carbon-slate motorsport backdrop
+  const bg = ctx.createLinearGradient(0, 0, 1024, 192);
+  bg.addColorStop(0, '#0f172a');
+  bg.addColorStop(0.5, '#1e293b');
+  bg.addColorStop(1, '#0f172a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1024, 192);
 
-  ctx.strokeStyle = '#fde047';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(8, 8, 1008, 144);
+  // Dynamic diagonal motorsport racing stripes on left & right wings
+  ctx.fillStyle = accentHex;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(140, 0);
+  ctx.lineTo(92, 192);
+  ctx.lineTo(0, 192);
+  ctx.closePath();
+  ctx.fill();
 
+  ctx.beginPath();
+  ctx.moveTo(884, 0);
+  ctx.lineTo(1024, 0);
+  ctx.lineTo(1024, 192);
+  ctx.lineTo(932, 192);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp metallic gold/accent top & bottom framing rails
+  ctx.fillStyle = trimHex;
+  ctx.fillRect(0, 0, 1024, 12);
+  ctx.fillRect(0, 180, 1024, 12);
+
+  // Bold motorsport headline & subtitle
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 46px "Segoe UI", sans-serif';
+  ctx.font = '900 66px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 512, 84);
+  ctx.fillText(title, 512, 74);
+
+  ctx.fillStyle = trimHex;
+  ctx.font = '800 30px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(subtitle, 512, 142);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createDistanceMarkerTexture(metersText) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 192);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, 242, 178);
+
+  // Red FIA header bar
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(14, 14, 228, 30);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 92px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(metersText, 128, 118);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createTurnChevronTexture(dir = 1) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 0, 256, 128);
+
+  ctx.fillStyle = '#0f172a';
+  for (let i = 0; i < 3; i++) {
+    const bx = 24 + i * 76;
+    ctx.beginPath();
+    if (dir > 0) {
+      ctx.moveTo(bx, 16);
+      ctx.lineTo(bx + 36, 16);
+      ctx.lineTo(bx + 62, 64);
+      ctx.lineTo(bx + 36, 112);
+      ctx.lineTo(bx, 112);
+      ctx.lineTo(bx + 26, 64);
+    } else {
+      ctx.moveTo(bx + 62, 16);
+      ctx.lineTo(bx + 26, 16);
+      ctx.lineTo(bx, 64);
+      ctx.lineTo(bx + 26, 112);
+      ctx.lineTo(bx + 62, 112);
+      ctx.lineTo(bx + 36, 64);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 120);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -698,34 +874,46 @@ function createBannerTexture(text) {
 }
 
 function addRoadsideBillboards(group, track) {
+  // 1. Pro Motorsport Trackside Sponsor Billboards (steel frame + angled struts + floodlights)
   const signs = [
-    { frac: 0.14, side: -1, text: '★ COPA LUMAIRAM ★' },
-    { frac: 0.36, side: 1, text: 'DRIFT: SEGURE SPACE!' },
-    { frac: 0.62, side: -1, text: 'LUMAIRAM RACING 3D' },
-    { frac: 0.84, side: 1, text: '★ VALE ENSOLARADO ★' },
+    { frac: 0.14, side: -1, title: 'LUMAIRAM GP', sub: 'MOTORSPORT SERIES', accent: '#dc2626', trim: '#facc15' },
+    { frac: 0.36, side: 1, title: 'DRIFT ZONE', sub: 'TOQUE SPACE + CONTRA-ESTERÇO', accent: '#0284c7', trim: '#38bdf8' },
+    { frac: 0.62, side: -1, title: 'LUMA ESPORTES', sub: 'LUMARUSH 3D OFFICIAL', accent: '#059669', trim: '#fde047' },
+    { frac: 0.84, side: 1, title: 'VALE ENSOLARADO', sub: 'CIRCUITO ALPINO • 950M', accent: '#7c3aed', trim: '#fbbf24' },
   ];
 
-  const postGeo = new THREE.CylinderGeometry(0.18, 0.22, 6.2, 8);
-  const postMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.5 });
-  const frameMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
+  const steelPostGeo = new THREE.BoxGeometry(0.24, 5.4, 0.24);
+  const strutGeo = new THREE.BoxGeometry(0.14, 4.2, 0.14);
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.75, roughness: 0.38 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.5, roughness: 0.45 });
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    emissive: '#fef9c3',
+    emissiveIntensity: 1.2,
+  });
 
   for (const cfg of signs) {
     const idx = Math.floor(cfg.frac * track.samples.length) % track.samples.length;
     const s = track.samples[idx];
-    const dist = track.halfWidth + 4.0;
+    const dist = track.halfWidth + 4.3;
 
     const board = new THREE.Group();
-    const p1 = new THREE.Mesh(postGeo, postMat);
-    p1.position.set(-3.2, 1.3, 0);
-    p1.castShadow = true;
-    const p2 = new THREE.Mesh(postGeo, postMat);
-    p2.position.set(3.2, 1.3, 0);
-    p2.castShadow = true;
-    board.add(p1, p2);
+    for (const px of [-3.4, 3.4]) {
+      const post = new THREE.Mesh(steelPostGeo, steelMat);
+      post.position.set(px, 2.2, 0);
+      post.castShadow = true;
+      board.add(post);
 
-    const tex = createBannerTexture(cfg.text);
-    const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(8.2, 2.1, 0.3), [
+      // Angled rear steel support strut
+      const strut = new THREE.Mesh(strutGeo, steelMat);
+      strut.position.set(px, 1.5, -1.1);
+      strut.rotation.x = 0.55;
+      board.add(strut);
+    }
+
+    const tex = createMotorsportBannerTexture(cfg.title, cfg.sub, cfg.accent, cfg.trim);
+    const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.34, metalness: 0.12 });
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(9.2, 2.25, 0.32), [
       frameMat,
       frameMat,
       frameMat,
@@ -733,18 +921,87 @@ function addRoadsideBillboards(group, track) {
       faceMat,
       faceMat,
     ]);
-    panel.position.set(0, 3.8, 0);
+    panel.position.set(0, 3.7, 0);
     panel.castShadow = true;
     board.add(panel);
+
+    // Top overhead billboard floodlights
+    for (const lx of [-2.4, 0, 2.4]) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.28), lampMat);
+      lamp.position.set(lx, 5.05, 0.55);
+      board.add(lamp);
+    }
 
     board.position.set(
       s.x + s.rx * cfg.side * dist,
       s.y,
       s.z + s.rz * cfg.side * dist,
     );
-    // Face toward oncoming cars
     board.rotation.y = Math.atan2(s.tx, s.tz) + (cfg.side > 0 ? -0.32 : 0.32);
     group.add(board);
+  }
+
+  // 2. Real FIA Braking Distance Marker Boards (150m, 100m, 50m) before major turns!
+  const brakingZones = [
+    { frac: 0.055, side: 1, label: '150' },
+    { frac: 0.075, side: 1, label: '100' },
+    { frac: 0.095, side: 1, label: '50' },
+    { frac: 0.48, side: -1, label: '150' },
+    { frac: 0.505, side: -1, label: '100' },
+    { frac: 0.53, side: -1, label: '50' },
+  ];
+  const markerPostGeo = new THREE.BoxGeometry(0.1, 2.1, 0.1);
+  const markerBoardGeo = new THREE.BoxGeometry(1.45, 1.05, 0.1);
+
+  for (const m of brakingZones) {
+    const idx = Math.floor(m.frac * track.samples.length) % track.samples.length;
+    const s = track.samples[idx];
+    const dist = track.halfWidth + 2.35;
+
+    const grp = new THREE.Group();
+    const post = new THREE.Mesh(markerPostGeo, steelMat);
+    post.position.y = 0.85;
+    grp.add(post);
+
+    const mTex = createDistanceMarkerTexture(m.label);
+    const mMat = new THREE.MeshStandardMaterial({ map: mTex, roughness: 0.45 });
+    const plate = new THREE.Mesh(markerBoardGeo, [frameMat, frameMat, frameMat, frameMat, mMat, mMat]);
+    plate.position.y = 1.65;
+    plate.castShadow = true;
+    grp.add(plate);
+
+    grp.position.set(s.x + s.rx * m.side * dist, s.y, s.z + s.rz * m.side * dist);
+    grp.rotation.y = Math.atan2(s.tx, s.tz);
+    group.add(grp);
+  }
+
+  // 3. High-Visibility Turn Direction Chevron Boards (>>>) along outer apexes
+  const chevronFracs = [0.16, 0.19, 0.22, 0.57, 0.60, 0.63, 0.79, 0.82];
+  const chevRightMat = new THREE.MeshStandardMaterial({ map: createTurnChevronTexture(1), roughness: 0.4 });
+  const chevLeftMat = new THREE.MeshStandardMaterial({ map: createTurnChevronTexture(-1), roughness: 0.4 });
+  const chevBoardGeo = new THREE.BoxGeometry(2.6, 1.15, 0.12);
+
+  for (const frac of chevronFracs) {
+    const idx = Math.floor(frac * track.samples.length) % track.samples.length;
+    const s = track.samples[idx];
+    const side = frac < 0.45 ? 1 : -1;
+    const dist = track.halfWidth + 2.5;
+
+    const grp = new THREE.Group();
+    for (const px of [-0.85, 0.85]) {
+      const p = new THREE.Mesh(markerPostGeo, steelMat);
+      p.position.set(px, 0.85, 0);
+      grp.add(p);
+    }
+    const cMat = side > 0 ? chevLeftMat : chevRightMat;
+    const board = new THREE.Mesh(chevBoardGeo, [frameMat, frameMat, frameMat, frameMat, cMat, cMat]);
+    board.position.y = 1.75;
+    board.castShadow = true;
+    grp.add(board);
+
+    grp.position.set(s.x + s.rx * side * dist, s.y, s.z + s.rz * side * dist);
+    grp.rotation.y = Math.atan2(s.tx, s.tz) + (side > 0 ? -0.45 : 0.45);
+    group.add(grp);
   }
 }
 
