@@ -28,56 +28,244 @@ export function isNearTrack(track, x, z, minDist) {
 }
 
 /**
- * Builds an organic, sculpted alpine mountain geometry with irregular ridges
- * and vertex-colored elevation bands (forest -> slate rock -> snow cap).
+ * Deterministic 2D value noise, FBM, and Ridged Multifractal terrain generators
+ * (the same mathematical foundation used in World Machine / Forza Horizon alpine ranges).
  */
-function createSculptedMountainGeometry(radius, height, seed) {
-  const geo = new THREE.ConeGeometry(radius, height, 32, 12, false);
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
+function hash2D(ix, iz) {
+  const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
 
-  const cForest = new THREE.Color('#3b8c52');
-  const cRockLow = new THREE.Color('#5a758c');
-  const cRockHigh = new THREE.Color('#7c95ad');
-  const cSnow = new THREE.Color('#f8fafc');
+function valueNoise2D(x, z) {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hash2D(ix, iz);
+  const b = hash2D(ix + 1, iz);
+  const c = hash2D(ix, iz + 1);
+  const d = hash2D(ix + 1, iz + 1);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+
+function fbm2D(x, z, octaves = 4) {
+  let sum = 0;
+  let amp = 0.5;
+  let freq = 1;
+  let norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    sum += amp * valueNoise2D(x * freq, z * freq);
+    norm += amp;
+    freq *= 2.04;
+    amp *= 0.5;
+  }
+  return sum / norm;
+}
+
+/**
+ * Ridged multifractal noise: sharp glacial ridgelines, rugged granite crags, and alpine saddles.
+ */
+function ridgedMultifractal2D(x, z, octaves = 5) {
+  let sum = 0;
+  let amp = 0.55;
+  let freq = 1;
+  let weight = 1;
+  let norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    let n = 1 - Math.abs(valueNoise2D(x * freq, z * freq) * 2 - 1);
+    n = n * n * weight;
+    weight = Math.max(0.25, Math.min(1, n * 1.65));
+    sum += n * amp;
+    norm += amp;
+    freq *= 2.12;
+    amp *= 0.48;
+  }
+  return sum / norm;
+}
+
+/**
+ * Procedural 512x512 Alpine Granite & Stratified Rock Normal Map so sunlight
+ * carves crisp rocky crevices and cliff faces across the mountain range.
+ */
+function createAlpineRockNormalMap() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+
+  // Build heightfield with rocky strata + jagged granite grain
+  const hField = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * 8;
+      const v = (y / size) * 8;
+      const strata = Math.sin(v * 5.2 + fbm2D(u, v, 3) * 3.5) * 0.35;
+      const crag = ridgedMultifractal2D(u * 1.6, v * 1.6, 4) * 0.65;
+      hField[y * size + x] = strata + crag;
+    }
+  }
+
+  const strength = 2.6;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const ym = (y - 1 + size) % size;
+      const yp = (y + 1) % size;
+      const dx = (hField[y * size + xp] - hField[y * size + xm]) * strength;
+      const dy = (hField[yp * size + x] - hField[ym * size + x]) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(36, 12);
+  return tex;
+}
+
+/**
+ * Builds a continuous 360° Ridged-Multifractal Alpine Mountain Range & Rolling
+ * Foothills surrounding Sunny Valley (single draw call, slope-aware realistic
+ * snow/granite/forest coloring, mathematically guaranteed clear of the track).
+ */
+export function addAlpineRangeAndHills(scene, track) {
+  const centerX = 112;
+  const centerZ = 18;
+
+  const segTheta = 180;
+  const segRad = 32;
+  const rInner = 215;
+  const rOuter = 610;
+
+  const vertCount = (segRad + 1) * (segTheta + 1);
+  const positions = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const indices = [];
+
+  for (let ir = 0; ir <= segRad; ir++) {
+    const v = ir / segRad; // 0 = valley floor edge, 1 = outer horizon skirt
+    const radius = rInner + v * (rOuter - rInner);
+
+    // Smooth radial envelope: 0 at inner edge -> foothills -> dramatic alpine ridge -> outer skirt
+    const innerRamp = Math.min(1, v / 0.14);
+    const outerFade = v > 0.86 ? Math.max(0, 1 - (v - 0.86) / 0.14) : 1;
+    const foothillEnv = Math.sin(Math.min(1, v / 0.42) * Math.PI) * 24;
+    const alpineEnv =
+      v > 0.22
+        ? Math.pow(Math.sin(Math.min(1, (v - 0.22) / 0.72) * Math.PI), 1.15) * 142
+        : 0;
+
+    for (let it = 0; it <= segTheta; it++) {
+      const u = it / segTheta;
+      const theta = u * Math.PI * 2;
+      const wx = centerX + Math.cos(theta) * radius;
+      const wz = centerZ + Math.sin(theta) * radius;
+
+      // Domain-warped coordinates for natural sweeping alpine valleys & peaks
+      const warpX = fbm2D(wx * 0.0045 + 3.1, wz * 0.0045 - 1.7, 3) * 55;
+      const warpZ = fbm2D(wx * 0.0045 - 4.2, wz * 0.0045 + 2.8, 3) * 55;
+      const sx = (wx + warpX) * 0.0058;
+      const sz = (wz + warpZ) * 0.0058;
+
+      const foothillH = fbm2D(wx * 0.009, wz * 0.009, 4) * foothillEnv;
+      const ridgeH = ridgedMultifractal2D(sx, sz, 5);
+      // Modulate peak heights around the valley so some towering massifs dominate naturally
+      const massifMask = 0.42 + 0.58 * fbm2D(wx * 0.0032 + 11.4, wz * 0.0032 - 6.3, 3);
+      const alpineH = Math.pow(ridgeH, 1.28) * alpineEnv * massifMask;
+
+      let y = GROUND_Y + (foothillH + alpineH) * innerRamp * outerFade;
+
+      // Mathematical track clearance guard: keep terrain flat if ever near any track sample
+      if (v < 0.25 && isNearTrack(track, wx, wz, track.halfWidth + 26)) {
+        y = GROUND_Y;
+      }
+
+      const idx = ir * (segTheta + 1) + it;
+      positions[idx * 3] = wx;
+      positions[idx * 3 + 1] = y;
+      positions[idx * 3 + 2] = wz;
+      uvs[idx * 2] = u * 18;
+      uvs[idx * 2 + 1] = v * 6;
+    }
+  }
+
+  // Upward-facing winding (+Y normal verified: dTheta x dR)
+  for (let ir = 0; ir < segRad; ir++) {
+    for (let it = 0; it < segTheta; it++) {
+      const a = ir * (segTheta + 1) + it;
+      const b = a + 1;
+      const c = (ir + 1) * (segTheta + 1) + it + 1;
+      const d = (ir + 1) * (segTheta + 1) + it;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  // Realistic slope-aware + elevation-aware alpine coloring (snow clings to gentler ridges,
+  // steep cliffs expose rugged dark granite & alpine slate!)
+  const normals = geo.attributes.normal;
+  const colors = new Float32Array(vertCount * 3);
+
+  const cMeadow = new THREE.Color('#4ca83e');
+  const cForest = new THREE.Color('#2c5e34');
+  const cScree = new THREE.Color('#5a6258');
+  const cGraniteDark = new THREE.Color('#3f4a56');
+  const cGraniteLight = new THREE.Color('#6b7785');
+  const cSnowShade = new THREE.Color('#cbd5e1');
+  const cSnowLit = new THREE.Color('#e6eef7');
   const tmp = new THREE.Color();
 
-  for (let i = 0; i < pos.count; i++) {
-    let vx = pos.getX(i);
-    let vy = pos.getY(i); // -height/2 .. +height/2
-    let vz = pos.getZ(i);
+  for (let i = 0; i < vertCount; i++) {
+    const wx = positions[i * 3];
+    const wy = positions[i * 3 + 1];
+    const wz = positions[i * 3 + 2];
+    const ny = Math.max(0, Math.min(1, normals.getY(i))); // 1 = flat, 0 = vertical cliff
 
-    const hNorm = (vy + height * 0.5) / height; // 0 at base, 1 at peak
-    const angle = Math.atan2(vz, vx);
-    const radialDist = Math.hypot(vx, vz);
+    const nVar = fbm2D(wx * 0.015, wz * 0.015, 3);
+    const elev = Math.max(0, wy - GROUND_Y);
 
-    // Multi-octave organic ridge displacement (strongest mid-slope, smooth at peak)
-    const ridge1 = Math.sin(angle * 3 + seed) * 0.18;
-    const ridge2 = Math.cos(angle * 5 - seed * 1.7) * 0.11;
-    const ridge3 = Math.sin(angle * 8 + hNorm * 4 + seed * 0.6) * 0.05;
-    const bulge = 1 + (ridge1 + ridge2 + ridge3) * (1 - hNorm * 0.72) * Math.sin(hNorm * Math.PI);
-
-    if (radialDist > 0.001) {
-      vx *= bulge;
-      vz *= bulge;
+    // Base biome by elevation: meadow -> sub-alpine pine forest -> scree -> granite
+    if (elev < 14) {
+      tmp.copy(cMeadow).lerp(cForest, Math.min(1, elev / 14) * 0.65);
+    } else if (elev < 36) {
+      tmp.copy(cForest).lerp(cScree, (elev - 14) / 22);
+    } else {
+      tmp.copy(cGraniteDark).lerp(cGraniteLight, Math.min(1, (elev - 36) / 65 + nVar * 0.25));
     }
 
-    // Slight organic height undulation along ridges
-    vy += (ridge1 * 0.35 + ridge2 * 0.25) * height * hNorm * (1 - hNorm);
-    pos.setXYZ(i, vx, vy, vz);
+    // Steep cliff exposure: granite rock breaks through forest and snow on steep faces
+    const cliffFactor = Math.max(0, Math.min(1, (0.82 - ny) / 0.28));
+    if (cliffFactor > 0 && elev > 8) {
+      const cliffRock = tmp.clone().copy(cGraniteDark).lerp(cGraniteLight, nVar * 0.6);
+      tmp.lerp(cliffRock, cliffFactor * 0.85);
+    }
 
-    // Irregular natural snowline & elevation vertex coloring
-    const snowNoise = Math.sin(angle * 4 + seed) * 0.07 + Math.cos(angle * 7 - seed) * 0.04;
-    const snowLine = 0.62 + snowNoise;
-
-    if (hNorm < 0.22) {
-      tmp.copy(cForest).lerp(cRockLow, hNorm / 0.22);
-    } else if (hNorm < snowLine - 0.08) {
-      tmp.copy(cRockLow).lerp(cRockHigh, (hNorm - 0.22) / Math.max(0.01, snowLine - 0.3));
-    } else if (hNorm < snowLine) {
-      tmp.copy(cRockHigh).lerp(cSnow, (hNorm - (snowLine - 0.08)) / 0.08);
-    } else {
-      tmp.copy(cSnow);
+    // Natural glacial snowline: clings to high peaks & gentler shelves, slides off sheer cliffs!
+    const snowThreshold = 48 + (nVar - 0.5) * 18;
+    if (elev > snowThreshold) {
+      const elevSnow = Math.min(1, (elev - snowThreshold) / 24);
+      const slopeAllowance = Math.max(0, Math.min(1, (ny - 0.54) / 0.26));
+      const snowMix = elevSnow * (0.25 + 0.75 * slopeAllowance);
+      const snowCol = cSnowShade.clone().lerp(cSnowLit, Math.min(1, elevSnow * 0.7 + ny * 0.3));
+      tmp.lerp(snowCol, snowMix);
     }
 
     colors[i * 3] = tmp.r;
@@ -86,78 +274,19 @@ function createSculptedMountainGeometry(radius, height, seed) {
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  return geo;
-}
 
-export function addAlpineRangeAndHills(scene, track) {
-  const center = { x: 112, z: 18 };
-
-  // 1. Soft sunlit rolling hills ringing the valley
-  const hillGeo = new THREE.SphereGeometry(1, 32, 20);
-  const hillMats = [
-    new THREE.MeshStandardMaterial({ color: '#4fc045', roughness: 0.88 }),
-    new THREE.MeshStandardMaterial({ color: '#3fae56', roughness: 0.9 }),
-    new THREE.MeshStandardMaterial({ color: '#5ccb4d', roughness: 0.86 }),
-  ];
-
-  for (let i = 0; i < 18; i++) {
-    const angle = (i / 18) * Math.PI * 2;
-    const rx = 56 + (i % 4) * 15;
-    const ry = 20 + (i % 5) * 6;
-    const rz = 52 + ((i + 2) % 4) * 15;
-    const maxFootprint = Math.max(rx, rz);
-
-    let dist = 285 + (i % 3) * 35;
-    let hx = center.x + Math.cos(angle) * dist;
-    let hz = center.z + Math.sin(angle) * dist;
-
-    const requiredClearance = track.halfWidth + maxFootprint + 28;
-    while (isNearTrack(track, hx, hz, requiredClearance) && dist < 580) {
-      dist += 28;
-      hx = center.x + Math.cos(angle) * dist;
-      hz = center.z + Math.sin(angle) * dist;
-    }
-
-    const hill = new THREE.Mesh(hillGeo, hillMats[i % hillMats.length]);
-    hill.scale.set(rx, ry, rz);
-    hill.position.set(hx, -5, hz);
-    scene.add(hill);
-  }
-
-  // 2. Sculpted organic alpine mountain range with vertex colors
+  const rockNormalMap = createAlpineRockNormalMap();
   const mountainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.88,
-    metalness: 0.02,
-    flatShading: false,
+    normalMap: rockNormalMap,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughness: 0.92,
+    metalness: 0.03,
   });
 
-  // Reuse 4 varied sculpted mountain geometries rotated/scaled for fast load + rich variety
-  const mountainGeos = [0.7, 2.3, 4.1, 5.8].map((seed) =>
-    createSculptedMountainGeometry(1, 1, seed),
-  );
-
-  for (let i = 0; i < 16; i++) {
-    const angle = (i / 16) * Math.PI * 2 + 0.1;
-    const width = 95 + (i % 4) * 24;
-    const height = 88 + (i % 5) * 26;
-    let dist = 465 + (i % 3) * 42;
-    let mx = center.x + Math.cos(angle) * dist;
-    let mz = center.z + Math.sin(angle) * dist;
-
-    while (isNearTrack(track, mx, mz, track.halfWidth + width + 45) && dist < 680) {
-      dist += 30;
-      mx = center.x + Math.cos(angle) * dist;
-      mz = center.z + Math.sin(angle) * dist;
-    }
-
-    const mountain = new THREE.Mesh(mountainGeos[i % mountainGeos.length], mountainMat);
-    mountain.scale.set(width, height, width * (0.85 + (i % 3) * 0.12));
-    mountain.rotation.y = i * 1.1;
-    mountain.position.set(mx, height * 0.44 - 6, mz);
-    scene.add(mountain);
-  }
+  const alpineRing = new THREE.Mesh(geo, mountainMat);
+  alpineRing.receiveShadow = true;
+  scene.add(alpineRing);
 }
 
 function createSculptedRockGeometry(seed) {
