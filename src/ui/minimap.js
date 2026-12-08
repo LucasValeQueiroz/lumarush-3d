@@ -26,9 +26,11 @@ export function createMinimap(canvas, track) {
   const offsetX = (width - spanX * scale) * 0.5;
   const offsetY = (height - spanZ * scale) * 0.5;
 
+  // Top-down projection looking down from +Y in Three.js right-handed XZ space:
+  // +Z points UP on the minimap, so +X must point LEFT to avoid horizontal mirroring.
   function toMap(x, z) {
     return {
-      mx: offsetX + (x - minX) * scale,
+      mx: width - (offsetX + (x - minX) * scale),
       my: height - (offsetY + (z - minZ) * scale),
     };
   }
