@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import {
   addAlpineRangeAndHills,
   addPixarVegetation,
@@ -128,12 +129,10 @@ export function createGameScene(canvas, track) {
   const clouds = addFluffyClouds(scene);
   const balloons = addHotAirBalloons(detailFoliageGroup);
 
-  // 6. High-contrast Forza/GT automotive PMREM reflection environment
-  //    (dark asphalt lower bounce + warm golden horizon band + crisp sky highlight ribbons)
+  // 6. Fallback procedural PMREM + Real CC0 Poly Haven 360° Photorealistic Sky & HDR IBL
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
   envScene.add(createAutomotiveEnvDome());
-  // Crisp overhead sun/cloud specular strips that sculpt metallic car fenders
   const stripMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   const warmStripMat = new THREE.MeshBasicMaterial({ color: '#ffecd1' });
   const topStrip1 = new THREE.Mesh(new THREE.PlaneGeometry(260, 42), stripMat);
@@ -148,8 +147,49 @@ export function createGameScene(canvas, track) {
   );
   envSun.position.set(160, 115, 170);
   envScene.add(topStrip1, topStrip2, envSun);
-  const envRT = pmremGenerator.fromScene(envScene, 0.025);
-  pmremGenerator.dispose();
+  const fallbackEnvRT = pmremGenerator.fromScene(envScene, 0.025);
+
+  let photoSkyTex = null;
+  let hdrEnvTex = null;
+  let lastEnvMapEnabled = true;
+
+  // Load CC0 Poly Haven 2K photorealistic sunny blue sky with real cumulus clouds & sun
+  new THREE.TextureLoader().load(
+    './assets/env/sunny_sky_2k.jpg',
+    (tex) => {
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      photoSkyTex = tex;
+      scene.background = tex;
+      skyDome.visible = false;
+      physicalSky.visible = false;
+      sunGroup.visible = false;
+      // Hide cartoon sphere clouds once photorealistic sky clouds are active
+      for (const c of clouds) c.mesh.visible = false;
+    },
+    undefined,
+    () => {
+      // Keep procedural sky fallback if offline
+    },
+  );
+
+  // Load CC0 Poly Haven 1K HDRI for true Forza Image-Based Lighting (real cloud/sun reflections on car!)
+  new RGBELoader().load(
+    './assets/env/sunny_sky_1k.hdr',
+    (hdrDataTex) => {
+      const hdrRT = pmremGenerator.fromEquirectangular(hdrDataTex);
+      hdrEnvTex = hdrRT.texture;
+      hdrDataTex.dispose();
+      pmremGenerator.dispose();
+      if (lastEnvMapEnabled) {
+        scene.environment = hdrEnvTex;
+      }
+    },
+    undefined,
+    () => {
+      pmremGenerator.dispose();
+    },
+  );
 
   // 7. Post-processing composer (active in ULTRA FORZA mode — high threshold keeps sky crisp!)
   const composer = new EffectComposer(renderer);
@@ -180,8 +220,14 @@ export function createGameScene(canvas, track) {
     sunLight.target.position.set(carX, 0, carZ);
     sunLight.target.updateMatrixWorld();
 
-    // Gentle cloud drift
+    // Subtle atmospheric drift on the photorealistic 360° sky dome
+    if (photoSkyTex && scene.backgroundRotation) {
+      scene.backgroundRotation.y = elapsed * 0.0045;
+    }
+
+    // Gentle cloud drift (used only if procedural fallback sky is active)
     for (const c of clouds) {
+      if (!c.mesh.visible) continue;
       c.mesh.position.x += c.speed * dt;
       if (c.mesh.position.x > 320) c.mesh.position.x = -260;
     }
@@ -230,13 +276,22 @@ export function createGameScene(canvas, track) {
     }
     renderer.shadowMap.needsUpdate = true;
 
-    // Reflections (PMREM), crisp vibrant Pixar/Forza blue sky + golden sun, 3D grass & foliage
-    scene.environment = preset.envMap ? envRT.texture : null;
-    physicalSky.visible = false;
-    skyDome.visible = true;
-    sunGroup.visible = true;
-    renderer.toneMappingExposure = 1.02;
-    sunLight.intensity = preset.envMap ? 2.35 : 2.05;
+    // Real CC0 Poly Haven HDR IBL reflections + photorealistic 360° sky (fallback to procedural on Potato)
+    lastEnvMapEnabled = Boolean(preset.envMap);
+    scene.environment = lastEnvMapEnabled ? (hdrEnvTex || fallbackEnvRT.texture) : null;
+    if (photoSkyTex) {
+      scene.background = photoSkyTex;
+      physicalSky.visible = false;
+      skyDome.visible = false;
+      sunGroup.visible = false;
+      for (const c of clouds) c.mesh.visible = false;
+    } else {
+      physicalSky.visible = false;
+      skyDome.visible = true;
+      sunGroup.visible = true;
+    }
+    renderer.toneMappingExposure = 1.04;
+    sunLight.intensity = preset.envMap ? 2.25 : 2.0;
     detailFoliageGroup.visible = preset.foliageDetail !== false;
     grassField.setGrassCount(preset.grassCount ?? 0);
 
