@@ -43,37 +43,52 @@ export function createBarkTexture(baseHex = '#6e4527', darkHex = '#432713') {
   return tex;
 }
 
-export function createLeafClusterTexture(palette = ['#1b7a3d', '#2ecc71', '#82e0aa']) {
+export function createLeafClusterTexture(palette = ['#1b5e30', '#2d7a3e', '#58a84a']) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, 256, 256);
 
-  // Paint ~130 layered stylized leaves in a lush circular cluster with lacy edges
-  for (let i = 0; i < 135; i++) {
-    const angle = i * 2.39996; // Golden angle spiral
-    const radius = Math.sqrt(i / 135) * 102;
-    const cx = 128 + Math.cos(angle) * radius;
-    const cy = 128 + Math.sin(angle) * radius;
+  // Organic jittered botanical leaf sprays (zero artificial spiral swirl!)
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
 
-    const shadeIdx = radius < 45 ? 0 : radius < 82 ? 1 : 2;
-    ctx.fillStyle = palette[(shadeIdx + (i % 2 === 0 ? 0 : 1)) % palette.length];
+  // Soft shadowed inner foliage volume so canopies look dense & natural
+  const coreGrad = ctx.createRadialGradient(128, 132, 12, 128, 128, 92);
+  coreGrad.addColorStop(0, palette[0]);
+  coreGrad.addColorStop(0.7, palette[1]);
+  coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 0.55;
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.arc(128, 128, 92, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
 
+  for (let i = 0; i < 210; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = Math.pow(rand(), 0.58) * 102;
+    const cx = 128 + Math.cos(a) * r + (rand() - 0.5) * 14;
+    const cy = 128 + Math.sin(a) * r + (rand() - 0.5) * 14;
+
+    // Darker shadowed leaves near bottom/center, brighter sunlit leaves near upper crown
+    const shadeIdx = cy > 155 ? 0 : r < 52 ? 1 : rand() > 0.35 ? 2 : 1;
+    ctx.fillStyle = palette[shadeIdx % palette.length];
+
+    const leafLen = 10 + rand() * 10;
+    const leafWid = 5 + rand() * 4.5;
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(angle + (i % 5) * 0.25);
+    ctx.rotate(rand() * Math.PI * 2);
     ctx.beginPath();
-    ctx.ellipse(0, 0, 17 + (i % 7), 9 + (i % 5), 0, 0, Math.PI * 2);
+    ctx.moveTo(-leafLen, 0);
+    ctx.quadraticCurveTo(0, -leafWid, leafLen, 0);
+    ctx.quadraticCurveTo(0, leafWid, -leafLen, 0);
     ctx.fill();
-
-    // Crisp leaf highlight vein
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(-10, 0);
-    ctx.lineTo(10, 0);
-    ctx.stroke();
     ctx.restore();
   }
 
