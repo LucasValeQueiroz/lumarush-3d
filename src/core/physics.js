@@ -31,9 +31,9 @@ export const DEFAULT_CAR_CONFIG = {
   driftMinChargeForBoost: 28,
   driftBaseBoostDuration: 1.15,
   driftMaxBoostDuration: 2.2,
-  // Collision & wall ricochet parameters (matched to 1.38x hero car scale)
-  carHalfWidth: 1.68,        // full visual tire-to-tire half-width
-  carHalfLength: 2.86,       // full front-to-rear bumper half-length
+  // Collision & wall ricochet parameters (matched to 1.55x hero car scale)
+  carHalfWidth: 1.88,        // full visual tire-to-tire half-width
+  carHalfLength: 3.22,       // full front-to-rear bumper half-length
   wallOffset: 1.32,          // matches visual barrier wall distance outside asphalt
   wallMargin: 0.14,          // safety clearance so tires/bumpers never clip wall
   wallRestitution: 0.36,     // proportional elastic bounce on angled wall impacts
@@ -41,7 +41,7 @@ export const DEFAULT_CAR_CONFIG = {
   wallBounceSpeedFactor: 0.03,
   wallSpeedRetention: 0.88,  // retain 88% forward speed on crisp ricochet
   maxChassisRoll: 0.17,      // visual Pixar lean in turns
-  wheelRadius: 0.62,
+  wheelRadius: 0.70,
 };
 
 function normalizeAngle(angle) {
@@ -60,7 +60,9 @@ export function speedToKmh(speed) {
 }
 
 export function createCarState(track, options = {}) {
-  const startT = options.startT ?? 0;
+  // Default grid slot sits cleanly BEFORE the start/finish line (t = 0) so the
+  // player lines up behind rivals facing the F1 start gantry & checkered line.
+  const startT = options.startT ?? 0.96;
   const lateralOffset = options.lateralOffset ?? 0;
   const startFrame = sampleTrackAt(track, startT);
 
@@ -104,9 +106,10 @@ export function createCarState(track, options = {}) {
     padCooldown: 0,
     onBoostPad: false,
     // Track & Race progression
-    trackIndex: 0,
+    trackIndex: startFrame.index ?? Math.floor(startT * track.samples.length) % track.samples.length,
     progress: startT,
     lastProgress: startT,
+    crossedStart: startT <= 0.85,
     maxCheckpoint: 0,
     lap: 1,
     totalLaps: track.laps,
@@ -515,6 +518,10 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     const currT = proj.t;
     state.lastProgress = prevT;
     state.progress = currT;
+
+    if (state.crossedStart === false && prevT > 0.85 && currT < 0.15) {
+      state.crossedStart = true;
+    }
 
     if (state.maxCheckpoint === 0 && currT >= 0.2 && currT < 0.45) {
       state.maxCheckpoint = 1;

@@ -13,12 +13,22 @@ import {
 test('createBotRacers spawns 3 distinct rivals ahead on the starting grid', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
   const bots = createBotRacers(track);
+  const player = createCarState(track);
 
   assert.equal(bots.length, 3);
+  assert.ok(player.progress > 0.9 && player.crossedStart === false, 'player must start before the start/finish line');
   for (const bot of bots) {
-    assert.ok(bot.progress > 0, 'bots should start slightly ahead of start line');
+    assert.ok(bot.progress > player.progress && bot.progress < 1.0, 'bots should line up ahead of player but still before the start/finish line');
+    assert.equal(bot.crossedStart, false);
     assert.equal(bot.lap, 1);
   }
+
+  // Crossing the start/finish line at launch must mark crossedStart=true without prematurely incrementing lap
+  for (let i = 0; i < 100; i++) {
+    stepBotRacer(bots[2], player, track, 1 / 60, 'normal');
+  }
+  assert.equal(bots[2].crossedStart, true, 'lead bot should cross start/finish line cleanly on launch');
+  assert.equal(bots[2].lap, 1, 'crossing start line at launch must stay on lap 1');
 });
 
 test('stepBotRacer advances rivals along track and respects difficulty presets', () => {
