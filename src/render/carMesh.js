@@ -11,7 +11,7 @@ import { instantiateGt911Model } from './gt911ModelLoader.js';
  * with 3rd brake light, dual oval chrome exhausts, and 5 split Y-spoke gunmetal
  * alloy wheels with fixed yellow brake calipers.
  */
-export const CAR_VISUAL_SCALE = 1.55;
+export const CAR_VISUAL_SCALE = 1.70;
 
 export function createCarMesh(options = {}) {
   const primaryColor = options.primaryColor ?? '#9ca3af';

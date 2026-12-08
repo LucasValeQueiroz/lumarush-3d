@@ -184,28 +184,39 @@ export function addAlpineRangeAndHills(scene, track) {
   const centerX = 112;
   const centerZ = 18;
 
-  const segTheta = 220;
-  const segRad = 44;
-  const rInner = 212;
-  const rOuter = 635;
+  // High-resolution continuous 360° dual-zone Swiss Alps range (single draw call):
+  // - Closer alpine ridge (v = 0.04..0.44): rich ridged crags, lush foothills vegetation
+  //   climbing into moss/scree -> stratified granite -> organic snow-dusted peaks
+  // - Distant towering massif (v = 0.38..1.0): grand glacial summits with progressive
+  //   aerial perspective & detail falloff for cinematic horizon depth.
+  const segTheta = 288;
+  const segRad = 60;
+  const rInner = 205;
+  const rOuter = 645;
 
   const vertCount = (segRad + 1) * (segTheta + 1);
   const positions = new Float32Array(vertCount * 3);
   const uvs = new Float32Array(vertCount * 2);
+  const radFrac = new Float32Array(vertCount);
   const indices = [];
 
   for (let ir = 0; ir <= segRad; ir++) {
     const v = ir / segRad; // 0 = valley floor edge, 1 = outer horizon skirt
     const radius = rInner + v * (rOuter - rInner);
 
-    const innerRamp = Math.min(1, v / 0.12);
+    const innerRamp = Math.min(1, v / 0.09);
     const outerFade = v > 0.88 ? Math.max(0, 1 - (v - 0.88) / 0.12) : 1;
-    // Dual-layer depth: forested closer foothills + towering jagged Swiss Alps massif behind!
-    const foothillEnv = Math.sin(Math.min(1, v / 0.48) * Math.PI) * 32;
-    const alpineEnv =
-      v > 0.24
-        ? Math.pow(Math.sin(Math.min(1, (v - 0.24) / 0.72) * Math.PI), 1.08) * 188
+
+    // Closer sculptural alpine ridge (peaks 65-95m with full vegetation -> rock -> snow transition!)
+    const nearRidgeEnv =
+      v < 0.52 ? Math.pow(Math.sin(Math.min(1, v / 0.52) * Math.PI), 1.15) * 96 : 0;
+    // Distant towering Swiss Alps massif behind the closer ridge (170-210m glacial peaks)
+    const farAlpineEnv =
+      v > 0.32
+        ? Math.pow(Math.sin(Math.min(1, (v - 0.32) / 0.66) * Math.PI), 1.06) * 204
         : 0;
+    // Progressive detail attenuation with distance: sharp crags up close, softer silhouettes far away
+    const nearDetailWeight = Math.max(0.18, 1 - Math.max(0, (v - 0.22) / 0.62));
 
     for (let it = 0; it <= segTheta; it++) {
       const u = it / segTheta;
@@ -214,22 +225,28 @@ export function addAlpineRangeAndHills(scene, track) {
       const wz = centerZ + Math.sin(theta) * radius;
 
       // Strong domain-warping creates sweeping alpine couloirs, saddles & natural ridges
-      const warpX = fbm2D(wx * 0.0042 + 2.7, wz * 0.0042 - 1.9, 3) * 68;
-      const warpZ = fbm2D(wx * 0.0042 - 3.8, wz * 0.0042 + 2.4, 3) * 68;
-      const sx = (wx + warpX) * 0.0054;
-      const sz = (wz + warpZ) * 0.0054;
+      const warpX = fbm2D(wx * 0.0044 + 2.7, wz * 0.0044 - 1.9, 3) * 64;
+      const warpZ = fbm2D(wx * 0.0044 - 3.8, wz * 0.0044 + 2.4, 3) * 64;
+      const sx = (wx + warpX) * 0.0058;
+      const sz = (wz + warpZ) * 0.0058;
 
-      const foothillH = fbm2D(wx * 0.0085, wz * 0.0085, 4) * foothillEnv;
+      // Shared ridged-multifractal alpine crag logic for BOTH near and distant peaks
       const ridgePrimary = ridgedMultifractal2D(sx, sz, 5);
-      const ridgeSecondary = ridgedMultifractal2D(sx * 1.85 + 7.2, sz * 1.85 - 4.1, 4);
-      const massifMask = 0.48 + 0.52 * fbm2D(wx * 0.0029 + 9.4, wz * 0.0029 - 5.3, 3);
-      // Softly cap extreme single-vertex spikes so peaks have natural rocky crests, not needle tips
-      const combinedRidge = Math.min(0.92, Math.pow(ridgePrimary, 1.18) * 0.82 + ridgeSecondary * 0.28);
-      const alpineH = combinedRidge * alpineEnv * massifMask;
+      const ridgeSecondary = ridgedMultifractal2D(sx * 1.95 + 7.2, sz * 1.95 - 4.1, 4);
+      // High-frequency cliff/gully crags concentrated on the closer mountains, fading with distance
+      const microCrag = ridgedMultifractal2D(sx * 3.6 - 2.3, sz * 3.6 + 5.7, 3) * 0.16 * nearDetailWeight;
 
-      let y = GROUND_Y + (foothillH + alpineH) * innerRamp * outerFade;
+      const nearMask = 0.42 + 0.58 * fbm2D(wx * 0.0062 - 4.1, wz * 0.0062 + 3.3, 3);
+      const farMask = 0.48 + 0.52 * fbm2D(wx * 0.0029 + 9.4, wz * 0.0029 - 5.3, 3);
 
-      if (v < 0.24 && isNearTrack(track, wx, wz, track.halfWidth + 26)) {
+      const nearRidge = Math.min(0.95, Math.pow(ridgePrimary, 1.12) * 0.72 + ridgeSecondary * 0.32 + microCrag);
+      const farRidge = Math.min(0.92, Math.pow(ridgePrimary, 1.18) * 0.8 + ridgeSecondary * 0.25 + microCrag * 0.4);
+
+      const nearH = nearRidge * nearRidgeEnv * nearMask;
+      const farH = farRidge * farAlpineEnv * farMask;
+      let y = GROUND_Y + Math.max(nearH, farH * 0.94 + nearH * 0.25) * innerRamp * outerFade;
+
+      if (v < 0.2 && isNearTrack(track, wx, wz, track.halfWidth + 28)) {
         y = GROUND_Y;
       }
 
@@ -237,8 +254,9 @@ export function addAlpineRangeAndHills(scene, track) {
       positions[idx * 3] = wx;
       positions[idx * 3 + 1] = y;
       positions[idx * 3 + 2] = wz;
-      uvs[idx * 2] = u * 22;
-      uvs[idx * 2 + 1] = v * 8;
+      uvs[idx * 2] = u * 34;
+      uvs[idx * 2 + 1] = v * 14;
+      radFrac[idx] = v;
     }
   }
 
@@ -259,53 +277,92 @@ export function addAlpineRangeAndHills(scene, track) {
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
-  // Realistic slope-aware + elevation-aware alpine coloring (snow clings to gentler ridges,
-  // steep cliffs expose rugged dark granite & alpine slate!)
+  // Multi-biome slope + elevation + distance-falloff shading:
+  // 1) Valley meadow -> lush sub-alpine conifer forest -> olive alpine tundra moss
+  // 2) Organic vegetation-to-rock scree transition -> rugged stratified alpine granite
+  // 3) Slope-aware jagged snowline -> sunlit glacial snow summits (steep cliffs stay dark rock!)
+  // 4) Progressive aerial-perspective blue haze on distant peaks so near peaks stay razor-crisp
   const normals = geo.attributes.normal;
   const colors = new Float32Array(vertCount * 3);
 
   const cMeadow = new THREE.Color('#4ca83e');
-  const cForest = new THREE.Color('#2c5e34');
-  const cScree = new THREE.Color('#5a6258');
-  const cGraniteDark = new THREE.Color('#3f4a56');
-  const cGraniteLight = new THREE.Color('#6b7785');
-  const cSnowShade = new THREE.Color('#cbd5e1');
-  const cSnowLit = new THREE.Color('#e6eef7');
+  const cForestDeep = new THREE.Color('#23542c');
+  const cForestSun = new THREE.Color('#376f34');
+  const cAlpineMoss = new THREE.Color('#536a3c');
+  const cScree = new THREE.Color('#616960');
+  const cGraniteDark = new THREE.Color('#394452');
+  const cGraniteMid = new THREE.Color('#5b6776');
+  const cGraniteWarm = new THREE.Color('#77818e');
+  const cSnowShade = new THREE.Color('#c7d6e8');
+  const cSnowLit = new THREE.Color('#eef5fc');
+  const cFarHaze = new THREE.Color('#9db7d5');
   const tmp = new THREE.Color();
+  const scratch = new THREE.Color();
 
   for (let i = 0; i < vertCount; i++) {
     const wx = positions[i * 3];
     const wy = positions[i * 3 + 1];
     const wz = positions[i * 3 + 2];
+    const v = radFrac[i];
     const ny = Math.max(0, Math.min(1, normals.getY(i))); // 1 = flat, 0 = vertical cliff
 
-    const nVar = fbm2D(wx * 0.015, wz * 0.015, 3);
+    const nMacro = fbm2D(wx * 0.014, wz * 0.014, 3);
+    const nFine = fbm2D(wx * 0.042 + 11.3, wz * 0.042 - 7.1, 3);
     const elev = Math.max(0, wy - GROUND_Y);
 
-    // Base biome by elevation: meadow -> sub-alpine pine forest -> scree -> granite
-    if (elev < 14) {
-      tmp.copy(cMeadow).lerp(cForest, Math.min(1, elev / 14) * 0.65);
-    } else if (elev < 36) {
-      tmp.copy(cForest).lerp(cScree, (elev - 14) / 22);
+    // Organic treeline elevation varies naturally with noise & gentle slopes
+    const treeLine = 26 + (nMacro - 0.5) * 14 + (ny - 0.65) * 12;
+    const mossLine = treeLine + 16 + (nFine - 0.5) * 8;
+
+    if (elev < 10) {
+      // Valley floor meadow seamlessly climbing into lush alpine forest
+      tmp.copy(cMeadow).lerp(cForestSun, Math.min(1, elev / 10) * 0.78);
+    } else if (elev < treeLine) {
+      // Rich forested mountain foothills with sunlit & shadowed conifer patches
+      const t = (elev - 10) / Math.max(4, treeLine - 10);
+      scratch.copy(cForestDeep).lerp(cForestSun, nFine * 0.85);
+      tmp.copy(cForestSun).lerp(scratch, Math.min(1, t * 0.85 + 0.15));
+    } else if (elev < mossLine) {
+      // Natural vegetation -> alpine moss -> rocky scree transition zone!
+      const t = (elev - treeLine) / Math.max(4, mossLine - treeLine);
+      if (t < 0.5) {
+        tmp.copy(cForestDeep).lerp(cAlpineMoss, t * 2);
+      } else {
+        tmp.copy(cAlpineMoss).lerp(cScree, (t - 0.5) * 2);
+      }
     } else {
-      tmp.copy(cGraniteDark).lerp(cGraniteLight, Math.min(1, (elev - 36) / 65 + nVar * 0.25));
+      // Craggy alpine granite strata
+      const rockT = Math.min(1, (elev - mossLine) / 55);
+      tmp.copy(cGraniteDark).lerp(cGraniteMid, Math.min(1, rockT * 0.7 + nMacro * 0.4));
+      if (nFine > 0.52) {
+        tmp.lerp(cGraniteWarm, (nFine - 0.52) * 0.9);
+      }
     }
 
-    // Steep cliff exposure: granite rock breaks through forest and snow on steep faces
-    const cliffFactor = Math.max(0, Math.min(1, (0.82 - ny) / 0.28));
-    if (cliffFactor > 0 && elev > 8) {
-      const cliffRock = tmp.clone().copy(cGraniteDark).lerp(cGraniteLight, nVar * 0.6);
-      tmp.lerp(cliffRock, cliffFactor * 0.85);
+    // Steep cliff exposure: bare dark granite ribs break right through forest & scree on steep faces!
+    const cliffFactor = Math.max(0, Math.min(1, (0.83 - ny) / 0.25));
+    if (cliffFactor > 0 && elev > 6) {
+      scratch.copy(cGraniteDark).lerp(cGraniteWarm, nFine * 0.55);
+      tmp.lerp(scratch, cliffFactor * 0.88);
     }
 
-    // Natural glacial snowline: clings to high peaks & gentler shelves, slides off sheer cliffs!
-    const snowThreshold = 48 + (nVar - 0.5) * 18;
+    // Organic jagged snowline: closer peaks get snow caps around 52m+, distant giants around 72m+
+    const isCloser = Math.max(0, 1 - Math.max(0, (v - 0.18) / 0.34));
+    const baseSnowElev = 72 - isCloser * 22;
+    const snowThreshold = baseSnowElev + (nMacro - 0.5) * 18 + (nFine - 0.5) * 9;
     if (elev > snowThreshold) {
-      const elevSnow = Math.min(1, (elev - snowThreshold) / 24);
-      const slopeAllowance = Math.max(0, Math.min(1, (ny - 0.54) / 0.26));
-      const snowMix = elevSnow * (0.25 + 0.75 * slopeAllowance);
-      const snowCol = cSnowShade.clone().lerp(cSnowLit, Math.min(1, elevSnow * 0.7 + ny * 0.3));
-      tmp.lerp(snowCol, snowMix);
+      const elevSnow = Math.min(1, (elev - snowThreshold) / 20);
+      // Snow clings to ridges, saddles & benches; slides off vertical cliff ribs!
+      const slopeAllowance = Math.max(0, Math.min(1, (ny - 0.52) / 0.28));
+      const snowMix = elevSnow * (0.18 + 0.82 * slopeAllowance);
+      scratch.copy(cSnowShade).lerp(cSnowLit, Math.min(1, elevSnow * 0.65 + ny * 0.35));
+      tmp.lerp(scratch, snowMix);
+    }
+
+    // Progressive atmospheric aerial perspective: distant mountains gently soften into alpine blue haze
+    const hazeFactor = Math.max(0, Math.min(0.46, ((v - 0.42) / 0.58) * 0.46));
+    if (hazeFactor > 0) {
+      tmp.lerp(cFarHaze, hazeFactor);
     }
 
     colors[i * 3] = tmp.r;
@@ -321,8 +378,8 @@ export function addAlpineRangeAndHills(scene, track) {
     map: rockDetailMap,
     vertexColors: true,
     normalMap: rockNormalMap,
-    normalScale: new THREE.Vector2(1.45, 1.45),
-    roughness: 0.94,
+    normalScale: new THREE.Vector2(1.75, 1.75),
+    roughness: 0.93,
     metalness: 0.03,
   });
 

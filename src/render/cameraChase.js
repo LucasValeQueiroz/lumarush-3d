@@ -69,19 +69,19 @@ export function createCameraChase(camera) {
       const rZ = fX;
 
       targetPos.set(
-        carState.x + fX * 8.2 + rX * 3.15,
-        carState.y + 2.6,
-        carState.z + fZ * 8.2 + rZ * 3.15,
+        carState.x + fX * 8.8 + rX * 3.4,
+        carState.y + 2.8,
+        carState.z + fZ * 8.8 + rZ * 3.4,
       );
-      targetLook.set(carState.x, carState.y + 1.2, carState.z + fZ * 0.35);
+      targetLook.set(carState.x, carState.y + 1.32, carState.z + fZ * 0.38);
 
       currentPos.copy(targetPos);
       currentLook.copy(targetLook);
       initialized = true;
     } else {
-      const backDist = (isClose ? 7.8 : 11.2) + speedRatio * (isClose ? 2.1 : 3.1) + (isBoosting ? 1.25 : 0);
-      const height = isClose ? 3.55 : 4.95;
-      const lookAhead = isClose ? 13.5 : 16.5;
+      const backDist = (isClose ? 8.2 : 11.6) + speedRatio * (isClose ? 2.2 : 3.2) + (isBoosting ? 1.3 : 0);
+      const height = isClose ? 3.8 : 5.2;
+      const lookAhead = isClose ? 14.0 : 17.0;
       const driftSway = (carState.slipAngle || 0) * 2.6;
       const lateralSway = -carState.steerInput * Math.min(1, speedRatio) * 1.15 + driftSway;
 
@@ -93,7 +93,7 @@ export function createCameraChase(camera) {
 
       targetLook.set(
         carState.x + forwardX * lookAhead,
-        carState.y + 1.85,
+        carState.y + 2.0,
         carState.z + forwardZ * lookAhead,
       );
 
@@ -130,14 +130,14 @@ export function createCameraChase(camera) {
 
   function updateShowroomOrbit(carState, dt) {
     showroomAngle += dt * 0.34;
-    const radius = 8.6;
+    const radius = 9.4;
     const angle = carState.heading + showroomAngle;
     camera.position.set(
       carState.x + Math.sin(angle) * radius,
-      carState.y + 2.75,
+      carState.y + 3.0,
       carState.z + Math.cos(angle) * radius,
     );
-    camera.lookAt(carState.x, carState.y + 1.18, carState.z);
+    camera.lookAt(carState.x, carState.y + 1.3, carState.z);
     initialized = false;
   }
 
