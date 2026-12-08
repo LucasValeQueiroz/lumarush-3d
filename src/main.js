@@ -61,6 +61,9 @@ const lapValueEl = document.getElementById('hud-lap-value');
 const timeValueEl = document.getElementById('hud-time-value');
 const fpsValueEl = document.getElementById('hud-fps-value');
 const speedValueEl = document.getElementById('hud-speed-value');
+const gearBadgeEl = document.getElementById('hud-gear-badge');
+const rpmFillEl = document.getElementById('hud-rpm-fill');
+const speedLinesEl = document.getElementById('speed-lines-overlay');
 const speedometerEl = document.getElementById('hud-speedometer');
 const turboFillEl = document.getElementById('hud-turbo-fill');
 const turboLabelEl = document.getElementById('hud-turbo-label');
@@ -615,7 +618,7 @@ function renderLoop(now) {
       bots.forEach((b, i) => botMeshes[i].syncFromState(b));
       updateWorld(frameDt, carState.x, carState.z);
       const { gear, rpm } = computeGearAndRpm(carState.speed, DEFAULT_CAR_CONFIG.maxSpeed);
-      audio.update({
+      const audioEvents = audio.update({
         speed: carState.speed,
         maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
         rpm,
@@ -626,6 +629,11 @@ function renderLoop(now) {
         boostActive: Boolean(carState.boostActive),
         active: true,
       });
+
+      // Visual exhaust backfire pop flashes synced with Flat-6 overrun pops & upshift bark!
+      if (audioEvents && (audioEvents.didBackfire || audioEvents.didShift)) {
+        carFx.triggerBackfire(carState);
+      }
 
       if (carState.boostActive && !prevBoostActive) {
         audio.playMiniTurbo();
@@ -643,8 +651,22 @@ function renderLoop(now) {
         bots,
         split ? carStateP2 : null,
       );
+      const kmh = speedToKmh(carState.speed);
       posValueEl.textContent = `${playerRank}º / ${totalRacers}`;
-      speedValueEl.textContent = String(speedToKmh(carState.speed));
+      speedValueEl.textContent = String(kmh);
+      if (gearBadgeEl) {
+        gearBadgeEl.textContent = String(gear);
+        gearBadgeEl.classList.toggle('redline', rpm > 0.88);
+      }
+      if (rpmFillEl) {
+        rpmFillEl.style.width = `${Math.round(rpm * 100)}%`;
+      }
+      if (speedLinesEl) {
+        const rushOpacity = carState.boostActive
+          ? 0.92
+          : Math.max(0, Math.min(0.65, (kmh - 175) / 75));
+        speedLinesEl.style.opacity = String(rushOpacity.toFixed(2));
+      }
       speedometerEl.classList.toggle('boosting', carState.boostActive);
       lapValueEl.textContent = `${carState.lap} / ${carState.totalLaps}`;
       timeValueEl.textContent = formatTime(carState.totalTime);
@@ -707,9 +729,14 @@ function renderLoop(now) {
     }
   } else {
     updateWorld(frameDt, carState.x, carState.z);
-    cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+    if (!carState.finished) {
+      cameraChase.updateShowroomOrbit(carState, frameDt);
+    } else {
+      cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+    }
     if (split) cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
-    audio.update(carState, false);
+    if (speedLinesEl) speedLinesEl.style.opacity = '0';
+    audio.update({ active: false });
   }
 
   if (trackMesh.userData.updateAnimations) {

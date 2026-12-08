@@ -14,6 +14,7 @@ export function createCameraChase(camera) {
   let initialized = false;
   let shakeTime = 0;
   let frontSmoothHeading = 0;
+  let showroomAngle = 0.55;
 
   function toggleMode() {
     mode = mode === 'CHASE' ? 'CLOSE' : mode === 'CLOSE' ? 'FRONT' : 'CHASE';
@@ -127,5 +128,18 @@ export function createCameraChase(camera) {
     camera.lookAt(currentLook);
   }
 
-  return { update, snap, toggleMode };
+  function updateShowroomOrbit(carState, dt) {
+    showroomAngle += dt * 0.34;
+    const radius = 5.9;
+    const angle = carState.heading + showroomAngle;
+    camera.position.set(
+      carState.x + Math.sin(angle) * radius,
+      carState.y + 1.95,
+      carState.z + Math.cos(angle) * radius,
+    );
+    camera.lookAt(carState.x, carState.y + 0.78, carState.z);
+    initialized = false;
+  }
+
+  return { update, updateShowroomOrbit, snap, toggleMode };
 }
