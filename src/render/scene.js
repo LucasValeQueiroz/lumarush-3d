@@ -524,30 +524,50 @@ function createStylizedSun() {
 
 function createMeadowTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  const baseGrad = ctx.createLinearGradient(0, 0, 256, 256);
-  baseGrad.addColorStop(0, '#58c444');
-  baseGrad.addColorStop(0.5, '#62cc4c');
-  baseGrad.addColorStop(1, '#52ba3e');
+  // Rich natural alpine meadow base (deep olive-emerald tones, zero plastic lime-green!)
+  const baseGrad = ctx.createLinearGradient(0, 0, 512, 512);
+  baseGrad.addColorStop(0, '#3c8c32');
+  baseGrad.addColorStop(0.5, '#469b3a');
+  baseGrad.addColorStop(1, '#347d2b');
   ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle organic grass blades & soft light variation (no repetitive polka dots)
-  for (let i = 0; i < 420; i++) {
-    const x = (i * 73 + 17) % 256;
-    const y = (i * 137 + 29) % 256;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(163, 245, 120, 0.14)' : 'rgba(28, 130, 52, 0.12)';
-    ctx.fillRect(x, y, 2, 7 + (i % 6));
+  // Soft organic soil, moss & clover patches for natural distance breakup
+  for (let i = 0; i < 65; i++) {
+    const x = ((i * 97 + 31) % 512);
+    const y = ((i * 173 + 47) % 512);
+    const r = 18 + (i % 5) * 14;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, i % 3 === 0 ? 'rgba(34, 88, 36, 0.24)' : 'rgba(92, 165, 58, 0.2)');
+    g.addColorStop(1, 'rgba(34, 88, 36, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Tiny wildflower flecks
-  const flowerColors = ['#fef08a', '#ffffff', '#fda4af'];
-  for (let i = 0; i < 24; i++) {
+  // Fine organic grass blade micro-texture
+  for (let i = 0; i < 1400; i++) {
+    const x = (i * 73 + 17) % 512;
+    const y = (i * 137 + 29) % 512;
+    ctx.fillStyle =
+      i % 3 === 0
+        ? 'rgba(130, 200, 88, 0.16)'
+        : i % 2 === 0
+          ? 'rgba(22, 68, 28, 0.18)'
+          : 'rgba(85, 112, 46, 0.12)';
+    ctx.fillRect(x, y, 2, 6 + (i % 7));
+  }
+
+  // Subtle wildflower flecks
+  const flowerColors = ['rgba(254,240,138,0.55)', 'rgba(255,255,255,0.45)', 'rgba(253,164,175,0.45)'];
+  for (let i = 0; i < 36; i++) {
     ctx.fillStyle = flowerColors[i % flowerColors.length];
-    ctx.fillRect((i * 89 + 11) % 256, (i * 53 + 19) % 256, 2, 2);
+    ctx.fillRect((i * 89 + 11) % 512, (i * 53 + 19) % 512, 2, 2);
   }
 
   const tex = new THREE.CanvasTexture(canvas);

@@ -137,18 +137,56 @@ function createAlpineRockNormalMap() {
 }
 
 /**
+ * Procedural 512x512 neutral-luminance Alpine Rock & Cliff Detail Albedo Map
+ * (multiplied cleanly with slope-aware vertex colors to add crisp granite strata
+ * and rocky grain without washing out snow or forest tones).
+ */
+function createAlpineDetailTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * 10;
+      const v = (y / size) * 10;
+      const strata = Math.sin(v * 5.8 + fbm2D(u, v, 3) * 3.8) * 0.5 + 0.5;
+      const grain = ridgedMultifractal2D(u * 1.9, v * 1.9, 4);
+      // Keep luminance centered around ~0.88 so vertex colors stay vibrant & rich
+      const lum = Math.round((0.72 + strata * 0.14 + grain * 0.14) * 255);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.min(255, lum);
+      data[idx + 1] = Math.min(255, lum);
+      data[idx + 2] = Math.min(255, Math.round(lum * 1.02));
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(36, 12);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
  * Builds a continuous 360° Ridged-Multifractal Alpine Mountain Range & Rolling
  * Foothills surrounding Sunny Valley (single draw call, slope-aware realistic
- * snow/granite/forest coloring, mathematically guaranteed clear of the track).
+ * snow/granite/forest coloring + rock strata detail & normal maps).
  */
 export function addAlpineRangeAndHills(scene, track) {
   const centerX = 112;
   const centerZ = 18;
 
-  const segTheta = 180;
-  const segRad = 32;
-  const rInner = 215;
-  const rOuter = 610;
+  const segTheta = 220;
+  const segRad = 44;
+  const rInner = 212;
+  const rOuter = 635;
 
   const vertCount = (segRad + 1) * (segTheta + 1);
   const positions = new Float32Array(vertCount * 3);
@@ -159,13 +197,13 @@ export function addAlpineRangeAndHills(scene, track) {
     const v = ir / segRad; // 0 = valley floor edge, 1 = outer horizon skirt
     const radius = rInner + v * (rOuter - rInner);
 
-    // Smooth radial envelope: 0 at inner edge -> foothills -> dramatic alpine ridge -> outer skirt
-    const innerRamp = Math.min(1, v / 0.14);
-    const outerFade = v > 0.86 ? Math.max(0, 1 - (v - 0.86) / 0.14) : 1;
-    const foothillEnv = Math.sin(Math.min(1, v / 0.42) * Math.PI) * 24;
+    const innerRamp = Math.min(1, v / 0.12);
+    const outerFade = v > 0.88 ? Math.max(0, 1 - (v - 0.88) / 0.12) : 1;
+    // Dual-layer depth: forested closer foothills + towering jagged Swiss Alps massif behind!
+    const foothillEnv = Math.sin(Math.min(1, v / 0.48) * Math.PI) * 32;
     const alpineEnv =
-      v > 0.22
-        ? Math.pow(Math.sin(Math.min(1, (v - 0.22) / 0.72) * Math.PI), 1.15) * 142
+      v > 0.24
+        ? Math.pow(Math.sin(Math.min(1, (v - 0.24) / 0.72) * Math.PI), 1.08) * 188
         : 0;
 
     for (let it = 0; it <= segTheta; it++) {
@@ -174,22 +212,23 @@ export function addAlpineRangeAndHills(scene, track) {
       const wx = centerX + Math.cos(theta) * radius;
       const wz = centerZ + Math.sin(theta) * radius;
 
-      // Domain-warped coordinates for natural sweeping alpine valleys & peaks
-      const warpX = fbm2D(wx * 0.0045 + 3.1, wz * 0.0045 - 1.7, 3) * 55;
-      const warpZ = fbm2D(wx * 0.0045 - 4.2, wz * 0.0045 + 2.8, 3) * 55;
-      const sx = (wx + warpX) * 0.0058;
-      const sz = (wz + warpZ) * 0.0058;
+      // Strong domain-warping creates sweeping alpine couloirs, saddles & natural ridges
+      const warpX = fbm2D(wx * 0.0042 + 2.7, wz * 0.0042 - 1.9, 3) * 68;
+      const warpZ = fbm2D(wx * 0.0042 - 3.8, wz * 0.0042 + 2.4, 3) * 68;
+      const sx = (wx + warpX) * 0.0054;
+      const sz = (wz + warpZ) * 0.0054;
 
-      const foothillH = fbm2D(wx * 0.009, wz * 0.009, 4) * foothillEnv;
-      const ridgeH = ridgedMultifractal2D(sx, sz, 5);
-      // Modulate peak heights around the valley so some towering massifs dominate naturally
-      const massifMask = 0.42 + 0.58 * fbm2D(wx * 0.0032 + 11.4, wz * 0.0032 - 6.3, 3);
-      const alpineH = Math.pow(ridgeH, 1.28) * alpineEnv * massifMask;
+      const foothillH = fbm2D(wx * 0.0085, wz * 0.0085, 4) * foothillEnv;
+      const ridgePrimary = ridgedMultifractal2D(sx, sz, 5);
+      const ridgeSecondary = ridgedMultifractal2D(sx * 1.85 + 7.2, sz * 1.85 - 4.1, 4);
+      const massifMask = 0.48 + 0.52 * fbm2D(wx * 0.0029 + 9.4, wz * 0.0029 - 5.3, 3);
+      // Softly cap extreme single-vertex spikes so peaks have natural rocky crests, not needle tips
+      const combinedRidge = Math.min(0.92, Math.pow(ridgePrimary, 1.18) * 0.82 + ridgeSecondary * 0.28);
+      const alpineH = combinedRidge * alpineEnv * massifMask;
 
       let y = GROUND_Y + (foothillH + alpineH) * innerRamp * outerFade;
 
-      // Mathematical track clearance guard: keep terrain flat if ever near any track sample
-      if (v < 0.25 && isNearTrack(track, wx, wz, track.halfWidth + 26)) {
+      if (v < 0.24 && isNearTrack(track, wx, wz, track.halfWidth + 26)) {
         y = GROUND_Y;
       }
 
@@ -197,8 +236,8 @@ export function addAlpineRangeAndHills(scene, track) {
       positions[idx * 3] = wx;
       positions[idx * 3 + 1] = y;
       positions[idx * 3 + 2] = wz;
-      uvs[idx * 2] = u * 18;
-      uvs[idx * 2 + 1] = v * 6;
+      uvs[idx * 2] = u * 22;
+      uvs[idx * 2 + 1] = v * 8;
     }
   }
 
@@ -275,12 +314,14 @@ export function addAlpineRangeAndHills(scene, track) {
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
+  const rockDetailMap = createAlpineDetailTexture();
   const rockNormalMap = createAlpineRockNormalMap();
   const mountainMat = new THREE.MeshStandardMaterial({
+    map: rockDetailMap,
     vertexColors: true,
     normalMap: rockNormalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    roughness: 0.92,
+    normalScale: new THREE.Vector2(1.45, 1.45),
+    roughness: 0.94,
     metalness: 0.03,
   });
 
