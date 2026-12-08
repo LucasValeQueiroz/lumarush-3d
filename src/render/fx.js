@@ -152,7 +152,9 @@ export function createCarEffects(scene) {
   let plasmaCursor = 0;
 
   // 4. Dual live Nitro Afterburner Exhaust Cones (outer cyan plasma + inner white-hot core)
+  const CAR_SCALE = 1.38;
   const afterburnerGroup = new THREE.Group();
+  afterburnerGroup.scale.setScalar(CAR_SCALE);
   afterburnerGroup.visible = false;
   const outerJetGeo = new THREE.ConeGeometry(0.19, 1.75, 12, 1, true);
   outerJetGeo.translate(0, -0.875, 0);
@@ -192,7 +194,7 @@ export function createCarEffects(scene) {
 
   // 5. Persistent dark rubber tire skid marks on asphalt (ring buffer)
   const dummy = new THREE.Object3D();
-  const skidGeo = new THREE.PlaneGeometry(0.32, 1.05);
+  const skidGeo = new THREE.PlaneGeometry(0.44, 1.35);
   skidGeo.rotateX(-Math.PI / 2);
   const skidMat = new THREE.MeshBasicMaterial({
     color: '#0f172a',
@@ -289,10 +291,10 @@ export function createCarEffects(scene) {
       skidAccum += dt;
       if (skidAccum >= 0.025) {
         skidAccum = 0;
-        for (const side of [-0.92, 0.92]) {
-          const wx = carState.x - fx * 1.3 + rx * side;
+        for (const side of [-1.27, 1.27]) {
+          const wx = carState.x - fx * 1.8 + rx * side;
           const wy = carState.y + 0.02;
-          const wz = carState.z - fz * 1.3 + rz * side;
+          const wz = carState.z - fz * 1.8 + rz * side;
           stampSkidMark(wx, wy, wz, visualHeading);
         }
       }
@@ -307,19 +309,19 @@ export function createCarEffects(scene) {
         const sparkColor =
           carState.driftLevel >= 2 ? '#38bdf8' : carState.driftLevel === 1 ? '#facc15' : '#fb923c';
 
-        for (const side of [-0.92, 0.92]) {
-          const wx = carState.x - fx * 1.38 + rx * side;
-          const wy = carState.y + 0.2;
-          const wz = carState.z - fz * 1.38 + rz * side;
+        for (const side of [-1.27, 1.27]) {
+          const wx = carState.x - fx * 1.9 + rx * side;
+          const wy = carState.y + 0.26;
+          const wz = carState.z - fz * 1.9 + rz * side;
 
           spawnSmoke(
-            wx + (Math.random() - 0.5) * 0.25,
-            wy + 0.08,
-            wz + (Math.random() - 0.5) * 0.25,
+            wx + (Math.random() - 0.5) * 0.28,
+            wy + 0.1,
+            wz + (Math.random() - 0.5) * 0.28,
             -fx * 2.6 + (Math.random() - 0.5) * 2.2,
             1.2 + Math.random() * 1.1,
             -fz * 2.6 + (Math.random() - 0.5) * 2.2,
-            0.78 + Math.random() * 0.28,
+            0.98 + Math.random() * 0.34,
             '#e2e8f0',
           );
 
@@ -332,7 +334,7 @@ export function createCarEffects(scene) {
               1.8 + Math.random() * 2.8,
               -fz * 11 + (Math.random() - 0.5) * 5.5,
               sparkColor,
-              0.36 + Math.random() * 0.2,
+              0.42 + Math.random() * 0.24,
             );
           }
         }
@@ -340,9 +342,9 @@ export function createCarEffects(scene) {
 
       // Metallic additive sparks on wall impact
       if (carState.wallHitImpact > 0.22 && carState.wallHitSide) {
-        const side = carState.wallHitSide * 1.08;
+        const side = carState.wallHitSide * 1.49;
         const sx = carState.x + rx * side;
-        const sy = carState.y + 0.5;
+        const sy = carState.y + 0.68;
         const sz = carState.z + rz * side;
         for (let k = 0; k < 3; k++) {
           spawnSpark(
@@ -353,17 +355,17 @@ export function createCarEffects(scene) {
             2.4 + Math.random() * 3.6,
             -fz * 9 - rz * carState.wallHitSide * 4 + (Math.random() - 0.5) * 4,
             '#fde047',
-            0.44,
+            0.52,
           );
         }
       }
 
       // Trailing Nitro plasma glow puffs from dual rear exhausts
       if (carState.boostActive) {
-        for (const ex of [-0.46, 0.46]) {
-          const px = carState.x - fx * 2.35 + rx * ex;
-          const py = carState.y + 0.36;
-          const pz = carState.z - fz * 2.35 + rz * ex;
+        for (const ex of [-0.635, 0.635]) {
+          const px = carState.x - fx * 3.24 + rx * ex;
+          const py = carState.y + 0.5;
+          const pz = carState.z - fz * 3.24 + rz * ex;
           spawnPlasma(
             px,
             py,
@@ -372,7 +374,7 @@ export function createCarEffects(scene) {
             0.3 + Math.random() * 0.6,
             -fz * 13 + (Math.random() - 0.5) * 1.4,
             Math.random() < 0.45 ? '#bae6fd' : '#0ea5e9',
-            0.72 + Math.random() * 0.32,
+            0.92 + Math.random() * 0.36,
           );
         }
       }
@@ -473,13 +475,13 @@ export function createCarEffects(scene) {
     const rx = -fz;
     const rz = fx;
 
-    for (const ex of [-0.46, 0.46]) {
-      const px = carState.x - fx * 2.28 + rx * ex;
-      const py = carState.y + 0.36;
-      const pz = carState.z - fz * 2.28 + rz * ex;
+    for (const ex of [-0.635, 0.635]) {
+      const px = carState.x - fx * 3.15 + rx * ex;
+      const py = carState.y + 0.5;
+      const pz = carState.z - fz * 3.15 + rz * ex;
 
       // Bright incandescent core pop flash
-      spawnPlasma(px, py, pz, -fx * 8, 0.2, -fz * 8, '#fb923c', 1.05);
+      spawnPlasma(px, py, pz, -fx * 8, 0.2, -fz * 8, '#fb923c', 1.32);
       // Hot ember sparks
       for (let k = 0; k < 2; k++) {
         spawnSpark(

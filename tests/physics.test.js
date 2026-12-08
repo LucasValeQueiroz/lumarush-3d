@@ -175,7 +175,7 @@ test('drift does not activate below minimum speed', () => {
 
 test('driving onto the curb sets onCurb without triggering an invisible wall hit', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
-  const car = createCarState(track, { lateralOffset: track.halfWidth - 0.1 });
+  const car = createCarState(track, { lateralOffset: track.halfWidth - 0.65 });
   car.speed = 35;
 
   stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);

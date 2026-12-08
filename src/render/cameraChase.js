@@ -69,21 +69,21 @@ export function createCameraChase(camera) {
       const rZ = fX;
 
       targetPos.set(
-        carState.x + fX * 5.6 + rX * 2.15,
-        carState.y + 1.85,
-        carState.z + fZ * 5.6 + rZ * 2.15,
+        carState.x + fX * 7.4 + rX * 2.85,
+        carState.y + 2.35,
+        carState.z + fZ * 7.4 + rZ * 2.85,
       );
-      targetLook.set(carState.x, carState.y + 0.82, carState.z + fZ * 0.25);
+      targetLook.set(carState.x, carState.y + 1.08, carState.z + fZ * 0.3);
 
       currentPos.copy(targetPos);
       currentLook.copy(targetLook);
       initialized = true;
     } else {
-      const backDist = (isClose ? 6.2 : 9.2) + speedRatio * (isClose ? 1.8 : 2.8) + (isBoosting ? 1.1 : 0);
-      const height = isClose ? 2.8 : 4.2;
-      const lookAhead = isClose ? 12.0 : 15.0;
-      const driftSway = (carState.slipAngle || 0) * 2.4;
-      const lateralSway = -carState.steerInput * Math.min(1, speedRatio) * 1.05 + driftSway;
+      const backDist = (isClose ? 7.4 : 10.6) + speedRatio * (isClose ? 2.0 : 3.0) + (isBoosting ? 1.2 : 0);
+      const height = isClose ? 3.25 : 4.65;
+      const lookAhead = isClose ? 13.0 : 16.0;
+      const driftSway = (carState.slipAngle || 0) * 2.6;
+      const lateralSway = -carState.steerInput * Math.min(1, speedRatio) * 1.15 + driftSway;
 
       targetPos.set(
         carState.x - forwardX * backDist + rightX * lateralSway,
@@ -93,7 +93,7 @@ export function createCameraChase(camera) {
 
       targetLook.set(
         carState.x + forwardX * lookAhead,
-        carState.y + 1.35,
+        carState.y + 1.65,
         carState.z + forwardZ * lookAhead,
       );
 
@@ -130,14 +130,14 @@ export function createCameraChase(camera) {
 
   function updateShowroomOrbit(carState, dt) {
     showroomAngle += dt * 0.34;
-    const radius = 5.9;
+    const radius = 7.8;
     const angle = carState.heading + showroomAngle;
     camera.position.set(
       carState.x + Math.sin(angle) * radius,
-      carState.y + 1.95,
+      carState.y + 2.45,
       carState.z + Math.cos(angle) * radius,
     );
-    camera.lookAt(carState.x, carState.y + 0.78, carState.z);
+    camera.lookAt(carState.x, carState.y + 1.05, carState.z);
     initialized = false;
   }
 

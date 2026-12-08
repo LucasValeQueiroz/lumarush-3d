@@ -218,9 +218,9 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
  * triggers an Asphalt-style TAKEDOWN (wrecks & tumbles the rival, then realigns it!).
  */
 export function resolveCarCollisions(playerState, bots, track = null) {
-  const minDist = 3.05;
+  const minDist = 4.15;
   const minDistSq = minDist * minDist;
-  const maxLane = track ? track.halfWidth - 2.2 : 9.5;
+  const maxLane = track ? track.halfWidth - 2.6 : 9.2;
 
   let bumped = false;
   const takedowns = [];
@@ -321,7 +321,7 @@ export function computeRaceStandings(playerState, bots, player2State = null) {
  * Elastic two-way bump between Player 1 and Player 2 in local Split-Screen mode.
  */
 export function resolvePlayerVsPlayerCollision(p1, p2) {
-  const minDist = 3.05;
+  const minDist = 4.15;
   const dx = p1.x - p2.x;
   const dz = p1.z - p2.z;
   const distSq = dx * dx + dz * dz;
