@@ -20,6 +20,7 @@
 <body>
   <div id="game-root">
     <canvas id="game-canvas" aria-label="LumaRush 3D Race Canvas"></canvas>
+    <div id="speed-lines-overlay" aria-hidden="true"></div>
 
     <!-- In-Race HUD -->
     <header id="hud-top" class="hud-hidden">
@@ -111,8 +112,14 @@
           </div>
         </div>
         <div id="hud-speedometer" class="hud-speedometer">
-          <span id="hud-speed-value">0</span>
+          <div class="hud-speed-top">
+            <span id="hud-gear-badge" class="hud-gear-badge" title="Marcha atual">1</span>
+            <span id="hud-speed-value">0</span>
+          </div>
           <span class="hud-speed-unit">KM/H</span>
+          <div class="hud-rpm-bar" aria-label="RPM">
+            <div id="hud-rpm-fill" class="hud-rpm-fill"></div>
+          </div>
         </div>
       </div>
     </footer>

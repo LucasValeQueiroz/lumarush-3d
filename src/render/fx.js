@@ -462,5 +462,39 @@ export function createCarEffects(scene) {
     }
   }
 
-  return { update, triggerExplosion };
+  /**
+   * Fires hot orange-amber exhaust pop/backfire flashes & embers from both rear tailpipes
+   * in exact sync with CarAudioEngine high-RPM overrun pops & PDK upshift barks.
+   */
+  function triggerBackfire(carState) {
+    const visualHeading = carState.heading + (carState.driftAngle || 0);
+    const fx = Math.sin(visualHeading);
+    const fz = Math.cos(visualHeading);
+    const rx = -fz;
+    const rz = fx;
+
+    for (const ex of [-0.46, 0.46]) {
+      const px = carState.x - fx * 2.28 + rx * ex;
+      const py = carState.y + 0.36;
+      const pz = carState.z - fz * 2.28 + rz * ex;
+
+      // Bright incandescent core pop flash
+      spawnPlasma(px, py, pz, -fx * 8, 0.2, -fz * 8, '#fb923c', 1.05);
+      // Hot ember sparks
+      for (let k = 0; k < 2; k++) {
+        spawnSpark(
+          px,
+          py,
+          pz,
+          -fx * (10 + Math.random() * 5) + (Math.random() - 0.5) * 2.5,
+          0.6 + Math.random() * 1.4,
+          -fz * (10 + Math.random() * 5) + (Math.random() - 0.5) * 2.5,
+          k === 0 ? '#fde047' : '#f97316',
+          0.38,
+        );
+      }
+    }
+  }
+
+  return { update, triggerExplosion, triggerBackfire };
 }
