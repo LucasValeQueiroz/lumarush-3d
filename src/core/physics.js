@@ -31,9 +31,9 @@ export const DEFAULT_CAR_CONFIG = {
   driftMinChargeForBoost: 28,
   driftBaseBoostDuration: 1.15,
   driftMaxBoostDuration: 2.2,
-  // Collision & wall ricochet parameters (matched to 1.55x hero car scale)
-  carHalfWidth: 1.88,        // full visual tire-to-tire half-width
-  carHalfLength: 3.22,       // full front-to-rear bumper half-length
+  // Collision & wall ricochet parameters (matched to 1.70x hero car scale)
+  carHalfWidth: 2.06,        // full visual tire-to-tire half-width
+  carHalfLength: 3.54,       // full front-to-rear bumper half-length
   wallOffset: 1.32,          // matches visual barrier wall distance outside asphalt
   wallMargin: 0.14,          // safety clearance so tires/bumpers never clip wall
   wallRestitution: 0.36,     // proportional elastic bounce on angled wall impacts
@@ -41,7 +41,7 @@ export const DEFAULT_CAR_CONFIG = {
   wallBounceSpeedFactor: 0.03,
   wallSpeedRetention: 0.88,  // retain 88% forward speed on crisp ricochet
   maxChassisRoll: 0.17,      // visual Pixar lean in turns
-  wheelRadius: 0.70,
+  wheelRadius: 0.77,
 };
 
 function normalizeAngle(angle) {
@@ -380,7 +380,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   const roadSurfaceY = proj.y + 0.06;
   state.y += (roadSurfaceY - state.y) * Math.min(1, 18 * safeDt);
 
-  const curbLimit = track.halfWidth - config.carHalfWidth * 0.5;
+  const curbLimit = track.halfWidth - config.carHalfWidth * 0.65;
   state.onCurb = Math.abs(proj.lateralOffset) > curbLimit;
 
   if (state.wallBounceCooldown > 0) {
