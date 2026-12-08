@@ -13,8 +13,8 @@ export const BOT_ROSTER = [
     name: 'Estrela',
     primaryColor: '#ff5c77',
     accentColor: '#fef08a',
-    startT: 0.009,
-    baseLane: -6.8,
+    startT: 0.97,
+    baseLane: -6.2,
     skill: 1.0,
     waveFreq: 0.36,
     wavePhase: 0.4,
@@ -24,8 +24,8 @@ export const BOT_ROSTER = [
     name: 'Pipoca',
     primaryColor: '#facc15',
     accentColor: '#ef4444',
-    startT: 0.015,
-    baseLane: 6.8,
+    startT: 0.98,
+    baseLane: 6.2,
     skill: 0.95,
     waveFreq: 0.31,
     wavePhase: 2.2,
@@ -35,7 +35,7 @@ export const BOT_ROSTER = [
     name: 'Nuvem',
     primaryColor: '#14b8a6',
     accentColor: '#ffffff',
-    startT: 0.021,
+    startT: 0.99,
     baseLane: 0.0,
     skill: 0.90,
     waveFreq: 0.42,
@@ -83,6 +83,7 @@ export function createBotRacers(track) {
       wreckSpinZ: 0,
       respawnBlink: 0,
       progress: spec.startT,
+      crossedStart: spec.startT <= 0.85,
       lap: 1,
       totalLaps: track.laps,
       totalTime: 0,
@@ -96,7 +97,11 @@ export function getRaceDistance(racer) {
   if (racer.finished) {
     return racer.totalLaps + 1 + 1 / (1 + (racer.finishTime ?? racer.totalTime ?? 1));
   }
-  return (racer.lap - 1) + racer.progress;
+  const effectiveProgress =
+    racer.crossedStart === false && racer.progress > 0.85
+      ? racer.progress - 1
+      : racer.progress;
+  return (racer.lap - 1) + effectiveProgress;
 }
 
 /**
@@ -178,7 +183,9 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
   bot.progress = nextT;
 
   if (!bot.finished && prevT > 0.85 && nextT < 0.15) {
-    if (bot.lap >= bot.totalLaps) {
+    if (bot.crossedStart === false) {
+      bot.crossedStart = true;
+    } else if (bot.lap >= bot.totalLaps) {
       bot.finished = true;
       bot.finishTime = bot.totalTime;
     } else {
@@ -218,9 +225,9 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
  * triggers an Asphalt-style TAKEDOWN (wrecks & tumbles the rival, then realigns it!).
  */
 export function resolveCarCollisions(playerState, bots, track = null) {
-  const minDist = 4.15;
+  const minDist = 4.65;
   const minDistSq = minDist * minDist;
-  const maxLane = track ? track.halfWidth - 2.6 : 9.2;
+  const maxLane = track ? track.halfWidth - 2.9 : 9.0;
 
   let bumped = false;
   const takedowns = [];
@@ -321,7 +328,7 @@ export function computeRaceStandings(playerState, bots, player2State = null) {
  * Elastic two-way bump between Player 1 and Player 2 in local Split-Screen mode.
  */
 export function resolvePlayerVsPlayerCollision(p1, p2) {
-  const minDist = 4.15;
+  const minDist = 4.65;
   const dx = p1.x - p2.x;
   const dz = p1.z - p2.z;
   const distSq = dx * dx + dz * dz;

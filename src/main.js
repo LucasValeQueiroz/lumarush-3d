@@ -446,8 +446,8 @@ async function runVoiceIntro(fullIntro = true, startCountdownAfter = true) {
 function startNewRace(fullIntro = true) {
   audio.unlock();
   const split = isSplitScreen();
-  carState = createCarState(track, { lateralOffset: split ? -3.4 : 0 });
-  carStateP2 = createCarState(track, { lateralOffset: 3.4 });
+  carState = createCarState(track, { lateralOffset: split ? -3.8 : 0 });
+  carStateP2 = createCarState(track, { lateralOffset: 3.8 });
   bots = createBotRacers(track);
 
   carMesh.syncFromState(carState, true);
