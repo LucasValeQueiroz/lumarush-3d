@@ -76,10 +76,25 @@ export function buildTrackMesh(track) {
   rightCurb.receiveShadow = true;
   group.add(leftCurb, rightCurb);
 
-  // 3. Colorful low Pixar-style barriers tucked snugly against outer curb edge
-  const leftBarrier = buildBarrierWall(samples, -(track.halfWidth + 1.32), '#38bdf8');
-  const rightBarrier = buildBarrierWall(samples, track.halfWidth + 1.32, '#ff6b6b');
-  group.add(leftBarrier, rightBarrier);
+  // 3. Realistic Double-Tier Corrugated Armco Steel Guardrails + I-Beam Posts + Reflectors
+  const armcoRepeatX = Math.round(track.totalLength / 4.5);
+  const armcoTex = createArmcoSteelTexture();
+  armcoTex.repeat.set(armcoRepeatX, 1);
+  const armcoNormalMap = createArmcoNormalMap();
+  armcoNormalMap.repeat.set(armcoRepeatX, 1);
+
+  const armcoMat = new THREE.MeshStandardMaterial({
+    map: armcoTex,
+    normalMap: armcoNormalMap,
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    metalness: 0.76,
+    roughness: 0.34,
+    side: THREE.DoubleSide,
+  });
+
+  const leftGuardrail = buildArmcoGuardrailSystem(samples, -(track.halfWidth + 1.38), -1, armcoMat);
+  const rightGuardrail = buildArmcoGuardrailSystem(samples, track.halfWidth + 1.38, 1, armcoMat);
+  group.add(leftGuardrail, rightGuardrail);
 
   // 4. Start / Finish checkered strip & LUMAIRAM arch
   const startSample = samples[0];
@@ -96,10 +111,13 @@ export function buildTrackMesh(track) {
     roadTex.anisotropy = value;
     curbTex.anisotropy = value;
     curbNormalMap.anisotropy = value;
+    armcoTex.anisotropy = value;
+    armcoNormalMap.anisotropy = value;
     normalMap.anisotropy = value;
     roughnessMap.anisotropy = value;
     roadTex.needsUpdate = true;
     curbTex.needsUpdate = true;
+    armcoTex.needsUpdate = true;
   };
 
   group.userData.setPbrEnabled = (enabled) => {
@@ -109,6 +127,8 @@ export function buildTrackMesh(track) {
     roadMat.needsUpdate = true;
     curbMat.normalMap = enabled ? curbNormalMap : null;
     curbMat.needsUpdate = true;
+    armcoMat.normalMap = enabled ? armcoNormalMap : null;
+    armcoMat.needsUpdate = true;
   };
 
   group.userData.updateAnimations = (dt) => {
@@ -191,44 +211,241 @@ function buildRibbonMesh(samples, leftOffset, rightOffset, yOffset, material) {
   return new THREE.Mesh(geo, material);
 }
 
-function buildBarrierWall(samples, lateralOffset, colorHex) {
+/**
+ * Builds a realistic FIA / Nürburgring double-tier corrugated Armco galvanized steel
+ * guardrail system with a concrete foundation plinth, GPU-instanced steel I-beam
+ * support posts, and glowing roadside safety reflectors.
+ */
+function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
+  const railGroup = new THREE.Group();
   const n = samples.length;
-  const height = 0.95;
-  const positions = [];
-  const indices = [];
+
+  // 1. Concrete safety base plinth extending below meadow ground (-0.55) so hills never float
+  const plinthPos = [];
+  const plinthIdx = [];
+  for (let i = 0; i <= n; i++) {
+    const s = samples[i % n];
+    const x = s.x + s.rx * (lateralOffset + sideSign * 0.04);
+    const z = s.z + s.rz * (lateralOffset + sideSign * 0.04);
+    const y0 = Math.min(-0.55, s.y - 0.65);
+    const y1 = s.y + 0.24;
+    plinthPos.push(x, y0, z, x, y1, z);
+    if (i < n) {
+      const b = i * 2;
+      plinthIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+  }
+  const plinthGeo = new THREE.BufferGeometry();
+  plinthGeo.setAttribute('position', new THREE.Float32BufferAttribute(plinthPos, 3));
+  plinthGeo.setIndex(plinthIdx);
+  plinthGeo.computeVertexNormals();
+  const plinthMesh = new THREE.Mesh(
+    plinthGeo,
+    new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.92, side: THREE.DoubleSide }),
+  );
+  plinthMesh.receiveShadow = true;
+  railGroup.add(plinthMesh);
+
+  // 2. Sculpted 3D Double-Tier W-Beam Corrugated Armco Steel Rail (y = 0.24 .. 1.04)
+  const railProfile = [
+    { dy: 0.24, dn: 0.0, v: 0.0 },
+    { dy: 0.34, dn: -0.09, v: 0.14 },
+    { dy: 0.44, dn: 0.02, v: 0.28 },
+    { dy: 0.54, dn: -0.09, v: 0.42 },
+    { dy: 0.62, dn: 0.03, v: 0.52 },
+    { dy: 0.72, dn: -0.09, v: 0.66 },
+    { dy: 0.84, dn: 0.02, v: 0.8 },
+    { dy: 0.96, dn: -0.09, v: 0.93 },
+    { dy: 1.03, dn: 0.05, v: 1.0 },
+  ];
+  const stride = railProfile.length;
+  const railPos = [];
+  const railUv = [];
+  const railIdx = [];
 
   for (let i = 0; i <= n; i++) {
     const s = samples[i % n];
-    const x = s.x + s.rx * lateralOffset;
-    const z = s.z + s.rz * lateralOffset;
-    // Extend barrier foundation all the way below meadow ground (-0.55) so elevated hills never float!
-    const y0 = Math.min(-0.55, s.y - 0.65);
-    const y1 = s.y + height;
-
-    positions.push(x, y0, z, x, y1, z);
+    const u = i / n;
+    for (let p = 0; p < stride; p++) {
+      const pt = railProfile[p];
+      const off = lateralOffset + sideSign * pt.dn;
+      railPos.push(s.x + s.rx * off, s.y + pt.dy, s.z + s.rz * off);
+      railUv.push(u, pt.v);
+    }
     if (i < n) {
-      const base = i * 2;
-      indices.push(base, base + 1, base + 2);
-      indices.push(base + 1, base + 3, base + 2);
+      const base = i * stride;
+      for (let p = 0; p < stride - 1; p++) {
+        railIdx.push(base + p, base + p + 1, base + stride + p);
+        railIdx.push(base + p + 1, base + stride + p + 1, base + stride + p);
+      }
     }
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
+  const railGeo = new THREE.BufferGeometry();
+  railGeo.setAttribute('position', new THREE.Float32BufferAttribute(railPos, 3));
+  railGeo.setAttribute('uv', new THREE.Float32BufferAttribute(railUv, 2));
+  railGeo.setIndex(railIdx);
+  railGeo.computeVertexNormals();
+  const railMesh = new THREE.Mesh(railGeo, armcoMat);
+  railMesh.castShadow = true;
+  railMesh.receiveShadow = true;
+  railGroup.add(railMesh);
 
-  const mat = new THREE.MeshStandardMaterial({
-    color: colorHex,
-    roughness: 0.45,
-    metalness: 0.1,
-    side: THREE.DoubleSide,
+  // 3. GPU-Instanced Steel I-Beam Support Posts + Safety Reflectors along outer rail face
+  const postStep = 2;
+  const postCount = Math.floor(n / postStep);
+  const postGeo = new THREE.BoxGeometry(0.14, 1.32, 0.16);
+  const postMat = new THREE.MeshStandardMaterial({
+    color: '#475569',
+    metalness: 0.72,
+    roughness: 0.42,
   });
+  const postsInst = new THREE.InstancedMesh(postGeo, postMat, postCount);
+  postsInst.castShadow = true;
+  postsInst.receiveShadow = true;
 
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  const reflCount = Math.ceil(postCount / 2);
+  const reflGeo = new THREE.BoxGeometry(0.08, 0.12, 0.22);
+  const reflMat = new THREE.MeshStandardMaterial({
+    color: sideSign > 0 ? '#ef4444' : '#f8fafc',
+    emissive: sideSign > 0 ? '#dc2626' : '#facc15',
+    emissiveIntensity: 0.65,
+    roughness: 0.2,
+  });
+  const reflInst = new THREE.InstancedMesh(reflGeo, reflMat, reflCount);
+
+  const dummy = new THREE.Object3D();
+  let pIdx = 0;
+  let rIdx = 0;
+  for (let i = 0; i < n && pIdx < postCount; i += postStep) {
+    const s = samples[i];
+    const yaw = Math.atan2(s.tx, s.tz);
+    const px = s.x + s.rx * (lateralOffset + sideSign * 0.14);
+    const pz = s.z + s.rz * (lateralOffset + sideSign * 0.14);
+
+    dummy.position.set(px, s.y + 0.44, pz);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    postsInst.setMatrixAt(pIdx, dummy.matrix);
+
+    if (pIdx % 2 === 0 && rIdx < reflCount) {
+      const rx = s.x + s.rx * (lateralOffset - sideSign * 0.04);
+      const rz = s.z + s.rz * (lateralOffset - sideSign * 0.04);
+      dummy.position.set(rx, s.y + 1.07, rz);
+      dummy.updateMatrix();
+      reflInst.setMatrixAt(rIdx, dummy.matrix);
+      rIdx++;
+    }
+    pIdx++;
+  }
+  postsInst.instanceMatrix.needsUpdate = true;
+  reflInst.instanceMatrix.needsUpdate = true;
+  railGroup.add(postsInst, reflInst);
+
+  return railGroup;
+}
+
+function createArmcoSteelTexture() {
+  const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, '#9aa5b1');
+  grad.addColorStop(0.16, '#cfd8e3');
+  grad.addColorStop(0.3, '#8894a2');
+  grad.addColorStop(0.45, '#d5dee8');
+  grad.addColorStop(0.54, '#3d4754');
+  grad.addColorStop(0.66, '#d2dbe6');
+  grad.addColorStop(0.8, '#8a96a4');
+  grad.addColorStop(0.94, '#d8e1eb');
+  grad.addColorStop(1.0, '#7c8796');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  for (let i = 0; i < 900; i++) {
+    const x = (i * 41) % w;
+    const y = (i * 83) % h;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)';
+    ctx.fillRect(x, y, 16 + (i % 24), 1);
+  }
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+  ctx.fillRect(w - 6, 0, 4, h);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.fillRect(w - 2, 0, 2, h);
+
+  for (const by of [36, 76, 114, 166, 206, 238]) {
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(w - 14, by, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(w - 14.8, by - 0.8, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+  ctx.fillRect(42, 162, 68, 12);
+  ctx.fillRect(145, 72, 54, 10);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createArmcoNormalMap() {
+  const w = 128;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const data = img.data;
+
+  const hf = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const v = y / h;
+    const wave = Math.sin(v * Math.PI * 6) * 0.45;
+    const gap = Math.abs(v - 0.52) < 0.04 ? -0.9 : 0;
+    for (let x = 0; x < w; x++) {
+      const seam = x > w - 4 ? -0.7 : 0;
+      const brush = ((Math.sin(x * 3.1 + y * 47.3) * 43758.5) % 1) * 0.08;
+      hf[y * w + x] = wave + gap + seam + brush;
+    }
+  }
+
+  const strength = 2.0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const xm = (x - 1 + w) % w;
+      const xp = (x + 1) % w;
+      const ym = Math.max(0, y - 1);
+      const yp = Math.min(h - 1, y + 1);
+      const dx = (hf[y * w + xp] - hf[y * w + xm]) * strength;
+      const dy = (hf[yp * w + x] - hf[ym * w + x]) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
 }
 
 function buildStartArch(track, s) {
