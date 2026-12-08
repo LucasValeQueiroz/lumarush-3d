@@ -31,8 +31,9 @@ export function createGameScene(canvas, track) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#66c2ff');
-  scene.fog = new THREE.FogExp2('#b8e6ff', 0.00175);
+  scene.background = new THREE.Color('#2d8cf0');
+  // Crisp azure aerial perspective starting far behind the track (zero milky haze!)
+  scene.fog = new THREE.Fog('#9cd8ff', 250, 880);
 
   const camera = new THREE.PerspectiveCamera(
     64,
@@ -150,14 +151,14 @@ export function createGameScene(canvas, track) {
   const envRT = pmremGenerator.fromScene(envScene, 0.025);
   pmremGenerator.dispose();
 
-  // 7. Post-processing composer (active in ULTRA FORZA mode)
+  // 7. Post-processing composer (active in ULTRA FORZA mode — high threshold keeps sky crisp!)
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.26,
-    0.45,
-    1.05,
+    0.22,
+    0.4,
+    1.18,
   );
   composer.addPass(renderPass);
   composer.addPass(bloomPass);
@@ -168,9 +169,10 @@ export function createGameScene(canvas, track) {
   function updateWorld(dt, carX, carZ) {
     elapsed += dt;
 
-    // Keep skydome centered on player so horizon never clips
+    // Keep skydome & radiant sun centered relative to player (visible in upper-right blue sky!)
     skyDome.position.set(carX, 0, carZ);
     physicalSky.position.set(carX, 0, carZ);
+    sunGroup.position.set(carX + 115, 112, carZ + 330);
     grassField.update(dt);
 
     // Follow player with directional shadow camera
@@ -228,13 +230,13 @@ export function createGameScene(canvas, track) {
     }
     renderer.shadowMap.needsUpdate = true;
 
-    // Reflections (PMREM), physical Rayleigh Sky, 3D grass density & detail foliage toggle
+    // Reflections (PMREM), crisp vibrant Pixar/Forza blue sky + golden sun, 3D grass & foliage
     scene.environment = preset.envMap ? envRT.texture : null;
-    physicalSky.visible = Boolean(preset.physicalSky);
-    skyDome.visible = !preset.physicalSky;
-    sunGroup.visible = !preset.physicalSky;
-    renderer.toneMappingExposure = preset.physicalSky ? 0.78 : 1.14;
-    sunLight.intensity = preset.physicalSky ? 2.55 : 2.05;
+    physicalSky.visible = false;
+    skyDome.visible = true;
+    sunGroup.visible = true;
+    renderer.toneMappingExposure = 1.02;
+    sunLight.intensity = preset.envMap ? 2.35 : 2.05;
     detailFoliageGroup.visible = preset.foliageDetail !== false;
     grassField.setGrassCount(preset.grassCount ?? 0);
 
@@ -250,9 +252,10 @@ export function createGameScene(canvas, track) {
       trackMesh.userData.setPbrEnabled(Boolean(preset.pbrRoad));
     }
 
-    // Ultra Forza Bloom post-processing
+    // Ultra Forza Bloom post-processing (subtle, only on true emissives — never blurs the sky!)
     bloomEnabled = Boolean(preset.bloom);
-    bloomPass.strength = preset.bloomStrength ?? 0.42;
+    bloomPass.strength = Math.min(0.24, preset.bloomStrength ?? 0.22);
+    bloomPass.threshold = 1.18;
     composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
   }
@@ -355,25 +358,75 @@ function createAutomotiveEnvDome() {
 
 function createSkyDome() {
   const canvas = document.createElement('canvas');
-  canvas.width = 32;
-  canvas.height = 512;
+  canvas.width = 2048;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
 
-  const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#1d7cf2');   // Deep Pixar zenith blue
-  grad.addColorStop(0.32, '#4fb8ff');  // Bright daylight sky
-  grad.addColorStop(0.47, '#a8e3ff');  // Soft horizon cyan
-  grad.addColorStop(0.52, '#fff1cc');  // Warm golden Pixar horizon glow
-  grad.addColorStop(0.58, '#8ed973');  // Ground-side blend
-  grad.addColorStop(1.0, '#5ec248');
-
+  // 1. Vibrant Pixar / Forza Horizon Mediterranean blue sky gradient (zero grey blur!)
+  const grad = ctx.createLinearGradient(0, 0, 0, 1024);
+  grad.addColorStop(0.0, '#0a4cc4');   // Rich cobalt zenith
+  grad.addColorStop(0.18, '#1973e8');  // Deep vibrant blue
+  grad.addColorStop(0.36, '#48a9ff');  // Bright summer sky blue
+  grad.addColorStop(0.47, '#99dcff');  // Clean crisp horizon azure
+  grad.addColorStop(0.505, '#d6f2ff'); // Subtle sunlit horizon band
+  grad.addColorStop(0.54, '#7cd168');  // Ground-side blend
+  grad.addColorStop(1.0, '#4ca83e');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 32, 512);
+  ctx.fillRect(0, 0, 2048, 1024);
+
+  // 2. High-altitude wispy cirrus cloud streaks across upper sky
+  ctx.save();
+  for (let i = 0; i < 28; i++) {
+    const cx = ((i * 211 + 83) % 2048);
+    const cy = 125 + ((i * 53) % 165);
+    const rx = 95 + (i % 5) * 42;
+    const ry = 10 + (i % 3) * 6;
+    const g = ctx.createRadialGradient(cx, cy, ry * 0.2, cx, cy, rx);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
+    g.addColorStop(0.6, 'rgba(232, 246, 255, 0.12)');
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, ((i % 7) - 3) * 0.04, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 3. Soft distant cumulus cloud banks encircling the valley horizon (360°)
+  for (let b = 0; b < 22; b++) {
+    const bx = (b / 22) * 2048 + ((b * 37) % 55);
+    const by = 438 + ((b * 19) % 34);
+    const puffCount = 5 + (b % 4);
+    for (let p = 0; p < puffCount; p++) {
+      const px = (bx + (p - puffCount / 2) * 34 + 2048) % 2048;
+      const py = by - Math.sin((p / Math.max(1, puffCount - 1)) * Math.PI) * (24 + (b % 3) * 10);
+      const r = 34 + ((b + p * 7) % 24);
+
+      // Soft blue-grey cloud belly shadow
+      const shadeGrad = ctx.createRadialGradient(px, py + r * 0.28, r * 0.1, px, py + r * 0.28, r);
+      shadeGrad.addColorStop(0, 'rgba(176, 212, 245, 0.55)');
+      shadeGrad.addColorStop(1, 'rgba(176, 212, 245, 0)');
+      ctx.fillStyle = shadeGrad;
+      ctx.beginPath();
+      ctx.arc(px, py + r * 0.28, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sunlit crisp white cumulus top
+      const topGrad = ctx.createRadialGradient(px - r * 0.15, py - r * 0.15, r * 0.1, px, py, r);
+      topGrad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+      topGrad.addColorStop(0.65, 'rgba(244, 250, 255, 0.55)');
+      topGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = topGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
 
-  const geo = new THREE.SphereGeometry(520, 24, 18);
+  const geo = new THREE.SphereGeometry(560, 32, 24);
   const mat = new THREE.MeshBasicMaterial({
     map: tex,
     side: THREE.BackSide,
@@ -386,20 +439,32 @@ function createSkyDome() {
 function createStylizedSun() {
   const group = new THREE.Group();
 
-  const core = new THREE.Mesh(
-    new THREE.SphereGeometry(18, 16, 16),
-    new THREE.MeshBasicMaterial({ color: '#fff9db', fog: false }),
-  );
-  const halo = new THREE.Mesh(
-    new THREE.SphereGeometry(28, 16, 16),
-    new THREE.MeshBasicMaterial({
-      color: '#fde047',
+  // Soft radial golden sun-corona billboard (crisp sun disc + gentle warm rays, zero blur blowout)
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 14, 128, 128, 124);
+  g.addColorStop(0.0, 'rgba(255, 253, 232, 1.0)');
+  g.addColorStop(0.22, 'rgba(255, 242, 168, 0.95)');
+  g.addColorStop(0.42, 'rgba(253, 224, 71, 0.36)');
+  g.addColorStop(0.72, 'rgba(251, 191, 36, 0.1)');
+  g.addColorStop(1.0, 'rgba(251, 191, 36, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const sunTex = new THREE.CanvasTexture(canvas);
+  sunTex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: sunTex,
       transparent: true,
-      opacity: 0.28,
+      depthWrite: false,
       fog: false,
     }),
   );
-  group.add(core, halo);
+  sprite.scale.set(115, 115, 1);
+  group.add(sprite);
   return group;
 }
 
@@ -655,40 +720,59 @@ function addLushVegetation(scene, detailGroup, track) {
 }
 
 function addFluffyClouds(scene) {
-  const cloudMat = new THREE.MeshStandardMaterial({
+  // Dual-tone Pixar cumulus cloud materials (sunlit white crown + soft sky-blue belly, immune to fog)
+  const cloudTopMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    emissive: '#f0f9ff',
-    emissiveIntensity: 0.45,
-    roughness: 0.95,
+    emissive: '#e0f2fe',
+    emissiveIntensity: 0.28,
+    roughness: 0.92,
     metalness: 0.0,
+    fog: false,
   });
-  const puffGeo = new THREE.SphereGeometry(5.5, 12, 10);
+  const cloudBellyMat = new THREE.MeshStandardMaterial({
+    color: '#cce5ff',
+    emissive: '#93c5fd',
+    emissiveIntensity: 0.16,
+    roughness: 0.96,
+    metalness: 0.0,
+    fog: false,
+  });
+  const puffGeo = new THREE.SphereGeometry(6.2, 14, 12);
 
   const cloudDefs = [
-    { pos: [-55, 52, 40], scale: 1.15, speed: 1.4 },
-    { pos: [70, 58, 155], scale: 1.35, speed: 1.1 },
-    { pos: [190, 54, 65], scale: 1.1, speed: 1.6 },
-    { pos: [155, 62, -95], scale: 1.25, speed: 1.2 },
-    { pos: [20, 52, -145], scale: 1.05, speed: 1.5 },
-    { pos: [-95, 56, -50], scale: 1.2, speed: 1.3 },
-    { pos: [90, 66, 15], scale: 1.4, speed: 0.95 },
-    { pos: [-160, 60, 120], scale: 1.3, speed: 1.25 },
+    { pos: [-75, 62, 55], scale: 1.35, speed: 1.4 },
+    { pos: [65, 68, 170], scale: 1.65, speed: 1.1 },
+    { pos: [215, 64, 80], scale: 1.4, speed: 1.6 },
+    { pos: [170, 74, -105], scale: 1.55, speed: 1.2 },
+    { pos: [20, 62, -165], scale: 1.3, speed: 1.5 },
+    { pos: [-115, 66, -65], scale: 1.5, speed: 1.3 },
+    { pos: [95, 78, 15], scale: 1.7, speed: 0.95 },
+    { pos: [-175, 70, 135], scale: 1.55, speed: 1.25 },
+    { pos: [145, 72, 225], scale: 1.8, speed: 1.05 },
+    { pos: [-15, 76, 240], scale: 1.6, speed: 1.15 },
+    { pos: [260, 72, -35], scale: 1.75, speed: 1.3 },
+    { pos: [-210, 68, -140], scale: 1.5, speed: 1.2 },
+    { pos: [110, 84, -210], scale: 1.65, speed: 1.0 },
+    { pos: [-90, 82, 185], scale: 1.45, speed: 1.35 },
   ];
 
   const clouds = [];
   for (const def of cloudDefs) {
     const cloud = new THREE.Group();
-    const offsets = [
-      [0, 0, 0, 1.15],
-      [5.4, -0.7, 0.8, 0.88],
-      [-5.2, -0.6, -0.6, 0.92],
-      [2.1, 2.2, -0.9, 0.8],
-      [-2.3, 1.7, 1.1, 0.72],
+    const puffs = [
+      { ox: 0, oy: 1.4, oz: 0, sc: 1.22, top: true },
+      { ox: 5.8, oy: 0.3, oz: 0.8, sc: 0.95, top: true },
+      { ox: -5.6, oy: 0.4, oz: -0.7, sc: 0.98, top: true },
+      { ox: 2.4, oy: 3.1, oz: -0.8, sc: 0.88, top: true },
+      { ox: -2.6, oy: 2.5, oz: 1.1, sc: 0.82, top: true },
+      { ox: 0.5, oy: -1.6, oz: 0.2, sc: 1.18, top: false },
+      { ox: -4.2, oy: -1.4, oz: -0.3, sc: 0.9, top: false },
+      { ox: 4.5, oy: -1.3, oz: 0.4, sc: 0.88, top: false },
     ];
-    for (const [ox, oy, oz, sc] of offsets) {
-      const puff = new THREE.Mesh(puffGeo, cloudMat);
-      puff.position.set(ox, oy, oz);
-      puff.scale.set(sc * 1.25, sc * 0.78, sc);
+    for (const p of puffs) {
+      const puff = new THREE.Mesh(puffGeo, p.top ? cloudTopMat : cloudBellyMat);
+      puff.position.set(p.ox, p.oy, p.oz);
+      puff.scale.set(p.sc * 1.35, p.sc * 0.72, p.sc);
       cloud.add(puff);
     }
     cloud.position.set(...def.pos);
