@@ -9,12 +9,12 @@ import * as THREE from 'three';
  */
 
 const SPECIES_CONFIG = {
-  pine: { preset: 'Pine Small', targetHeight: 15.0, seed: 4201, leafTint: null },
-  oak: { preset: 'Oak Small', targetHeight: 11.8, seed: 7319, leafTint: null },
-  ash: { preset: 'Ash Small', targetHeight: 12.4, seed: 5183, leafTint: null },
-  ipe: { preset: 'Aspen Small', targetHeight: 11.2, seed: 9103, leafTint: '#facc15' },
-  sakura: { preset: 'Aspen Small', targetHeight: 10.8, seed: 6247, leafTint: '#f9a8d4' },
-  bush: { preset: 'Bush 1', targetHeight: 2.8, seed: 3011, leafTint: null },
+  pine: { preset: 'Pine Medium', targetHeight: 17.5, seed: 4201, leafTint: '#3f7d3c', emissive: '#1b4720' },
+  oak: { preset: 'Oak Medium', targetHeight: 13.5, seed: 7319, leafTint: '#4d963e', emissive: '#225426' },
+  ash: { preset: 'Ash Medium', targetHeight: 14.0, seed: 5183, leafTint: '#59a642', emissive: '#265c29' },
+  ipe: { preset: 'Aspen Medium', targetHeight: 12.6, seed: 9103, leafTint: '#facc15', emissive: '#ca8a04' },
+  sakura: { preset: 'Aspen Medium', targetHeight: 12.2, seed: 6247, leafTint: '#f9a8d4', emissive: '#db2777' },
+  bush: { preset: 'Bush 2', targetHeight: 3.1, seed: 3011, leafTint: '#48963c', emissive: '#1e4d23' },
 };
 
 /**
@@ -42,13 +42,13 @@ export async function buildEzTreeForest(placements) {
     const tree = new Tree();
     tree.loadPreset(cfg.preset);
     tree.options.seed = cfg.seed;
-    // Fuller, lusher sunlit leaf clusters while keeping GPU instancing fast (40+ FPS!)
+    // Dense, lush, sunlit full canopies while keeping GPU instancing blazing fast!
     if (tree.options.leaves) {
       if (typeof tree.options.leaves.count === 'number') {
-        tree.options.leaves.count = Math.min(tree.options.leaves.count, 24);
+        tree.options.leaves.count = Math.min(36, Math.max(tree.options.leaves.count, 26));
       }
       if (typeof tree.options.leaves.size === 'number') {
-        tree.options.leaves.size *= 1.42;
+        tree.options.leaves.size *= 1.65;
       }
     }
     tree.generate();
@@ -74,16 +74,11 @@ export async function buildEzTreeForest(placements) {
 
       const isLeaf = obj === tree.leavesMesh || /leaf|leaves/i.test(obj.name || '');
       if (isLeaf && !Array.isArray(mat)) {
-        if (cfg.leafTint) {
-          mat.color = new THREE.Color(cfg.leafTint);
-          mat.emissive = new THREE.Color(cfg.leafTint);
-          mat.emissiveIntensity = 0.28;
-        } else {
-          // Subtle sunlit foliage subsurface-scattering lift so canopies look lush & vibrant
-          mat.emissive = new THREE.Color('#1d4d26');
-          mat.emissiveIntensity = 0.26;
-        }
-        mat.alphaTest = 0.36;
+        mat.color = new THREE.Color(cfg.leafTint);
+        mat.emissive = new THREE.Color(cfg.emissive);
+        mat.emissiveIntensity = species === 'ipe' || species === 'sakura' ? 0.36 : 0.28;
+        mat.roughness = 0.72;
+        mat.alphaTest = 0.32;
         mat.side = THREE.DoubleSide;
       }
 

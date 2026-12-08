@@ -697,6 +697,38 @@ export function addPixarVegetation(scene, detailGroup, track) {
         rotY,
         species: ezSpecies,
       });
+
+      // Add a lush second & third deep-forest woodland layer behind the roadside trees
+      // (zero extra draw calls thanks to GPU InstancedMesh!)
+      const deepDist1 = dist + 14 + (hash % 7) * 3.2;
+      const dx1 = s.x + s.rx * side * deepDist1 + s.tx * ((hash % 5) - 2) * 3.5;
+      const dz1 = s.z + s.rz * side * deepDist1 + s.tz * ((hash % 5) - 2) * 3.5;
+      if (!isNearTrack(track, dx1, dz1, track.halfWidth + 14)) {
+        ezPlacements.push({
+          x: dx1,
+          y: GROUND_Y - 0.1,
+          z: dz1,
+          scale: scale * (1.06 + (hash % 4) * 0.1),
+          rotY: rotY + 2.1,
+          species: hash % 3 === 0 ? 'pine' : hash % 3 === 1 ? 'oak' : 'ash',
+        });
+      }
+
+      if (i % 12 === 0) {
+        const deepDist2 = dist + 34 + (hash % 9) * 4.0;
+        const dx2 = s.x + s.rx * side * deepDist2;
+        const dz2 = s.z + s.rz * side * deepDist2;
+        if (!isNearTrack(track, dx2, dz2, track.halfWidth + 22)) {
+          ezPlacements.push({
+            x: dx2,
+            y: GROUND_Y - 0.1,
+            z: dz2,
+            scale: 1.15 + (hash % 5) * 0.12,
+            rotY: rotY + 4.0,
+            species: hash % 2 === 0 ? 'pine' : 'oak',
+          });
+        }
+      }
     }
   }
 

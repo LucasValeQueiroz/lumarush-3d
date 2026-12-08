@@ -10,6 +10,7 @@ import {
   addValleyLandmarks,
 } from './worldArt.js';
 import { createGrassField } from './grassField.js';
+import { createLivingFauna } from './fauna.js';
 
 /**
  * Sets up the Pixar-inspired sunny daylight Three.js scene:
@@ -122,8 +123,11 @@ export function createGameScene(canvas, track) {
   // 5. Landmarks (reflective turquoise lake, LUMAIRAM grandstands, spinning windmill, birds)
   const landmarks = addValleyLandmarks(scene, detailFoliageGroup, track);
 
-  // 5b. Scalable wind-animated 3D grass field (0 in Potato/Low -> 3,500 GTX 1050 Ti -> 14,000 ULTRA RTX)
+  // 5b. Scalable wind-animated 3D grass field (0 in Potato/Low -> 8,000 GTX 1050 Ti -> 36,000 ULTRA RTX)
   const grassField = createGrassField(scene, track);
+
+  // 5c. Living Valley Fauna (sculpted soaring alpine birds, fluttering butterflies & lake koi)
+  const fauna = createLivingFauna(scene, detailFoliageGroup, track);
 
   // 6. Animated drifting clouds & festive hot-air balloons
   const clouds = addFluffyClouds(scene);
@@ -235,10 +239,11 @@ export function createGameScene(canvas, track) {
       b.mesh.rotation.y += dt * 0.12;
     }
 
-    // Spinning windmill blades & soaring valley birds
+    // Spinning windmill blades, soaring valley birds, butterflies & koi
     if (landmarks.windmillBlades) {
       landmarks.windmillBlades.rotation.z -= dt * 0.85;
     }
+    fauna.update(elapsed);
     for (const bird of landmarks.birds) {
       const a = elapsed * bird.speed + bird.phase;
       bird.mesh.position.set(
