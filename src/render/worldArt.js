@@ -5,6 +5,7 @@ import {
   createPineBoughTexture,
   createRockTexture,
 } from './foliageTextures.js';
+import { buildEzTreeForest } from './ezTreeFlora.js';
 
 /**
  * Rich Pixar / Forza Horizon-inspired procedural world art for Sunny Valley:
@@ -586,7 +587,11 @@ export function addPixarVegetation(scene, detailGroup, track) {
     sakura: new THREE.MeshStandardMaterial({ color: '#be123c', roughness: 0.85 }),
   };
 
-  // 1. Rich AAA volumetric forest (curved bark trunks, spherical-normal leaf clouds & 7-tier pines)
+  // 1. Rich AAA volumetric forest (instant procedural fallback -> upgraded seamlessly to @dgreenheck/ez-tree!)
+  const proceduralTreesGroup = new THREE.Group();
+  scene.add(proceduralTreesGroup);
+  const ezPlacements = [];
+
   const treeStep = 6;
   for (let i = 0; i < track.samples.length; i += treeStep) {
     const s = track.samples[i];
@@ -601,8 +606,11 @@ export function addPixarVegetation(scene, detailGroup, track) {
       const tree = new THREE.Group();
       const speciesRoll = (i + (side > 0 ? 2 : 0)) % 9;
       const scale = 0.92 + (hash % 6) * 0.14;
+      const rotY = hash * 0.65;
+      let ezSpecies = 'oak';
 
       if (speciesRoll === 0 || speciesRoll === 3 || speciesRoll === 6) {
+        ezSpecies = 'pine';
         // 7-tier dense Alpine Pine with staggered jagged evergreen boughs
         const trunk = new THREE.Mesh(pineTrunkGeo, pineTrunkMat);
         trunk.position.y = 3.8;
@@ -620,9 +628,14 @@ export function addPixarVegetation(scene, detailGroup, track) {
           tree.add(cone);
         }
       } else {
-        // Volumetric AAA Oak or Blossom Tree (Ipê Amarelo / Coral Sakura)
+        // Volumetric AAA Oak, Ash, or Blossom Tree (Ipê Amarelo / Coral Sakura)
         const isBlossom = speciesRoll === 8;
         const blossomIdx = hash % blossomLeafMats.length;
+        ezSpecies = isBlossom
+          ? (blossomIdx === 0 ? 'ipe' : 'sakura')
+          : speciesRoll % 2 === 1
+            ? 'ash'
+            : 'oak';
         const leafMat = isBlossom
           ? blossomLeafMats[blossomIdx]
           : oakLeafMats[hash % oakLeafMats.length];
@@ -673,9 +686,30 @@ export function addPixarVegetation(scene, detailGroup, track) {
       // Always plant firmly in the meadow ground (never float beside elevated track hills!)
       tree.position.set(tx, GROUND_Y - 0.12, tz);
       tree.scale.setScalar(scale);
-      tree.rotation.y = hash * 0.65;
-      scene.add(tree);
+      tree.rotation.y = rotY;
+      proceduralTreesGroup.add(tree);
+
+      ezPlacements.push({
+        x: tx,
+        y: GROUND_Y - 0.08,
+        z: tz,
+        scale,
+        rotY,
+        species: ezSpecies,
+      });
     }
+  }
+
+  // Upgrade the entire multi-species forest to GPU-instanced @dgreenheck/ez-tree (MIT)
+  if (typeof window !== 'undefined' && ezPlacements.length > 0) {
+    buildEzTreeForest(ezPlacements)
+      .then((ezForestGroup) => {
+        scene.add(ezForestGroup);
+        proceduralTreesGroup.visible = false;
+      })
+      .catch(() => {
+        // Keep procedural fallback forest cleanly if offline
+      });
   }
 
   // 2. Roadside mossy boulder outcrops, leafy bushes & lush ferns (grounded on meadow)
