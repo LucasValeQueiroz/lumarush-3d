@@ -32,20 +32,47 @@ export function buildTrackMesh(track) {
   roadMesh.receiveShadow = true;
   group.add(roadMesh);
 
-  // 2. Red & white stylized curbs seamlessly overlapping road & barrier edges (zero green gap)
+  // 2. Sculpted 3D FIA beveled concrete curbs with PBR rumble-strip normal map & tire rubber wear
+  const curbRepeatY = Math.round(track.totalLength / 4.2);
   const curbTex = createCurbTexture();
-  curbTex.repeat.set(1, Math.round(track.totalLength / 4));
+  curbTex.repeat.set(1, curbRepeatY);
+  const curbNormalMap = createCurbNormalMap();
+  curbNormalMap.repeat.set(1, curbRepeatY);
+
   const curbMat = new THREE.MeshStandardMaterial({
     map: curbTex,
-    roughness: 0.7,
+    normalMap: curbNormalMap,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughness: 0.84,
+    metalness: 0.04,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
 
-  const leftCurb = buildRibbonMesh(samples, -(track.halfWidth + 1.42), -(track.halfWidth - 0.12), 0.066, curbMat);
-  const rightCurb = buildRibbonMesh(samples, track.halfWidth - 0.12, track.halfWidth + 1.42, 0.066, curbMat);
+  const leftCurb = buildSculptedCurbMesh(
+    samples,
+    [
+      { offset: -(track.halfWidth + 1.44), y: 0.02, u: 1.0 },
+      { offset: -(track.halfWidth + 1.16), y: 0.175, u: 0.82 },
+      { offset: -(track.halfWidth + 0.34), y: 0.165, u: 0.24 },
+      { offset: -(track.halfWidth - 0.12), y: 0.064, u: 0.0 },
+    ],
+    curbMat,
+  );
+  const rightCurb = buildSculptedCurbMesh(
+    samples,
+    [
+      { offset: track.halfWidth - 0.12, y: 0.064, u: 0.0 },
+      { offset: track.halfWidth + 0.34, y: 0.165, u: 0.24 },
+      { offset: track.halfWidth + 1.16, y: 0.175, u: 0.82 },
+      { offset: track.halfWidth + 1.44, y: 0.02, u: 1.0 },
+    ],
+    curbMat,
+  );
+  leftCurb.castShadow = true;
   leftCurb.receiveShadow = true;
+  rightCurb.castShadow = true;
   rightCurb.receiveShadow = true;
   group.add(leftCurb, rightCurb);
 
@@ -68,6 +95,7 @@ export function buildTrackMesh(track) {
   group.userData.setAnisotropy = (value) => {
     roadTex.anisotropy = value;
     curbTex.anisotropy = value;
+    curbNormalMap.anisotropy = value;
     normalMap.anisotropy = value;
     roughnessMap.anisotropy = value;
     roadTex.needsUpdate = true;
@@ -79,6 +107,8 @@ export function buildTrackMesh(track) {
     roadMat.roughnessMap = enabled ? roughnessMap : null;
     roadMat.roughness = enabled ? 0.85 : 0.82;
     roadMat.needsUpdate = true;
+    curbMat.normalMap = enabled ? curbNormalMap : null;
+    curbMat.needsUpdate = true;
   };
 
   group.userData.updateAnimations = (dt) => {
@@ -88,6 +118,42 @@ export function buildTrackMesh(track) {
   };
 
   return group;
+}
+
+/**
+ * Builds a sculpted 3D multi-point cross-section concrete racing curb ribbon
+ * along the closed track spline (profile points ordered left-to-right for +Y normals).
+ */
+function buildSculptedCurbMesh(samples, profile, material) {
+  const n = samples.length;
+  const stride = profile.length;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let i = 0; i <= n; i++) {
+    const s = samples[i % n];
+    const v = i / n;
+    for (let p = 0; p < stride; p++) {
+      const pt = profile[p];
+      positions.push(s.x + s.rx * pt.offset, s.y + pt.y, s.z + s.rz * pt.offset);
+      uvs.push(pt.u, v);
+    }
+    if (i < n) {
+      const base = i * stride;
+      for (let p = 0; p < stride - 1; p++) {
+        indices.push(base + p, base + p + 1, base + stride + p);
+        indices.push(base + p + 1, base + stride + p + 1, base + stride + p);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, material);
 }
 
 function buildRibbonMesh(samples, leftOffset, rightOffset, yOffset, material) {
@@ -251,21 +317,121 @@ function createRoadTexture() {
   return tex;
 }
 
+/**
+ * High-res weathered FIA concrete racing curb albedo:
+ * painted crimson & sun-bleached concrete blocks, dark concrete expansion seams,
+ * aggregate grit, chipped apex wear, and vulcanized tire rubber scuff marks.
+ */
 function createCurbTexture() {
+  const w = 256;
+  const h = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 128;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#ef4444';
-  ctx.fillRect(0, 0, 64, 64);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 64, 64, 64);
+  // 1. Base weathered racing red & concrete off-white alternating blocks
+  ctx.fillStyle = '#c4242b';
+  ctx.fillRect(0, 0, w, 256);
+  ctx.fillStyle = '#e2e5e9';
+  ctx.fillRect(0, 256, w, 256);
+
+  // 2. Subtle concrete aggregate grain & micro-speckle across entire curb
+  for (let i = 0; i < 3200; i++) {
+    const x = (i * 53 + 17) % w;
+    const y = (i * 97 + 31) % h;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // 3. Recessed concrete expansion seams between every painted block (y=0, y=256)
+  for (const seamY of [0, 256]) {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
+    ctx.fillRect(0, seamY, w, 7);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillRect(0, seamY + 7, w, 2);
+  }
+
+  // 4. Transverse anti-slip FIA rumble strip grooves (subtle dark shading)
+  for (let y = 16; y < h; y += 24) {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+    ctx.fillRect(18, y, w - 36, 5);
+  }
+
+  // 5. Inner racing edge concrete wear & chipped paint (u = 0..0.38 is asphalt side)
+  const edgeWear = ctx.createLinearGradient(0, 0, 90, 0);
+  edgeWear.addColorStop(0, 'rgba(65, 72, 82, 0.45)');
+  edgeWear.addColorStop(0.45, 'rgba(65, 72, 82, 0.15)');
+  edgeWear.addColorStop(1, 'rgba(65, 72, 82, 0)');
+  ctx.fillStyle = edgeWear;
+  ctx.fillRect(0, 0, 95, h);
+
+  // 6. Vulcanized dark tire rubber scuff streaks clipped along the racing inner half
+  for (let s = 0; s < 14; s++) {
+    const sx = 14 + (s * 19) % 115;
+    const sy = (s * 67) % h;
+    const sh = 70 + (s % 4) * 45;
+    ctx.fillStyle = 'rgba(18, 22, 28, 0.16)';
+    ctx.fillRect(sx, sy, 6 + (s % 5) * 3, sh);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Procedural PBR Normal Map for FIA sawtooth rumble grooves, block expansion joints,
+ * and rough poured-concrete aggregate texture.
+ */
+function createCurbNormalMap() {
+  const w = 128;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const data = img.data;
+
+  const hf = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const seamDist = Math.min(y % 128, 128 - (y % 128));
+    const seamDip = seamDist < 3 ? -0.85 : 0;
+    // Sawtooth rumble strip ribs every 12 texels
+    const ribPhase = (y % 12) / 12;
+    const rib = ribPhase < 0.45 ? ribPhase * 1.3 : (1 - ribPhase) * 0.9;
+    for (let x = 0; x < w; x++) {
+      const grit = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) * 0.22;
+      const inRibZone = x > 8 && x < w - 8 ? 1 : 0.2;
+      hf[y * w + x] = seamDip + rib * 0.65 * inRibZone + grit;
+    }
+  }
+
+  const strength = 2.4;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const xm = (x - 1 + w) % w;
+      const xp = (x + 1) % w;
+      const ym = (y - 1 + h) % h;
+      const yp = (y + 1) % h;
+      const dx = (hf[y * w + xp] - hf[y * w + xm]) * strength;
+      const dy = (hf[yp * w + x] - hf[ym * w + x]) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
