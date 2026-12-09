@@ -74,7 +74,14 @@ export function createCarState(track, options = {}) {
     y: startFrame.y + 0.06,
     z,
     vx: 0,
+    vy: 0,
     vz: 0,
+    airborne: false,
+    airTime: 0,
+    lastJumpAirTime: 0,
+    justLandedJump: false,
+    onRamp: false,
+    rampCooldown: 0,
     heading: startFrame.heading,
     yawRate: 0,
     speed: 0,
@@ -390,11 +397,70 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   state.x += state.vx * safeDt;
   state.z += state.vz * safeDt;
 
-  // Project onto track for elevation, smooth curb driving, barrier ricochet, and progress
+  // Project onto track for elevation, radical jump ramps, airborne flight, curb driving & progress
   const proj = projectOntoTrack(track, state.x, state.z, state.trackIndex);
   state.trackIndex = proj.index;
   const roadSurfaceY = proj.y + 0.06;
-  state.y += (roadSurfaceY - state.y) * Math.min(1, 18 * safeDt);
+
+  state.justLandedJump = false;
+  state.onRamp = false;
+  if (state.rampCooldown > 0) {
+    state.rampCooldown = Math.max(0, state.rampCooldown - safeDt);
+  }
+
+  let activeRampHeight = 0;
+  let launchedThisStep = false;
+  if (!state.airborne && state.rampCooldown === 0 && Array.isArray(track.jumpRamps)) {
+    const totalLen = Math.max(1, track.totalLength);
+    for (const ramp of track.jumpRamps) {
+      const halfSpanT = (ramp.lengthMeters * 0.5) / totalLen;
+      let dtRamp = proj.t - ramp.t;
+      if (dtRamp > 0.5) dtRamp -= 1;
+      if (dtRamp < -0.5) dtRamp += 1;
+      const inWidth = Math.abs(proj.lateralOffset - (ramp.lateralOffset ?? 0)) <= (ramp.halfWidth ?? 4.5);
+      if (inWidth && dtRamp >= -halfSpanT && dtRamp <= halfSpanT) {
+        const rampFrac = clamp((dtRamp + halfSpanT) / (halfSpanT * 2), 0, 1);
+        activeRampHeight = (ramp.height ?? 3.0) * rampFrac;
+        state.onRamp = true;
+        // Launch into ballistic flight off the upper lip when carrying racing speed!
+        if (rampFrac >= 0.78 && Math.abs(state.speed) > 16) {
+          const speedScale = clamp(Math.abs(state.speed) / config.maxSpeed, 0.58, 1.25);
+          state.airborne = true;
+          state.airTime = 0;
+          state.vy = (ramp.launchVy ?? 16.0) * speedScale;
+          state.y = Math.max(state.y, roadSurfaceY + activeRampHeight);
+          state.rampCooldown = 0.75;
+          launchedThisStep = true;
+        }
+        break;
+      }
+    }
+  }
+
+  if (state.airborne) {
+    if (!launchedThisStep) {
+      state.vy -= 30.0 * safeDt; // Crisp arcade-Forza gravity
+      state.y += state.vy * safeDt;
+      state.airTime += safeDt;
+    }
+    if (state.y <= roadSurfaceY && state.vy <= 0) {
+      state.y = roadSurfaceY;
+      state.vy = 0;
+      state.airborne = false;
+      state.lastJumpAirTime = state.airTime;
+      if (state.airTime >= 0.4) {
+        state.justLandedJump = true;
+        // Stunt Landing Nitro Bonus!
+        state.boostTimer = Math.max(state.boostTimer || 0, 1.15);
+        state.boostDuration = Math.max(state.boostDuration || 0, state.boostTimer);
+        state.boostActive = true;
+      }
+      state.airTime = 0;
+    }
+  } else {
+    const targetGroundY = roadSurfaceY + activeRampHeight;
+    state.y += (targetGroundY - state.y) * Math.min(1, 22 * safeDt);
+  }
 
   const curbLimit = track.halfWidth - config.carHalfWidth * 0.65;
   state.onCurb = Math.abs(proj.lateralOffset) > curbLimit;
@@ -509,13 +575,17 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   const targetRoll = -leanFactor * config.maxChassisRoll * speedRatio;
   state.chassisRoll += (targetRoll - state.chassisRoll) * Math.min(1, 9 * safeDt);
 
-  const targetPitch = state.braking
-    ? 0.055
-    : state.boostActive
-      ? -0.06
-      : throttle > 0
-        ? -0.035 * (1 - speedRatio * 0.5)
-        : 0;
+  const targetPitch = state.airborne
+    ? clamp(-state.vy * 0.022, -0.28, 0.24)
+    : state.onRamp
+      ? -0.22
+      : state.braking
+        ? 0.055
+        : state.boostActive
+          ? -0.06
+          : throttle > 0
+            ? -0.035 * (1 - speedRatio * 0.5)
+            : 0;
   state.chassisPitch += (targetPitch - state.chassisPitch) * Math.min(1, 8 * safeDt);
 
   // Wheel rotation
