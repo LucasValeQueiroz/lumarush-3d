@@ -831,6 +831,20 @@ function renderLoop(now) {
         carFx.triggerBackfire(carState);
       }
 
+      if (carState.justBrokeGuardrail) {
+        carFx.triggerGuardrailSmash(carState.justBrokeGuardrail);
+        audio.playImpact(0.95);
+        gamepadManager.rumble(0, 1.0, 0.85, 280);
+        takedownBanner.textContent = '💥 GRADE QUEBRADA! SAÍDA DE PISTA!';
+        takedownBanner.classList.remove('hidden');
+        takedownBannerTimer = 1.6;
+      }
+      if (carState.justAutoRestored) {
+        cameraChase.snap(carState);
+        takedownBanner.textContent = '✅ RESTAURADO NO ÚLTIMO CHECKPOINT!';
+        takedownBanner.classList.remove('hidden');
+        takedownBannerTimer = 1.6;
+      }
       if (carState.justLandedJump) {
         audio.playMiniTurbo();
         gamepadManager.rumble(0, 0.75, 0.65, 210);
@@ -887,6 +901,7 @@ function renderLoop(now) {
           justLaunched: pendingLaunchCallout,
           justBoosted,
           justLandedJump: Boolean(carState.justLandedJump),
+          justBrokeGuardrail: Boolean(carState.justBrokeGuardrail),
           takedownName: lastTakedownRivalName,
         });
         pendingLaunchCallout = false;
@@ -912,7 +927,14 @@ function renderLoop(now) {
       speedometerEl.classList.toggle('boosting', carState.boostActive);
       lapValueEl.textContent = `${carState.lap} / ${carState.totalLaps}`;
       timeValueEl.textContent = formatTime(carState.totalTime);
-      wrongWayBanner.classList.toggle('hidden', !carState.wrongWay);
+      if (carState.offTrack) {
+        const rem = Math.max(0.1, 2.8 - (carState.offTrackTimer || 0)).toFixed(1);
+        wrongWayBanner.textContent = `⚠️ FORA DA PISTA! Restaurando no Checkpoint em ${rem}s...`;
+        wrongWayBanner.classList.remove('hidden');
+      } else {
+        wrongWayBanner.textContent = getStrings(settings.language).wrongWay;
+        wrongWayBanner.classList.toggle('hidden', !carState.wrongWay);
+      }
 
       if (split) {
         hudP2Pos.textContent = `${player2Rank}º / ${totalRacers}`;

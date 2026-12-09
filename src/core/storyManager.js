@@ -126,6 +126,7 @@ export function createAmiltonRadio(playerName = 'Lucas', language = 'pt') {
       leadTaken: 'ASSUMIMOS A LIDERANÇA, {pilot}! Segura o ritmo até a bandeirada!',
       driftBoost: 'Drift de cinema, {pilot}! Nitro liberado — bora voar!',
       stuntJump: 'QUE SALTO RADICAL, {pilot}! Aterrissagem perfeita com bônus de Nitro!',
+      guardrailSmash: 'EITA, {pilot}! Atravessamos a grade — restaurando no último checkpoint!',
       takedown: 'Takedown limpo no {rival}! Ninguém segura a gente hoje!',
       finalLap: 'Volta final no Vale Ensolarado, {pilot}! Tudo ou nada agora!',
       win: 'CAMPEÃO DO VALE ENSOLARADO, {pilot}! A gente fez história na Fase 1!',
@@ -139,6 +140,7 @@ export function createAmiltonRadio(playerName = 'Lucas', language = 'pt') {
       leadTaken: 'WE TOOK THE LEAD, {pilot}! Hold the line to the flag!',
       driftBoost: 'Textbook drift, {pilot}! Nitro fired — let’s fly!',
       stuntJump: 'INSANE STUNT JUMP, {pilot}! Clean landing + Nitro bonus!',
+      guardrailSmash: 'WHOA {pilot}! We smashed right through the guardrail — restoring to checkpoint!',
       takedown: 'Clean takedown on {rival}! Unstoppable today!',
       finalLap: 'Final lap in Sunny Valley, {pilot}! Give it everything!',
       win: 'SUNNY VALLEY CHAMPION, {pilot}! Stage 1 is ours!',
@@ -157,6 +159,7 @@ export function createAmiltonRadio(playerName = 'Lucas', language = 'pt') {
       justLaunched = false,
       justBoosted = false,
       justLandedJump = false,
+      justBrokeGuardrail = false,
       takedownName = null,
       finished = false,
     } = ctx;
@@ -180,6 +183,11 @@ export function createAmiltonRadio(playerName = 'Lucas', language = 'pt') {
     if (takedownName) {
       lastRadioAt = nowSec;
       return { speaker: ASSISTANT_NAME, text: pickLine('takedown', { rival: takedownName }), durationSec: 3.2 };
+    }
+
+    if (justBrokeGuardrail) {
+      lastRadioAt = nowSec;
+      return { speaker: ASSISTANT_NAME, text: pickLine('guardrailSmash'), durationSec: 3.4 };
     }
 
     if (justLandedJump) {

@@ -26,6 +26,7 @@ export const SUNNY_VALLEY_TRACK = {
   bridgeSections: [
     { startT: 0.24, endT: 0.37, towerTs: [0.275, 0.335] },
   ],
+  checkpoints: [0.22, 0.48, 0.72, 0.90],
   controlPoints: [
     // Start / Finish straight (grandstands left, windmill right, lake ahead-right)
     { x: 0, y: 0, z: 0 },
@@ -157,6 +158,7 @@ export function createTrack(definition = SUNNY_VALLEY_TRACK) {
     boostPads: Array.isArray(definition.boostPads) ? definition.boostPads : [],
     jumpRamps: Array.isArray(definition.jumpRamps) ? definition.jumpRamps : [],
     bridgeSections: Array.isArray(definition.bridgeSections) ? definition.bridgeSections : [],
+    checkpoints: Array.isArray(definition.checkpoints) ? definition.checkpoints : [0.25, 0.55, 0.85],
   };
 }
 

@@ -216,6 +216,37 @@ export function createCarEffects(scene) {
   scene.add(skidMesh);
   let skidCursor = 0;
 
+  // 5b. 3D Rigid-Body Guardrail Shatter Debris Pool (Armco steel rails & I-beam posts!)
+  const DEBRIS_COUNT = 24;
+  const debrisList = [];
+  const railChunkGeo = new THREE.BoxGeometry(1.45, 0.34, 0.16);
+  const postChunkGeo = new THREE.BoxGeometry(0.18, 1.05, 0.18);
+  const railDebrisMat = new THREE.MeshStandardMaterial({
+    color: '#cbd5e1',
+    metalness: 0.78,
+    roughness: 0.32,
+  });
+  const postDebrisMat = new THREE.MeshStandardMaterial({
+    color: '#475569',
+    metalness: 0.72,
+    roughness: 0.45,
+  });
+  for (let i = 0; i < DEBRIS_COUNT; i++) {
+    const isRail = i % 3 !== 0;
+    const mesh = new THREE.Mesh(isRail ? railChunkGeo : postChunkGeo, isRail ? railDebrisMat : postDebrisMat);
+    mesh.visible = false;
+    scene.add(mesh);
+    debrisList.push({
+      mesh,
+      life: 0,
+      maxLife: 1.65,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      rotVel: new THREE.Vector3(),
+    });
+  }
+  let debrisCursor = 0;
+
   let spawnAccum = 0;
   let skidAccum = 0;
   let flickerTime = 0;
@@ -431,6 +462,75 @@ export function createCarEffects(scene) {
         p.sprite.visible = false;
       }
     }
+
+    // Update tumbling 3D guardrail shatter debris with real gravity & ground bounce
+    for (const d of debrisList) {
+      if (d.life > 0) {
+        d.life -= dt;
+        d.vel.y -= 26.0 * dt;
+        d.pos.addScaledVector(d.vel, dt);
+        if (d.pos.y < -0.15) {
+          d.pos.y = -0.15;
+          d.vel.y = Math.abs(d.vel.y) * 0.38;
+          d.vel.x *= 0.72;
+          d.vel.z *= 0.72;
+        }
+        d.mesh.position.copy(d.pos);
+        d.mesh.rotation.x += d.rotVel.x * dt;
+        d.mesh.rotation.y += d.rotVel.y * dt;
+        d.mesh.rotation.z += d.rotVel.z * dt;
+        const fade = Math.min(1, d.life / 0.35);
+        d.mesh.scale.setScalar(Math.max(0.01, fade));
+      } else {
+        d.mesh.visible = false;
+      }
+    }
+  }
+
+  /**
+   * Launches 16 tumbling 3D metallic Armco guardrail beams & steel posts + hot sparks
+   * outward when a car smashes through a track barrier at high Nitro speed!
+   */
+  function triggerGuardrailSmash(hit) {
+    if (!hit) return;
+    const nx = hit.nx ?? 1;
+    const nz = hit.nz ?? 0;
+    for (let i = 0; i < 14; i++) {
+      const d = debrisList[debrisCursor];
+      debrisCursor = (debrisCursor + 1) % DEBRIS_COUNT;
+      d.life = d.maxLife;
+      d.pos.set(
+        hit.x + (Math.random() - 0.5) * 2.2,
+        hit.y + Math.random() * 0.7,
+        hit.z + (Math.random() - 0.5) * 2.2,
+      );
+      const outSpd = 9 + Math.random() * 14;
+      d.vel.set(
+        nx * outSpd + (Math.random() - 0.5) * 8,
+        5.5 + Math.random() * 9.5,
+        nz * outSpd + (Math.random() - 0.5) * 8,
+      );
+      d.rotVel.set(
+        (Math.random() - 0.5) * 14,
+        (Math.random() - 0.5) * 14,
+        (Math.random() - 0.5) * 14,
+      );
+      d.mesh.position.copy(d.pos);
+      d.mesh.scale.setScalar(1);
+      d.mesh.visible = true;
+    }
+    for (let s = 0; s < 18; s++) {
+      spawnSpark(
+        hit.x,
+        hit.y + 0.3,
+        hit.z,
+        nx * (8 + Math.random() * 12) + (Math.random() - 0.5) * 9,
+        3 + Math.random() * 7,
+        nz * (8 + Math.random() * 12) + (Math.random() - 0.5) * 9,
+        s % 2 === 0 ? '#fde047' : '#fb923c',
+        0.58,
+      );
+    }
   }
 
   function triggerExplosion(x, y, z) {
@@ -498,5 +598,5 @@ export function createCarEffects(scene) {
     }
   }
 
-  return { update, triggerExplosion, triggerBackfire };
+  return { update, triggerExplosion, triggerBackfire, triggerGuardrailSmash };
 }

@@ -82,6 +82,12 @@ export function createCarState(track, options = {}) {
     justLandedJump: false,
     onRamp: false,
     rampCooldown: 0,
+    // Off-road / breakable guardrail / automatic checkpoint restore state
+    offTrack: false,
+    offTrackTimer: 0,
+    justBrokeGuardrail: null,
+    justAutoRestored: false,
+    lastCheckpointT: 0,
     heading: startFrame.heading,
     yawRate: 0,
     speed: 0,
@@ -134,7 +140,12 @@ export function resetCarToTrack(state, track) {
   state.y = proj.y + 0.06;
   state.z = proj.z;
   state.vx = 0;
+  state.vy = 0;
   state.vz = 0;
+  state.airborne = false;
+  state.airTime = 0;
+  state.offTrack = false;
+  state.offTrackTimer = 0;
   state.heading = Math.atan2(proj.tx, proj.tz);
   state.yawRate = 0;
   state.speed = 0;
@@ -160,6 +171,41 @@ export function resetCarToTrack(state, track) {
   state.wallBounceCooldown = 0;
   state.wrongWay = false;
   state.trackIndex = proj.index;
+  return state;
+}
+
+/**
+ * Automatically restores a car that jumped or smashed off-track cleanly onto
+ * the center of its last passed checkpoint with smooth rolling momentum.
+ */
+export function resetCarToLastCheckpoint(state, track) {
+  const cpT = typeof state.lastCheckpointT === 'number' ? state.lastCheckpointT : 0;
+  const frame = sampleTrackAt(track, cpT);
+  state.x = frame.x;
+  state.y = frame.y + 0.06;
+  state.z = frame.z;
+  state.heading = frame.heading;
+  const rollSpeed = 14;
+  state.vx = Math.sin(frame.heading) * rollSpeed;
+  state.vy = 0;
+  state.vz = Math.cos(frame.heading) * rollSpeed;
+  state.speed = rollSpeed;
+  state.airborne = false;
+  state.airTime = 0;
+  state.offTrack = false;
+  state.offTrackTimer = 0;
+  state.justAutoRestored = true;
+  state.yawRate = 0;
+  state.steerInput = 0;
+  state.steerAngle = 0;
+  state.chassisRoll = 0;
+  state.chassisPitch = 0;
+  state.wrongWay = false;
+  state.drifting = false;
+  state.counterSteering = false;
+  state.driftDir = 0;
+  state.slipAngle = 0;
+  state.trackIndex = frame.index ?? null;
   return state;
 }
 
@@ -483,59 +529,105 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   const barrierLimit = Math.max(1.0, wallHalfSpan - lateralExtent - config.wallMargin);
 
   state.wallHit = false;
-  if (Math.abs(proj.lateralOffset) > barrierLimit) {
-    state.wallHit = true;
+  state.justBrokeGuardrail = null;
+  state.justAutoRestored = false;
+
+  const offTrackGroundY = -0.29;
+  if (state.offTrack) {
+    // Free off-road driving in the open alpine valley with grass rolling drag & auto-restore countdown!
+    state.vx *= Math.exp(-1.15 * safeDt);
+    state.vz *= Math.exp(-1.15 * safeDt);
+    state.speed = Math.hypot(state.vx, state.vz);
+    if (!state.airborne) {
+      state.y += (offTrackGroundY - state.y) * Math.min(1, 14 * safeDt);
+    }
+    state.offTrackTimer += safeDt;
+
+    // If driver steers cleanly back onto road level, cancel off-track immediately!
+    if (Math.abs(proj.lateralOffset) < track.halfWidth - 1.5 && Math.abs(state.y - roadSurfaceY) < 1.8) {
+      state.offTrack = false;
+      state.offTrackTimer = 0;
+    } else if (state.offTrackTimer >= 2.8 || state.y < roadSurfaceY - 7.0) {
+      resetCarToLastCheckpoint(state, track);
+    }
+  } else if (Math.abs(proj.lateralOffset) > barrierLimit) {
     const wallSign = Math.sign(proj.lateralOffset); // +1 right wall, -1 left wall
+    const vLatNow = state.vx * proj.rx + state.vz * proj.rz;
+    const impactLatNow = Math.max(0, vLatNow * wallSign);
 
-    // Push car cleanly inside barrier with separation cushion
-    const clampedOffset = wallSign * Math.max(0, barrierLimit - 0.16);
-    state.x = proj.x + proj.rx * clampedOffset;
-    state.z = proj.z + proj.rz * clampedOffset;
+    const jumpedOverBarrier = state.airborne && state.y > roadSurfaceY + 1.35;
+    const smashedGuardrail =
+      !state.airborne && state.boostActive && Math.abs(state.speed) > 46 && impactLatNow > 9.5;
 
-    if (state.wallBounceCooldown === 0) {
-      // True vector reflection of world velocity (vx, vz) against barrier normal!
-      const vTan = state.vx * proj.tx + state.vz * proj.tz;
-      const vLat = state.vx * proj.rx + state.vz * proj.rz;
-
-      const impactLatSpeed = Math.max(0, vLat * wallSign);
-      const bounceMag = Math.min(
-        11.0,
-        Math.max(
-          impactLatSpeed * config.wallRestitution,
-          config.wallMinBounceVel + Math.abs(state.speed) * config.wallBounceSpeedFactor,
-        ),
-      );
-
-      const vLatReflected = -wallSign * bounceMag;
-      const minTan = throttle > 0 ? Math.min(Math.max(15, vTan), 18) : 10;
-      const vTanReflected = vTan >= 0
-        ? Math.max(minTan, vTan * config.wallSpeedRetention)
-        : vTan * config.wallSpeedRetention;
-
-      state.vx = proj.tx * vTanReflected + proj.rx * vLatReflected;
-      state.vz = proj.tz * vTanReflected + proj.rz * vLatReflected;
-      state.speed = Math.sign(state.speed || 1) * Math.min(config.boostMaxSpeed, Math.hypot(state.vx, state.vz));
-
-      if (vTan >= 0) {
-        state.heading = Math.atan2(state.vx, state.vz);
-      }
-      state.yawRate *= 0.25;
-      state.wallHitSide = wallSign;
-      state.wallBounceLatVel = vLatReflected;
-      state.wallBounceCooldown = 0.16;
-      state.wallHitImpact = clamp(0.3 + impactLatSpeed / 26, 0.3, 1.0);
-      state.drifting = false;
-      state.counterSteering = false;
-      state.driftDir = 0;
-    } else {
-      // During cooldown, cancel any residual velocity pushing into the wall while keeping forward glide
-      const vTan = state.vx * proj.tx + state.vz * proj.tz;
-      const vLat = state.vx * proj.rx + state.vz * proj.rz;
-      if (vLat * wallSign > 0) {
-        const keepTan = throttle > 0 && vTan >= 0 ? Math.max(vTan, 15) : vTan;
-        state.vx = proj.tx * keepTan;
-        state.vz = proj.tz * keepTan;
+    if (jumpedOverBarrier || smashedGuardrail) {
+      state.offTrack = true;
+      state.offTrackTimer = 0;
+      if (smashedGuardrail) {
+        state.justBrokeGuardrail = {
+          x: proj.x + proj.rx * wallSign * wallHalfSpan,
+          y: roadSurfaceY + 0.6,
+          z: proj.z + proj.rz * wallSign * wallHalfSpan,
+          nx: proj.rx * wallSign,
+          nz: proj.rz * wallSign,
+        };
+        state.vx *= 0.72;
+        state.vz *= 0.72;
         state.speed = Math.hypot(state.vx, state.vz);
+        state.wallHitImpact = 0.85;
+      }
+    } else {
+      state.wallHit = true;
+
+      // Push car cleanly inside barrier with separation cushion
+      const clampedOffset = wallSign * Math.max(0, barrierLimit - 0.16);
+      state.x = proj.x + proj.rx * clampedOffset;
+      state.z = proj.z + proj.rz * clampedOffset;
+
+      if (state.wallBounceCooldown === 0) {
+        // True vector reflection of world velocity (vx, vz) against barrier normal!
+        const vTan = state.vx * proj.tx + state.vz * proj.tz;
+        const vLat = state.vx * proj.rx + state.vz * proj.rz;
+
+        const impactLatSpeed = Math.max(0, vLat * wallSign);
+        const bounceMag = Math.min(
+          11.0,
+          Math.max(
+            impactLatSpeed * config.wallRestitution,
+            config.wallMinBounceVel + Math.abs(state.speed) * config.wallBounceSpeedFactor,
+          ),
+        );
+
+        const vLatReflected = -wallSign * bounceMag;
+        const minTan = throttle > 0 ? Math.min(Math.max(15, vTan), 18) : 10;
+        const vTanReflected = vTan >= 0
+          ? Math.max(minTan, vTan * config.wallSpeedRetention)
+          : vTan * config.wallSpeedRetention;
+
+        state.vx = proj.tx * vTanReflected + proj.rx * vLatReflected;
+        state.vz = proj.tz * vTanReflected + proj.rz * vLatReflected;
+        state.speed = Math.sign(state.speed || 1) * Math.min(config.boostMaxSpeed, Math.hypot(state.vx, state.vz));
+
+        if (vTan >= 0) {
+          state.heading = Math.atan2(state.vx, state.vz);
+        }
+        state.yawRate *= 0.25;
+        state.wallHitSide = wallSign;
+        state.wallBounceLatVel = vLatReflected;
+        state.wallBounceCooldown = 0.16;
+        state.wallHitImpact = clamp(0.3 + impactLatSpeed / 26, 0.3, 1.0);
+        state.drifting = false;
+        state.counterSteering = false;
+        state.driftDir = 0;
+      } else {
+        // During cooldown, cancel any residual velocity pushing into the wall while keeping forward glide
+        const vTan = state.vx * proj.tx + state.vz * proj.tz;
+        const vLat = state.vx * proj.rx + state.vz * proj.rz;
+        if (vLat * wallSign > 0) {
+          const keepTan = throttle > 0 && vTan >= 0 ? Math.max(vTan, 15) : vTan;
+          state.vx = proj.tx * keepTan;
+          state.vz = proj.tz * keepTan;
+          state.speed = Math.hypot(state.vx, state.vz);
+        }
       }
     }
   }
@@ -613,10 +705,13 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
 
     if (state.maxCheckpoint === 0 && currT >= 0.2 && currT < 0.45) {
       state.maxCheckpoint = 1;
+      state.lastCheckpointT = 0.22;
     } else if (state.maxCheckpoint === 1 && currT >= 0.45 && currT < 0.7) {
       state.maxCheckpoint = 2;
+      state.lastCheckpointT = 0.48;
     } else if (state.maxCheckpoint === 2 && currT >= 0.7 && currT < 0.98) {
       state.maxCheckpoint = 3;
+      state.lastCheckpointT = 0.72;
     }
 
     if (state.maxCheckpoint === 3 && prevT > 0.8 && currT < 0.2) {
