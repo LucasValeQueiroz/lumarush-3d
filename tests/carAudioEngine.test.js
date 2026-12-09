@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CarAudioEngine, computeGearAndRpm } from '../src/audio/carAudioEngine.js';
+import { CarAudioEngine, computeGearAndRpm, computeSurfaceAudioLevels } from '../src/audio/carAudioEngine.js';
 
 test('computeGearAndRpm scales through 6 gears with realistic RPM drops on upshifts', () => {
   const idle = computeGearAndRpm(0, 64);
@@ -43,4 +43,33 @@ test('CarAudioEngine detects upshifts and high-RPM throttle lift-off backfires s
   engine.setHorn(true);
   engine.setHorn(false);
   engine.playImpact(0.7);
+  engine.playGuardrailSmash();
+});
+
+test('computeSurfaceAudioLevels activates curb rumble, off-road gravel, bridge hum, and grandstand crowd accurately', () => {
+  const curb = computeSurfaceAudioLevels({ speedRatio: 0.75, surfaceType: 'curb' });
+  assert.ok(curb.curbLevel > 0.15, 'FIA curb must emit audible sawtooth rumble');
+  assert.ok(curb.curbFreq > 45, 'curb rumble pitch must scale with speed');
+  assert.equal(curb.offRoadLevel, 0);
+
+  const offroad = computeSurfaceAudioLevels({ speedRatio: 0.6, surfaceType: 'offroad' });
+  assert.ok(offroad.offRoadLevel > 0.18, 'off-road meadow must emit rolling gravel/grass noise');
+  assert.equal(offroad.curbLevel, 0);
+
+  const bridge = computeSurfaceAudioLevels({ speedRatio: 0.85, surfaceType: 'asphalt', onBridge: true });
+  assert.ok(bridge.bridgeLevel > 0.14, 'crossing alpine suspension bridge must emit metallic deck hum');
+
+  const crowd = computeSurfaceAudioLevels({ speedRatio: 0.9, surfaceType: 'asphalt', nearGrandstand: true });
+  assert.ok(crowd.crowdLevel > 0.08, 'passing main grandstand must fade in cheering crowd ambience');
+});
+
+test('computeSurfaceAudioLevels silences ground layers while airborne or stopped', () => {
+  const air = computeSurfaceAudioLevels({ speedRatio: 0.9, surfaceType: 'air', onBridge: true });
+  assert.equal(air.curbLevel, 0);
+  assert.equal(air.offRoadLevel, 0);
+  assert.equal(air.bridgeLevel, 0);
+
+  const stopped = computeSurfaceAudioLevels({ speedRatio: 0, surfaceType: 'curb', onBridge: true });
+  assert.equal(stopped.curbLevel, 0);
+  assert.equal(stopped.bridgeLevel, 0);
 });

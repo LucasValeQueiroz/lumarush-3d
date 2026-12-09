@@ -385,6 +385,65 @@ export class CarAudioEngine {
     this.hornOscA.start();
     this.hornOscB.start();
 
+    // 7. Dynamic FIA Sawtooth Curb Rumble ("BRRRRR!" synced to wheel speed)
+    this.curbOsc = ctx.createOscillator();
+    this.curbOsc.type = 'sawtooth';
+    this.curbOsc.frequency.value = 34;
+    const curbFilter = ctx.createBiquadFilter();
+    curbFilter.type = 'lowpass';
+    curbFilter.frequency.value = 210;
+    this.curbGain = ctx.createGain();
+    this.curbGain.gain.value = 0.0;
+    this.curbOsc.connect(curbFilter);
+    curbFilter.connect(this.curbGain);
+    this.curbGain.connect(this.masterGain);
+    this.curbOsc.start();
+
+    // 8. Off-Road Grass / Gravel Rolling Noise
+    const gravelSrc = ctx.createBufferSource();
+    gravelSrc.buffer = this.noiseBuffer;
+    gravelSrc.loop = true;
+    this.gravelFilter = ctx.createBiquadFilter();
+    this.gravelFilter.type = 'bandpass';
+    this.gravelFilter.frequency.value = 460;
+    this.gravelFilter.Q.value = 0.9;
+    this.gravelGain = ctx.createGain();
+    this.gravelGain.gain.value = 0.0;
+    gravelSrc.connect(this.gravelFilter);
+    this.gravelFilter.connect(this.gravelGain);
+    this.gravelGain.connect(this.masterGain);
+    gravelSrc.start();
+
+    // 9. Alpine Suspension Bridge Metallic Deck Hum
+    const bridgeSrc = ctx.createBufferSource();
+    bridgeSrc.buffer = this.noiseBuffer;
+    bridgeSrc.loop = true;
+    this.bridgeFilter = ctx.createBiquadFilter();
+    this.bridgeFilter.type = 'bandpass';
+    this.bridgeFilter.frequency.value = 175;
+    this.bridgeFilter.Q.value = 4.2;
+    this.bridgeGain = ctx.createGain();
+    this.bridgeGain.gain.value = 0.0;
+    bridgeSrc.connect(this.bridgeFilter);
+    this.bridgeFilter.connect(this.bridgeGain);
+    this.bridgeGain.connect(this.masterGain);
+    bridgeSrc.start();
+
+    // 10. Main Grandstand Cheering Crowd Ambience
+    const crowdSrc = ctx.createBufferSource();
+    crowdSrc.buffer = this.noiseBuffer;
+    crowdSrc.loop = true;
+    this.crowdFilter = ctx.createBiquadFilter();
+    this.crowdFilter.type = 'bandpass';
+    this.crowdFilter.frequency.value = 920;
+    this.crowdFilter.Q.value = 1.4;
+    this.crowdGain = ctx.createGain();
+    this.crowdGain.gain.value = 0.0;
+    crowdSrc.connect(this.crowdFilter);
+    this.crowdFilter.connect(this.crowdGain);
+    this.crowdGain.connect(this.masterGain);
+    crowdSrc.start();
+
     this.initialized = true;
   }
 
@@ -482,6 +541,10 @@ export class CarAudioEngine {
       this.tireGain.gain.setTargetAtTime(0, now, 0.06);
       this.windGain.gain.setTargetAtTime(0, now, 0.08);
       this.hornGain.gain.setTargetAtTime(0, now, 0.03);
+      this.curbGain.gain.setTargetAtTime(0, now, 0.05);
+      this.gravelGain.gain.setTargetAtTime(0, now, 0.06);
+      this.bridgeGain.gain.setTargetAtTime(0, now, 0.08);
+      this.crowdGain.gain.setTargetAtTime(0, now, 0.12);
       return { gear, rpm, didShift, didBackfire };
     }
 
@@ -548,6 +611,21 @@ export class CarAudioEngine {
     const windLevel = Math.max(0, (speedRatio - 0.22) / 0.85);
     this.windGain.gain.setTargetAtTime(windLevel * windLevel * 0.22, now, 0.12);
     this.windBand.frequency.setTargetAtTime(620 + speedRatio * 960, now, 0.12);
+
+    // 5. Dynamic Surface & Track-Environment Layers (FIA Curb, Off-Road Gravel, Bridge Hum & Grandstand Crowd)
+    const envLevels = computeSurfaceAudioLevels({
+      speedRatio,
+      surfaceType: telemetry.surfaceType || 'asphalt',
+      onBridge: Boolean(telemetry.onBridge),
+      nearGrandstand: Boolean(telemetry.nearGrandstand),
+    });
+    this.curbOsc.frequency.setTargetAtTime(envLevels.curbFreq, now, 0.04);
+    this.curbGain.gain.setTargetAtTime(envLevels.curbLevel, now, 0.04);
+    this.gravelFilter.frequency.setTargetAtTime(340 + speedRatio * 460, now, 0.07);
+    this.gravelGain.gain.setTargetAtTime(envLevels.offRoadLevel, now, 0.06);
+    this.bridgeFilter.frequency.setTargetAtTime(145 + speedRatio * 110, now, 0.09);
+    this.bridgeGain.gain.setTargetAtTime(envLevels.bridgeLevel, now, 0.1);
+    this.crowdGain.gain.setTargetAtTime(envLevels.crowdLevel, now, 0.22);
 
     return { gear, rpm, didShift, didBackfire };
   }
@@ -802,6 +880,28 @@ export class CarAudioEngine {
       setTimeout(() => this._playTone(n, 0.24, 'triangle', 0.35), idx * 120);
     });
   }
+}
+
+/**
+ * Pure deterministic mixer for dynamic surface & track-environment audio layers:
+ * - FIA red/white curb sawtooth rumble ("BRRRRR!")
+ * - Off-road meadow grass/gravel rolling crunch
+ * - Alpine Suspension Bridge metallic steel-deck hum
+ * - Main Grandstand cheering crowd ambience on the start/finish straight
+ */
+export function computeSurfaceAudioLevels({
+  speedRatio = 0,
+  surfaceType = 'asphalt',
+  onBridge = false,
+  nearGrandstand = false,
+} = {}) {
+  const s = Math.max(0, Math.min(1.25, Number(speedRatio) || 0));
+  const curbLevel = surfaceType === 'curb' && s > 0.06 ? Math.min(0.24, 0.07 + s * 0.16) : 0;
+  const curbFreq = 22 + s * 42;
+  const offRoadLevel = surfaceType === 'offroad' && s > 0.05 ? Math.min(0.32, 0.08 + s * 0.24) : 0;
+  const bridgeLevel = onBridge && surfaceType !== 'air' && s > 0.1 ? Math.min(0.26, s * 0.22) : 0;
+  const crowdLevel = nearGrandstand ? Math.min(0.14, 0.055 + s * 0.075) : 0;
+  return { curbLevel, curbFreq, offRoadLevel, bridgeLevel, crowdLevel };
 }
 
 export function createCarAudioEngine(options = {}) {
