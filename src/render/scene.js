@@ -208,6 +208,91 @@ export function createGameScene(canvas, track) {
 
   let bloomEnabled = false;
   let elapsed = 0;
+  let currentWeatherId = 'sunny';
+
+  // 7b. Lightweight GPU-Instanced 3D Rain Streaks (320 streaks in 1 draw call, active only in Rain weather!)
+  const RAIN_COUNT = 320;
+  const rainGeo = new THREE.BoxGeometry(0.035, 1.55, 0.035);
+  const rainMat = new THREE.MeshBasicMaterial({
+    color: '#dbeafe',
+    transparent: true,
+    opacity: 0.58,
+    depthWrite: false,
+  });
+  const rainInst = new THREE.InstancedMesh(rainGeo, rainMat, RAIN_COUNT);
+  rainInst.visible = false;
+  rainInst.frustumCulled = false;
+  scene.add(rainInst);
+  const rainDrops = Array.from({ length: RAIN_COUNT }, () => ({
+    ox: (Math.random() - 0.5) * 78,
+    y: Math.random() * 34,
+    oz: (Math.random() - 0.5) * 78,
+    spd: 34 + Math.random() * 14,
+  }));
+  const rainDummy = new THREE.Object3D();
+
+  function applyWeatherPreset(weather, trackMesh) {
+    if (!weather) return;
+    currentWeatherId = weather.id || 'sunny';
+    sunLight.color.set(weather.sunColor || '#ffe4b0');
+    sunLight.intensity = weather.sunIntensity ?? 2.65;
+    hemiLight.color.set(weather.hemiSky || '#b8ddff');
+    hemiLight.groundColor.set(weather.hemiGround || '#2b5e2e');
+    hemiLight.intensity = weather.hemiIntensity ?? 0.68;
+
+    if (!scene.fog) {
+      scene.fog = new THREE.Fog(weather.fogColor || '#bfe3ff', weather.fogNear ?? 240, weather.fogFar ?? 980);
+    } else {
+      scene.fog.color.set(weather.fogColor || '#bfe3ff');
+      scene.fog.near = weather.fogNear ?? 240;
+      scene.fog.far = weather.fogFar ?? 980;
+    }
+
+    if (currentWeatherId === 'sunset') {
+      // Golden Sunset dramatic low-elevation Rayleigh/Mie sky!
+      scene.background = null;
+      physicalSky.visible = true;
+      skyDome.visible = false;
+      sunGroup.visible = false;
+      skyUniforms.turbidity.value = 8.5;
+      skyUniforms.rayleigh.value = 3.3;
+      skyUniforms.mieCoefficient.value = 0.012;
+      skyUniforms.mieDirectionalG.value = 0.88;
+      sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 4.5), THREE.MathUtils.degToRad(138));
+      skyUniforms.sunPosition.value.copy(sunDir);
+      renderer.toneMappingExposure = 1.04;
+    } else if (currentWeatherId === 'rain') {
+      // Dramatic Alpine Rainstorm overcast sky!
+      scene.background = new THREE.Color('#475569');
+      physicalSky.visible = false;
+      skyDome.visible = false;
+      sunGroup.visible = false;
+      renderer.toneMappingExposure = 0.88;
+    } else {
+      // Sunny Alpine Daylight (restores photorealistic 360° HDRI sky!)
+      if (photoSkyTex) {
+        scene.background = photoSkyTex;
+        physicalSky.visible = false;
+        skyDome.visible = false;
+        sunGroup.visible = false;
+      } else {
+        scene.background = null;
+        physicalSky.visible = true;
+        skyUniforms.turbidity.value = 2.2;
+        skyUniforms.rayleigh.value = 2.4;
+        skyUniforms.mieCoefficient.value = 0.002;
+        skyUniforms.mieDirectionalG.value = 0.76;
+        sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 15), THREE.MathUtils.degToRad(138));
+        skyUniforms.sunPosition.value.copy(sunDir);
+      }
+      renderer.toneMappingExposure = 0.96;
+    }
+
+    rainInst.visible = Boolean(weather.rain);
+    if (trackMesh && typeof trackMesh.userData.setRoadWetness === 'function') {
+      trackMesh.userData.setRoadWetness(weather.wetness ?? 0);
+    }
+  }
 
   function updateWorld(dt, carX, carZ) {
     elapsed += dt;
@@ -246,6 +331,21 @@ export function createGameScene(canvas, track) {
     }
     if (landmarks.updateLake) {
       landmarks.updateLake(elapsed, dt);
+    }
+    if (rainInst.visible) {
+      for (let i = 0; i < RAIN_COUNT; i++) {
+        const drop = rainDrops[i];
+        drop.y -= drop.spd * dt;
+        if (drop.y < 0.2) {
+          drop.y = 26 + Math.random() * 10;
+        }
+        rainDummy.position.set(carX + drop.ox, drop.y, carZ + drop.oz);
+        rainDummy.rotation.set(0.14, 0, 0.08);
+        rainDummy.scale.set(1, 1, 1);
+        rainDummy.updateMatrix();
+        rainInst.setMatrixAt(i, rainDummy.matrix);
+      }
+      rainInst.instanceMatrix.needsUpdate = true;
     }
     fauna.update(elapsed, carX, carZ);
     for (const bird of landmarks.birds) {
@@ -397,6 +497,7 @@ export function createGameScene(canvas, track) {
     cameraP2,
     updateWorld,
     applyGraphicsPreset,
+    applyWeatherPreset,
     renderFrame,
     dispose: () => window.removeEventListener('resize', handleResize),
   };

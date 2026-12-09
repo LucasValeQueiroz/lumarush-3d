@@ -18,6 +18,7 @@ import {
 import {
   CAR_PRESETS,
   GRAPHICS_PRESETS,
+  WEATHER_PRESETS,
   loadSettings,
   saveSettings,
 } from './core/settings.js';
@@ -126,10 +127,8 @@ let settings = loadSettings();
 
 // Initialize pure track, Three.js scene, and WebAudio synth
 const track = createTrack(SUNNY_VALLEY_TRACK);
-const { scene, camera, cameraP2, updateWorld, applyGraphicsPreset, renderFrame } = createGameScene(
-  canvas,
-  track,
-);
+const { scene, camera, cameraP2, updateWorld, applyGraphicsPreset, applyWeatherPreset, renderFrame } =
+  createGameScene(canvas, track);
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
 const gamepadManager = createGamepadManager({
   onStatusChange: ({ count }) => {
@@ -301,6 +300,8 @@ function syncSettingsUI() {
   carMeshP2.root.visible = isSplitScreen();
 
   applyGraphicsPreset(gfxSpec, trackMesh);
+  const weatherSpec = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
+  applyWeatherPreset(weatherSpec, trackMesh);
   audio.setEnabled(settings.soundEnabled);
   btnToggleSound.textContent = settings.soundEnabled ? '🔊' : '🔇';
 
@@ -324,6 +325,9 @@ function syncSettingsUI() {
   });
   document.querySelectorAll('#difficulty-picker .seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.difficulty === settings.difficulty);
+  });
+  document.querySelectorAll('#weather-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.weather === settings.weather);
   });
   document.querySelectorAll('#graphics-picker .seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.graphics === settings.graphics);
@@ -378,6 +382,13 @@ document.getElementById('difficulty-picker').addEventListener('click', (e) => {
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.difficulty) return;
   settings = saveSettings({ ...settings, difficulty: btn.dataset.difficulty });
+  syncSettingsUI();
+});
+
+document.getElementById('weather-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.weather) return;
+  settings = saveSettings({ ...settings, weather: btn.dataset.weather });
   syncSettingsUI();
 });
 
@@ -938,11 +949,16 @@ function renderLoop(now) {
       }
       const simFrameDt = frameDt * simScale;
 
+      const activeWeather = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
+      const activePhysicsConfig = {
+        ...DEFAULT_CAR_CONFIG,
+        weatherGripFactor: activeWeather.gripFactor ?? 1.0,
+      };
       accumulator += simFrameDt;
       while (accumulator >= FIXED_DT) {
-        stepCarPhysics(carState, activeInput, track, FIXED_DT, DEFAULT_CAR_CONFIG);
+        stepCarPhysics(carState, activeInput, track, FIXED_DT, activePhysicsConfig);
         if (split) {
-          stepCarPhysics(carStateP2, activeInputP2, track, FIXED_DT, DEFAULT_CAR_CONFIG);
+          stepCarPhysics(carStateP2, activeInputP2, track, FIXED_DT, activePhysicsConfig);
         }
         for (const bot of bots) {
           stepBotRacer(bot, carState, track, FIXED_DT, settings.difficulty);

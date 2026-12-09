@@ -158,6 +158,15 @@ export function buildTrackMesh(track) {
     armcoMat.needsUpdate = true;
   };
 
+  // Dynamic Wet-Asphalt Mirror Reflections for Reflective Rain & Sunset dew!
+  group.userData.setRoadWetness = (wetness = 0) => {
+    const w = Math.max(0, Math.min(1, wetness));
+    roadMat.roughness = 0.82 - w * 0.68; // 0.82 dry -> 0.14 glossy rain mirror!
+    roadMat.metalness = 0.08 + w * 0.36; // 0.08 dry -> 0.44 wet sky/headlight reflection!
+    roadMat.envMapIntensity = 1.0 + w * 1.15;
+    roadMat.needsUpdate = true;
+  };
+
   group.userData.updateAnimations = (dt) => {
     for (const tex of boostPadTextures) {
       tex.offset.y = (tex.offset.y - dt * 1.8) % 1;

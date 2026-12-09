@@ -151,10 +151,59 @@ export const DIFFICULTY_PRESETS = {
   },
 };
 
+export const WEATHER_PRESETS = {
+  sunny: {
+    id: 'sunny',
+    label: '☀️ Sol Alpino',
+    gripFactor: 1.0,
+    wetness: 0.0,
+    sunColor: '#ffe4b0',
+    sunIntensity: 2.65,
+    hemiSky: '#b8ddff',
+    hemiGround: '#2b5e2e',
+    hemiIntensity: 0.68,
+    fogColor: '#bfe3ff',
+    fogNear: 240,
+    fogFar: 980,
+    rain: false,
+  },
+  sunset: {
+    id: 'sunset',
+    label: '🌅 Pôr do Sol Dourado',
+    gripFactor: 0.98,
+    wetness: 0.12,
+    sunColor: '#ff964f',
+    sunIntensity: 2.85,
+    hemiSky: '#fda4af',
+    hemiGround: '#3b2640',
+    hemiIntensity: 0.72,
+    fogColor: '#f5b48a',
+    fogNear: 180,
+    fogFar: 820,
+    rain: false,
+  },
+  rain: {
+    id: 'rain',
+    label: '🌧️ Chuva Reflexiva',
+    gripFactor: 0.72,
+    wetness: 1.0,
+    sunColor: '#94a3b8',
+    sunIntensity: 1.35,
+    hemiSky: '#64748b',
+    hemiGround: '#1e293b',
+    hemiIntensity: 0.85,
+    fogColor: '#64748b',
+    fogNear: 95,
+    fogFar: 520,
+    rain: true,
+  },
+};
+
 export const DEFAULT_SETTINGS = {
   carPreset: 'titanium',
   graphics: 'medium',
   difficulty: 'normal',
+  weather: 'sunny',
   players: 1,
   gameMode: 'story',
   playerName: 'Lucas',
@@ -169,6 +218,7 @@ export function normalizeSettings(raw = {}) {
   const graphics = raw && GRAPHICS_PRESETS[raw.graphics] ? raw.graphics : DEFAULT_SETTINGS.graphics;
   const difficulty =
     raw && DIFFICULTY_PRESETS[raw.difficulty] ? raw.difficulty : DEFAULT_SETTINGS.difficulty;
+  const weather = raw && WEATHER_PRESETS[raw.weather] ? raw.weather : DEFAULT_SETTINGS.weather;
   const players = raw && Number(raw.players) === 2 ? 2 : 1;
   const gameMode = raw && raw.gameMode === 'arcade' ? 'arcade' : 'story';
   const rawName = raw && typeof raw.playerName === 'string' ? raw.playerName.trim().slice(0, 20) : '';
@@ -177,7 +227,7 @@ export function normalizeSettings(raw = {}) {
   const soundEnabled =
     raw && typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_SETTINGS.soundEnabled;
 
-  return { carPreset, graphics, difficulty, players, gameMode, playerName, language, soundEnabled };
+  return { carPreset, graphics, difficulty, weather, players, gameMode, playerName, language, soundEnabled };
 }
 
 export function loadSettings(storage = globalThis.localStorage) {
