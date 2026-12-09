@@ -573,6 +573,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
           nz: proj.rz * wallSign,
           vx: state.vx,
           vz: state.vz,
+          wallSign,
         };
         state.vx *= 0.72;
         state.vz *= 0.72;

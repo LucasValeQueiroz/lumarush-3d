@@ -216,30 +216,93 @@ export function createCarEffects(scene) {
   scene.add(skidMesh);
   let skidCursor = 0;
 
-  // 5b. 3D Rigid-Body Guardrail Shatter Debris Pool (Armco steel rails & I-beam posts!)
-  const DEBRIS_COUNT = 24;
+  // 5b. 3D Rigid-Body Guardrail Shatter Debris Pool (Burnout/Forza 1:1 W-beam rails, I-beam posts, reflectors & concrete!)
+  const DEBRIS_COUNT = 32;
   const debrisList = [];
-  const railChunkGeo = new THREE.BoxGeometry(1.45, 0.34, 0.16);
-  const postChunkGeo = new THREE.BoxGeometry(0.18, 1.05, 0.18);
+
+  // Genuine 3D corrugated W-beam galvanized Armco rail cross-section extruded into 1.7m torn sections
+  const wBeamShape = new THREE.Shape();
+  wBeamShape.moveTo(0.0, -0.22);
+  wBeamShape.lineTo(-0.09, -0.14);
+  wBeamShape.lineTo(0.03, -0.05);
+  wBeamShape.lineTo(-0.09, 0.05);
+  wBeamShape.lineTo(0.03, 0.14);
+  wBeamShape.lineTo(-0.08, 0.22);
+  wBeamShape.lineTo(-0.02, 0.24);
+  wBeamShape.lineTo(0.09, 0.14);
+  wBeamShape.lineTo(-0.03, 0.05);
+  wBeamShape.lineTo(0.09, -0.05);
+  wBeamShape.lineTo(-0.03, -0.14);
+  wBeamShape.lineTo(0.06, -0.22);
+  wBeamShape.closePath();
+
+  const railChunkGeo = new THREE.ExtrudeGeometry(wBeamShape, {
+    depth: 1.72,
+    bevelEnabled: false,
+    steps: 1,
+  });
+  railChunkGeo.center();
+
+  const postChunkGeo = new THREE.BoxGeometry(0.16, 1.24, 0.18);
+  const reflChunkGeo = new THREE.BoxGeometry(0.11, 0.15, 0.26);
+  const concreteChunkGeo = new THREE.DodecahedronGeometry(0.24, 0);
+
   const railDebrisMat = new THREE.MeshStandardMaterial({
-    color: '#cbd5e1',
-    metalness: 0.78,
-    roughness: 0.32,
+    color: '#d8e1ec',
+    metalness: 0.84,
+    roughness: 0.26,
   });
   const postDebrisMat = new THREE.MeshStandardMaterial({
     color: '#475569',
-    metalness: 0.72,
-    roughness: 0.45,
+    metalness: 0.74,
+    roughness: 0.42,
   });
+  const reflRedDebrisMat = new THREE.MeshStandardMaterial({
+    color: '#ef4444',
+    emissive: '#dc2626',
+    emissiveIntensity: 0.9,
+    roughness: 0.2,
+  });
+  const reflAmberDebrisMat = new THREE.MeshStandardMaterial({
+    color: '#f8fafc',
+    emissive: '#facc15',
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+  });
+  const concreteDebrisMat = new THREE.MeshStandardMaterial({
+    color: '#64748b',
+    roughness: 0.94,
+    metalness: 0.04,
+  });
+
   for (let i = 0; i < DEBRIS_COUNT; i++) {
-    const isRail = i % 3 !== 0;
-    const mesh = new THREE.Mesh(isRail ? railChunkGeo : postChunkGeo, isRail ? railDebrisMat : postDebrisMat);
+    const mod = i % 8;
+    let geo = railChunkGeo;
+    let mat = railDebrisMat;
+    let kind = 'rail';
+    if (mod === 2 || mod === 5) {
+      geo = postChunkGeo;
+      mat = postDebrisMat;
+      kind = 'post';
+    } else if (mod === 6) {
+      geo = reflChunkGeo;
+      mat = i % 16 < 8 ? reflRedDebrisMat : reflAmberDebrisMat;
+      kind = 'reflector';
+    } else if (mod === 7) {
+      geo = concreteChunkGeo;
+      mat = concreteDebrisMat;
+      kind = 'concrete';
+    }
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.visible = false;
     scene.add(mesh);
     debrisList.push({
       mesh,
+      kind,
       life: 0,
-      maxLife: 1.65,
+      maxLife: 2.35,
+      bounced: false,
+      groundY: -0.18,
       pos: new THREE.Vector3(),
       vel: new THREE.Vector3(),
       rotVel: new THREE.Vector3(),
@@ -469,17 +532,32 @@ export function createCarEffects(scene) {
         d.life -= dt;
         d.vel.y -= 26.0 * dt;
         d.pos.addScaledVector(d.vel, dt);
-        if (d.pos.y < -0.15) {
-          d.pos.y = -0.15;
-          d.vel.y = Math.abs(d.vel.y) * 0.38;
-          d.vel.x *= 0.72;
-          d.vel.z *= 0.72;
+        if (d.pos.y < d.groundY) {
+          d.pos.y = d.groundY;
+          if (!d.bounced && (d.kind === 'rail' || d.kind === 'post') && Math.abs(d.vel.y) > 4.0) {
+            d.bounced = true;
+            // Secondary metallic ground-scrape spark on first hard bounce!
+            spawnSpark(
+              d.pos.x,
+              d.pos.y + 0.12,
+              d.pos.z,
+              d.vel.x * 0.35 + (Math.random() - 0.5) * 4,
+              2.2 + Math.random() * 3.0,
+              d.vel.z * 0.35 + (Math.random() - 0.5) * 4,
+              '#fde047',
+              0.42,
+            );
+          }
+          d.vel.y = Math.abs(d.vel.y) * (d.kind === 'concrete' ? 0.28 : 0.42);
+          d.vel.x *= 0.74;
+          d.vel.z *= 0.74;
+          d.rotVel.multiplyScalar(0.76);
         }
         d.mesh.position.copy(d.pos);
         d.mesh.rotation.x += d.rotVel.x * dt;
         d.mesh.rotation.y += d.rotVel.y * dt;
         d.mesh.rotation.z += d.rotVel.z * dt;
-        const fade = Math.min(1, d.life / 0.35);
+        const fade = Math.min(1, d.life / 0.45);
         d.mesh.scale.setScalar(Math.max(0.01, fade));
       } else {
         d.mesh.visible = false;
@@ -488,60 +566,76 @@ export function createCarEffects(scene) {
   }
 
   /**
-   * Launches 20 tumbling 3D metallic Armco guardrail beams & steel posts + hot sparks
-   * & impact dust carried along the car's exact crash velocity vector!
+   * Launches 28 tumbling 3D corrugated Armco W-beam rail sections, steel I-beam posts,
+   * glowing safety reflectors & shattered concrete plinth rubble + hot sparks & impact dust
+   * carried along the car's exact crash velocity vector!
    */
   function triggerGuardrailSmash(hit) {
     if (!hit) return;
     const nx = hit.nx ?? 1;
     const nz = hit.nz ?? 0;
-    const carryVx = (hit.vx ?? 0) * 0.35;
-    const carryVz = (hit.vz ?? 0) * 0.35;
-    for (let i = 0; i < 20; i++) {
+    const tx = -nz;
+    const tz = nx;
+    const carryVx = (hit.vx ?? 0) * 0.42;
+    const carryVz = (hit.vz ?? 0) * 0.42;
+    const baseGroundY = Math.min(-0.18, (hit.y ?? 0.6) - 0.78);
+    const railYaw = Math.atan2(tx, tz);
+
+    for (let i = 0; i < 28; i++) {
       const d = debrisList[debrisCursor];
       debrisCursor = (debrisCursor + 1) % DEBRIS_COUNT;
-      d.life = d.maxLife;
+      d.life = d.maxLife * (0.85 + Math.random() * 0.3);
+      d.bounced = false;
+      d.groundY = baseGroundY;
+
+      // Distribute shards along the ~8m torn guardrail breach for a 1:1 visual handoff!
+      const along = ((i / 27) - 0.5) * 7.8 + (Math.random() - 0.5) * 0.8;
       d.pos.set(
-        hit.x + (Math.random() - 0.5) * 2.6,
-        hit.y + Math.random() * 0.85,
-        hit.z + (Math.random() - 0.5) * 2.6,
+        hit.x + tx * along + nx * (Math.random() * 0.35),
+        (hit.y ?? 0.6) + (d.kind === 'concrete' ? -0.35 : Math.random() * 0.55),
+        hit.z + tz * along + nz * (Math.random() * 0.35),
       );
-      const outSpd = 10 + Math.random() * 16;
+
+      const outSpd = d.kind === 'reflector' ? 14 + Math.random() * 14 : 9 + Math.random() * 16;
+      const liftSpd = d.kind === 'concrete' ? 4.5 + Math.random() * 5.5 : 7.0 + Math.random() * 11.0;
       d.vel.set(
-        nx * outSpd + carryVx + (Math.random() - 0.5) * 9,
-        6.5 + Math.random() * 10.5,
-        nz * outSpd + carryVz + (Math.random() - 0.5) * 9,
+        nx * outSpd + carryVx + (Math.random() - 0.5) * 8,
+        liftSpd,
+        nz * outSpd + carryVz + (Math.random() - 0.5) * 8,
       );
       d.rotVel.set(
-        (Math.random() - 0.5) * 16,
-        (Math.random() - 0.5) * 16,
-        (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 15,
+        (Math.random() - 0.5) * 14,
+        (Math.random() - 0.5) * 15,
       );
       d.mesh.position.copy(d.pos);
+      d.mesh.rotation.set(0, railYaw + (Math.random() - 0.5) * 0.4, 0);
       d.mesh.scale.setScalar(1);
       d.mesh.visible = true;
     }
-    for (let s = 0; s < 24; s++) {
+    for (let s = 0; s < 30; s++) {
+      const along = (Math.random() - 0.5) * 6.5;
       spawnSpark(
-        hit.x,
-        hit.y + 0.35,
-        hit.z,
-        nx * (9 + Math.random() * 14) + carryVx * 0.5 + (Math.random() - 0.5) * 10,
-        3.5 + Math.random() * 8,
-        nz * (9 + Math.random() * 14) + carryVz * 0.5 + (Math.random() - 0.5) * 10,
+        hit.x + tx * along,
+        (hit.y ?? 0.6) + 0.25 + Math.random() * 0.4,
+        hit.z + tz * along,
+        nx * (10 + Math.random() * 16) + carryVx * 0.55 + (Math.random() - 0.5) * 10,
+        3.5 + Math.random() * 8.5,
+        nz * (10 + Math.random() * 16) + carryVz * 0.55 + (Math.random() - 0.5) * 10,
         s % 2 === 0 ? '#fde047' : '#fb923c',
-        0.65,
+        0.72,
       );
     }
-    for (let m = 0; m < 10; m++) {
+    for (let m = 0; m < 12; m++) {
+      const along = (Math.random() - 0.5) * 6.5;
       spawnSmoke(
-        hit.x + (Math.random() - 0.5) * 1.8,
-        hit.y + 0.4,
-        hit.z + (Math.random() - 0.5) * 1.8,
-        nx * (4 + Math.random() * 6) + (Math.random() - 0.5) * 4,
-        2.2 + Math.random() * 3.5,
-        nz * (4 + Math.random() * 6) + (Math.random() - 0.5) * 4,
-        1.15 + Math.random() * 0.45,
+        hit.x + tx * along,
+        (hit.y ?? 0.6) + 0.35,
+        hit.z + tz * along,
+        nx * (4 + Math.random() * 6) + carryVx * 0.25 + (Math.random() - 0.5) * 4,
+        2.2 + Math.random() * 3.8,
+        nz * (4 + Math.random() * 6) + carryVz * 0.25 + (Math.random() - 0.5) * 4,
+        1.25 + Math.random() * 0.55,
         '#cbd5e1',
       );
     }

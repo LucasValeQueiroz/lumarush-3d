@@ -611,6 +611,7 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   cameraChase.snap(carState);
   cameraChaseP2.snap(carStateP2);
   trackMesh.userData.setStartLights?.('idle');
+  trackMesh.userData.resetGuardrails?.();
 
   raceActive = false;
   raceStartedOnce = true;
@@ -832,12 +833,19 @@ function renderLoop(now) {
       }
 
       if (carState.justBrokeGuardrail) {
+        trackMesh.userData.shatterGuardrailAt?.(carState.justBrokeGuardrail);
         carFx.triggerGuardrailSmash(carState.justBrokeGuardrail);
         audio.playImpact(0.95);
         gamepadManager.rumble(0, 1.0, 0.85, 280);
         takedownBanner.textContent = '💥 GRADE QUEBRADA! SAÍDA DE PISTA!';
         takedownBanner.classList.remove('hidden');
         takedownBannerTimer = 1.6;
+      }
+      if (split && carStateP2.justBrokeGuardrail) {
+        trackMesh.userData.shatterGuardrailAt?.(carStateP2.justBrokeGuardrail);
+        carFxP2.triggerGuardrailSmash(carStateP2.justBrokeGuardrail);
+        audio.playImpact(0.85);
+        gamepadManager.rumble(1, 0.95, 0.8, 250);
       }
       if (carState.justAutoRestored) {
         cameraChase.snap(carState);
