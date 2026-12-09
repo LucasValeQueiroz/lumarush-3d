@@ -531,3 +531,80 @@ export function resolvePlayerVsPlayerCollision(p1, p2) {
   p2.wallHitImpact = Math.max(p2.wallHitImpact || 0, 0.45);
   return true;
 }
+
+/**
+ * Aerodynamic Slipstream / Drafting physics:
+ * Driving closely behind an active rival car (5.5m..28m ahead, within ±3.6m laterally)
+ * at >= 24 m/s (~86 km/h) builds slipstream charge (0..1) and grants a real forward
+ * aerodynamic speed pull (+30 km/h above normal maxSpeed) for exciting overtakes!
+ */
+export function applySlipstreamDrafting(playerState, rivals, dt, config = DEFAULT_CAR_CONFIG) {
+  const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
+  if (
+    !playerState ||
+    playerState.finished ||
+    playerState.airborne ||
+    playerState.offTrack ||
+    playerState.braking ||
+    playerState.speed < 24 ||
+    !Array.isArray(rivals) ||
+    rivals.length === 0
+  ) {
+    if (playerState) {
+      playerState.slipstream = Math.max(0, (playerState.slipstream || 0) - 1.4 * safeDt);
+      if (playerState.slipstream < 0.05) playerState.slipstreamTarget = null;
+    }
+    return 0;
+  }
+
+  const fx = Math.sin(playerState.heading);
+  const fz = Math.cos(playerState.heading);
+  const rx = -fz;
+  const rz = fx;
+
+  let bestStrength = 0;
+  let bestTarget = null;
+
+  for (const rival of rivals) {
+    if (!rival || rival.wrecked) continue;
+    const dx = rival.x - playerState.x;
+    const dz = rival.z - playerState.z;
+    const fwdDist = dx * fx + dz * fz;
+    if (fwdDist < 5.5 || fwdDist > 28.0) continue;
+
+    const latDist = Math.abs(dx * rx + dz * rz);
+    if (latDist > 3.6) continue;
+
+    const distFactor = 1 - Math.abs(fwdDist - 12.5) / 16.5;
+    const latFactor = 1 - latDist / 3.6;
+    const strength = clamp(distFactor * latFactor * 1.35, 0, 1);
+    if (strength > bestStrength) {
+      bestStrength = strength;
+      bestTarget = rival.name || 'RIVAL';
+    }
+  }
+
+  if (bestStrength > 0.1) {
+    playerState.slipstream = clamp((playerState.slipstream || 0) + bestStrength * 1.45 * safeDt, 0, 1);
+    playerState.slipstreamTarget = bestTarget;
+
+    // Real aerodynamic suction pull up to maxSpeed + 8.5 m/s (~+30 km/h extra!)
+    const slipCap = Math.max(config.maxSpeed + 8.5, playerState.boostActive ? config.boostMaxSpeed : 0);
+    if (playerState.speed < slipCap) {
+      const pull = 12.0 * playerState.slipstream * safeDt;
+      const curSpd = Math.hypot(playerState.vx, playerState.vz) || 1;
+      const nextSpd = Math.min(slipCap, curSpd + pull);
+      const scale = nextSpd / curSpd;
+      playerState.vx *= scale;
+      playerState.vz *= scale;
+      playerState.speed = nextSpd;
+    }
+  } else {
+    playerState.slipstream = Math.max(0, (playerState.slipstream || 0) - 1.25 * safeDt);
+    if (playerState.slipstream < 0.05) {
+      playerState.slipstreamTarget = null;
+    }
+  }
+
+  return playerState.slipstream;
+}

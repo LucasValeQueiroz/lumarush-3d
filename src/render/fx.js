@@ -598,6 +598,27 @@ export function createCarEffects(scene) {
         }
       }
 
+      // Aerodynamic Slipstream / Drafting air-stream wisps whipping past the fenders!
+      if ((carState.slipstream || 0) > 0.22 && !carState.airborne) {
+        for (const side of [-1.75, 1.75]) {
+          if (Math.random() < 0.65) {
+            const ax = carState.x + fx * (1.2 + Math.random() * 1.4) + rx * side;
+            const ay = carState.y + 0.85 + Math.random() * 0.55;
+            const az = carState.z + fz * (1.2 + Math.random() * 1.4) + rz * side;
+            spawnPlasma(
+              ax,
+              ay,
+              az,
+              -fx * 22 + (Math.random() - 0.5) * 1.2,
+              0.15 + Math.random() * 0.35,
+              -fz * 22 + (Math.random() - 0.5) * 1.2,
+              '#e0f2fe',
+              0.68 + Math.random() * 0.25,
+            );
+          }
+        }
+      }
+
       // Trailing Nitro plasma glow puffs from dual rear exhausts
       if (carState.boostActive) {
         for (const ex of [-0.78, 0.78]) {

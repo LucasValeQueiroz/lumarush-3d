@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { SUNNY_VALLEY_TRACK, createTrack } from '../src/core/track.js';
 import { createCarState } from '../src/core/physics.js';
 import {
+  applySlipstreamDrafting,
   createBotRacers,
   stepBotRacer,
   resolveCarCollisions,
@@ -173,4 +174,42 @@ test('AI friend cars react to track Boost Pads (Nitro) and launch airborne off 3
   }
   assert.equal(becameAirborne, true, 'AI friend car should launch airborne off 3D Jump Ramp');
   assert.ok(peakY > 3.5, `AI friend car should soar >3.5m high off ramp, got ${peakY.toFixed(2)}m`);
+});
+
+test('applySlipstreamDrafting builds aerodynamic draft behind a rival and boosts speed above maxSpeed', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const player = createCarState(track, { startT: 0.0 });
+  const fx = Math.sin(player.heading);
+  const fz = Math.cos(player.heading);
+  player.speed = 62;
+  player.vx = fx * 62;
+  player.vz = fz * 62;
+
+  const rival = {
+    name: 'Marcelo',
+    wrecked: false,
+    x: player.x + fx * 12,
+    z: player.z + fz * 12,
+  };
+
+  for (let i = 0; i < 45; i++) {
+    applySlipstreamDrafting(player, [rival], 1 / 60);
+  }
+  assert.ok(player.slipstream > 0.5, `drafting behind rival must charge slipstream, got ${player.slipstream.toFixed(2)}`);
+  assert.equal(player.slipstreamTarget, 'Marcelo');
+  assert.ok(player.speed > 64.5, `slipstream must pull speed above normal maxSpeed (64), got ${player.speed.toFixed(2)}`);
+});
+
+test('applySlipstreamDrafting decays cleanly when no rival is ahead in the draft cone', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const player = createCarState(track, { startT: 0.0 });
+  player.speed = 50;
+  player.slipstream = 0.8;
+  player.slipstreamTarget = 'Igor';
+
+  for (let i = 0; i < 50; i++) {
+    applySlipstreamDrafting(player, [], 1 / 60);
+  }
+  assert.equal(player.slipstream, 0);
+  assert.equal(player.slipstreamTarget, null);
 });

@@ -8,6 +8,7 @@ import {
   triggerLaunchControl,
 } from './core/physics.js';
 import {
+  applySlipstreamDrafting,
   computeRaceStandings,
   createBotRacers,
   resolveCarCollisions,
@@ -816,6 +817,10 @@ function renderLoop(now) {
         for (const bot of bots) {
           stepBotRacer(bot, carState, track, FIXED_DT, settings.difficulty);
         }
+        applySlipstreamDrafting(carState, bots, FIXED_DT, DEFAULT_CAR_CONFIG);
+        if (split) {
+          applySlipstreamDrafting(carStateP2, bots, FIXED_DT, DEFAULT_CAR_CONFIG);
+        }
 
         handleCollisionFeedback(resolveCarCollisions(carState, bots, track), carFx);
         if (split) {
@@ -967,10 +972,11 @@ function renderLoop(now) {
         rpmFillEl.style.width = `${Math.round(rpm * 100)}%`;
       }
       if (speedLinesEl) {
+        const slipBoostOpacity = (carState.slipstream || 0) * 0.65;
         const rushOpacity = carState.boostActive
           ? 0.92
-          : Math.max(0, Math.min(0.65, (kmh - 175) / 75));
-        speedLinesEl.style.opacity = String(rushOpacity.toFixed(2));
+          : Math.max(slipBoostOpacity, Math.min(0.65, (kmh - 175) / 75));
+        speedLinesEl.style.opacity = String(Math.max(0, rushOpacity).toFixed(2));
       }
       speedometerEl.classList.toggle('boosting', carState.boostActive);
       lapValueEl.textContent = `${carState.lap} / ${carState.totalLaps}`;
@@ -1014,6 +1020,13 @@ function renderLoop(now) {
           : carState.driftLevel >= 2
             ? '⚡ SUPER DRIFT! ALINHE PARA TURBO!'
             : '🔥 DRIFT!';
+        driftBadgeEl.classList.remove('hidden');
+        driftBadgeEl.classList.remove('turbo-active');
+      } else if ((carState.slipstream || 0) > 0.25 && carState.slipstreamTarget) {
+        turboFillEl.style.width = `${Math.round(carState.slipstream * 100)}%`;
+        turboFillEl.classList.remove('level-2');
+        turboLabelEl.textContent = `🌬️ VÁCUO (${carState.slipstreamTarget.toUpperCase()})`;
+        driftBadgeEl.textContent = `🌬️ VÁCUO EM ${carState.slipstreamTarget.toUpperCase()}! +VELOCIDADE`;
         driftBadgeEl.classList.remove('hidden');
         driftBadgeEl.classList.remove('turbo-active');
       } else {
