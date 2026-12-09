@@ -668,6 +668,29 @@ export function createCarMesh(options = {}) {
   thirdBrakeBar.visible = false;
   bodyGroup.add(thirdBrakeBar);
 
+  // Lightweight dual blue Nitro exhaust cones for AI friend rivals (when they hit Boost Pads!)
+  const rivalNitroGroup = new THREE.Group();
+  rivalNitroGroup.visible = false;
+  if (isRival) {
+    const rivalJetGeo = new THREE.ConeGeometry(0.14, 1.35, 8, 1, true);
+    rivalJetGeo.translate(0, -0.675, 0);
+    rivalJetGeo.rotateX(Math.PI / 2);
+    const rivalJetMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    for (const ex of [-0.46, 0.46]) {
+      const cone = new THREE.Mesh(rivalJetGeo, rivalJetMat);
+      cone.position.set(ex, 0.36, -2.18);
+      rivalNitroGroup.add(cone);
+    }
+    bodyGroup.add(rivalNitroGroup);
+  }
+
   // Asynchronously upgrade to the real CC-BY 4.0 Draco GT 911 Carrera 4S 3D mesh
   // with Pixar windshield eyes, dynamic Forza clearcoat, LUMAIRAM plate/crest
   // & 4 independently rigged spinning/steering wheels!
@@ -780,6 +803,13 @@ export function createCarMesh(options = {}) {
       rl.visible = isReversing;
     }
     thirdBrakeBar.visible = Boolean(carState.braking);
+    if (isRival) {
+      rivalNitroGroup.visible = Boolean(carState.boostActive) && !carState.wrecked;
+      if (rivalNitroGroup.visible) {
+        const pulse = 0.85 + Math.sin((carState.totalTime || 0) * 38) * 0.2;
+        rivalNitroGroup.scale.set(1, 1, pulse);
+      }
+    }
 
     // Animate interactive Pixar windshield eyes (blinking, steering gaze, Nitro dilation, drift squint!)
     const nowMs = typeof performance !== 'undefined' ? performance.now() : lastEyeTickMs + 16;
