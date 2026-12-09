@@ -30,6 +30,32 @@ export function isNearTrack(track, x, z, minDist) {
 }
 
 /**
+ * Keeps trees and roadside bushes cleanly outside the Main Grandstand,
+ * Stone Windmill, and Turquoise Alpine Lake so foliage NEVER clips through spectators!
+ */
+function isInsideLandmarkExclusion(track, x, z) {
+  // 1. Main Grandstand (left side of start/finish straight at samples[2])
+  const startS = track.samples[2];
+  if (startS) {
+    const standDist = track.halfWidth + 12.8;
+    const sx = startS.x - startS.rx * standDist;
+    const sz = startS.z - startS.rz * standDist;
+    const gdx = x - sx;
+    const gdz = z - sz;
+    if (gdx * gdx + gdz * gdz < 36 * 36) return true;
+  }
+  // 2. Dutch/Alpine Windmill (-38, 126)
+  const mdx = x - -38;
+  const mdz = z - 126;
+  if (mdx * mdx + mdz * mdz < 20 * 20) return true;
+  // 3. Turquoise Alpine Lake (96, 32)
+  const ldx = (x - 96) / 1.35;
+  const ldz = (z - 32) / 0.82;
+  if (ldx * ldx + ldz * ldz < 44 * 44) return true;
+  return false;
+}
+
+/**
  * Deterministic 2D value noise, FBM, and Ridged Multifractal terrain generators
  * (the same mathematical foundation used in World Machine / Forza Horizon alpine ranges).
  */
@@ -664,6 +690,7 @@ export function addPixarVegetation(scene, detailGroup, track) {
       const tz = s.z + s.rz * side * dist;
 
       if (isNearTrack(track, tx, tz, track.halfWidth + 7.5)) continue;
+      if (isInsideLandmarkExclusion(track, tx, tz)) continue;
 
       const tree = new THREE.Group();
       const speciesRoll = (i + (side > 0 ? 2 : 0)) % 9;
@@ -765,7 +792,7 @@ export function addPixarVegetation(scene, detailGroup, track) {
       const deepDist1 = dist + 14 + (hash % 7) * 3.2;
       const dx1 = s.x + s.rx * side * deepDist1 + s.tx * ((hash % 5) - 2) * 3.5;
       const dz1 = s.z + s.rz * side * deepDist1 + s.tz * ((hash % 5) - 2) * 3.5;
-      if (!isNearTrack(track, dx1, dz1, track.halfWidth + 14)) {
+      if (!isNearTrack(track, dx1, dz1, track.halfWidth + 14) && !isInsideLandmarkExclusion(track, dx1, dz1)) {
         const y1 = getTerrainHeight(dx1, dz1, track);
         if (y1 - GROUND_Y < 32) {
           ezPlacements.push({
@@ -783,7 +810,7 @@ export function addPixarVegetation(scene, detailGroup, track) {
         const deepDist2 = dist + 34 + (hash % 9) * 4.0;
         const dx2 = s.x + s.rx * side * deepDist2;
         const dz2 = s.z + s.rz * side * deepDist2;
-        if (!isNearTrack(track, dx2, dz2, track.halfWidth + 22)) {
+        if (!isNearTrack(track, dx2, dz2, track.halfWidth + 22) && !isInsideLandmarkExclusion(track, dx2, dz2)) {
           const y2 = getTerrainHeight(dx2, dz2, track);
           if (y2 - GROUND_Y < 34) {
             ezPlacements.push({
@@ -806,7 +833,7 @@ export function addPixarVegetation(scene, detailGroup, track) {
     const rad = ALPINE_R_INNER + 14 + ((k * 37) % 105);
     const fx = ALPINE_CENTER_X + Math.cos(theta) * rad;
     const fz = ALPINE_CENTER_Z + Math.sin(theta) * rad;
-    if (isNearTrack(track, fx, fz, track.halfWidth + 24)) continue;
+    if (isNearTrack(track, fx, fz, track.halfWidth + 24) || isInsideLandmarkExclusion(track, fx, fz)) continue;
     const fy = getTerrainHeight(fx, fz, track);
     const elev = fy - GROUND_Y;
     // Plant conifers & oaks only in the green treeline zone (never on sheer snow peaks!)
@@ -843,7 +870,7 @@ export function addPixarVegetation(scene, detailGroup, track) {
     const bx = s.x + s.rx * side * dist;
     const bz = s.z + s.rz * side * dist;
 
-    if (isNearTrack(track, bx, bz, track.halfWidth + 4.8)) continue;
+    if (isNearTrack(track, bx, bz, track.halfWidth + 4.8) || isInsideLandmarkExclusion(track, bx, bz)) continue;
 
     if (i % 4 === 0) {
       // Sculpted mossy boulder outcrop + fern fronds tucked beside the rocks!

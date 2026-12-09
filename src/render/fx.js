@@ -192,44 +192,131 @@ export function createCarEffects(scene) {
   }
   scene.add(afterburnerGroup);
 
-  // 5. Persistent dark rubber tire skid marks on asphalt (distance-spaced continuous ring buffer!)
-  const dummy = new THREE.Object3D();
-  const skidGeo = new THREE.PlaneGeometry(0.68, 1.38);
-  skidGeo.rotateX(-Math.PI / 2);
+  // 5. Continuous 3D Rubber Skidmark Ribbons (left & right rear tires — ZERO stair-stepping!)
+  const MAX_SKID_QUADS = 420;
+  const VERTS_PER_QUAD = 6;
   const skidMat = new THREE.MeshBasicMaterial({
     color: '#090d16',
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.58,
     depthWrite: false,
+    side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,
   });
-  const skidMesh = new THREE.InstancedMesh(skidGeo, skidMat, SKID_COUNT);
-  skidMesh.frustumCulled = false;
-  dummy.scale.setScalar(0);
-  dummy.updateMatrix();
-  for (let i = 0; i < SKID_COUNT; i++) {
-    skidMesh.setMatrixAt(i, dummy.matrix);
+
+  function createSkidRibbon() {
+    const positions = new Float32Array(MAX_SKID_QUADS * VERTS_PER_QUAD * 3);
+    const geo = new THREE.BufferGeometry();
+    const attr = new THREE.BufferAttribute(positions, 3);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', attr);
+    const mesh = new THREE.Mesh(geo, skidMat);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return {
+      mesh,
+      positions,
+      attr,
+      cursor: 0,
+      hasPrev: false,
+      prevLx: 0,
+      prevLy: 0,
+      prevLz: 0,
+      prevRx: 0,
+      prevRy: 0,
+      prevRz: 0,
+      lastCx: 0,
+      lastCz: 0,
+    };
   }
-  skidMesh.instanceMatrix.needsUpdate = true;
-  scene.add(skidMesh);
-  let skidCursor = 0;
-  let lastSkidX = null;
-  let lastSkidZ = null;
+
+  const leftSkidRibbon = createSkidRibbon();
+  const rightSkidRibbon = createSkidRibbon();
+
+  function appendSkidRibbonPoint(ribbon, cx, cy, cz, rx, rz, halfWidth = 0.23) {
+    const lx = cx - rx * halfWidth;
+    const lz = cz - rz * halfWidth;
+    const rrx = cx + rx * halfWidth;
+    const rrz = cz + rz * halfWidth;
+
+    if (!ribbon.hasPrev) {
+      ribbon.hasPrev = true;
+      ribbon.prevLx = lx;
+      ribbon.prevLy = cy;
+      ribbon.prevLz = lz;
+      ribbon.prevRx = rrx;
+      ribbon.prevRy = cy;
+      ribbon.prevRz = rrz;
+      ribbon.lastCx = cx;
+      ribbon.lastCz = cz;
+      return;
+    }
+
+    const stepDist = Math.hypot(cx - ribbon.lastCx, cz - ribbon.lastCz);
+    if (stepDist < 0.22) return;
+    if (stepDist > 5.0) {
+      // Teleport/respawn gap -> start fresh ribbon cleanly without stretching!
+      ribbon.prevLx = lx;
+      ribbon.prevLy = cy;
+      ribbon.prevLz = lz;
+      ribbon.prevRx = rrx;
+      ribbon.prevRy = cy;
+      ribbon.prevRz = rrz;
+      ribbon.lastCx = cx;
+      ribbon.lastCz = cz;
+      return;
+    }
+
+    const base = ribbon.cursor * VERTS_PER_QUAD * 3;
+    const p = ribbon.positions;
+    // Triangle 1: prevL -> prevR -> currR
+    p[base + 0] = ribbon.prevLx;
+    p[base + 1] = ribbon.prevLy;
+    p[base + 2] = ribbon.prevLz;
+    p[base + 3] = ribbon.prevRx;
+    p[base + 4] = ribbon.prevRy;
+    p[base + 5] = ribbon.prevRz;
+    p[base + 6] = rrx;
+    p[base + 7] = cy;
+    p[base + 8] = rrz;
+    // Triangle 2: prevL -> currR -> currL
+    p[base + 9] = ribbon.prevLx;
+    p[base + 10] = ribbon.prevLy;
+    p[base + 11] = ribbon.prevLz;
+    p[base + 12] = rrx;
+    p[base + 13] = cy;
+    p[base + 14] = rrz;
+    p[base + 15] = lx;
+    p[base + 16] = cy;
+    p[base + 17] = lz;
+
+    ribbon.cursor = (ribbon.cursor + 1) % MAX_SKID_QUADS;
+    ribbon.attr.needsUpdate = true;
+
+    ribbon.prevLx = lx;
+    ribbon.prevLy = cy;
+    ribbon.prevLz = lz;
+    ribbon.prevRx = rrx;
+    ribbon.prevRy = cy;
+    ribbon.prevRz = rrz;
+    ribbon.lastCx = cx;
+    ribbon.lastCz = cz;
+  }
+
+  function breakSkidRibbons() {
+    leftSkidRibbon.hasPrev = false;
+    rightSkidRibbon.hasPrev = false;
+  }
 
   function resetSkids() {
-    dummy.position.set(0, -100, 0);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.setScalar(0);
-    dummy.updateMatrix();
-    for (let i = 0; i < SKID_COUNT; i++) {
-      skidMesh.setMatrixAt(i, dummy.matrix);
+    for (const r of [leftSkidRibbon, rightSkidRibbon]) {
+      r.positions.fill(0);
+      r.attr.needsUpdate = true;
+      r.cursor = 0;
+      r.hasPrev = false;
     }
-    skidMesh.instanceMatrix.needsUpdate = true;
-    skidCursor = 0;
-    lastSkidX = null;
-    lastSkidZ = null;
   }
 
   // 5b. 3D Rigid-Body Guardrail Shatter Debris Pool (Burnout/Forza 1:1 W-beam rails, I-beam posts, reflectors & concrete!)
@@ -429,36 +516,29 @@ export function createCarEffects(scene) {
       afterburnerGroup.visible = false;
     }
 
-    // Continuous distance-spaced rubber skid marks behind both rear wheels on:
-    // 1) Launch wheelspin burnout, 2) Drift, 3) Hard ABS braking, 4) Stunt jump landing!
+    // Continuous vertex-connected 3D rubber skidmark ribbons directly beneath both real 911 GLB rear tires!
     const isWheelspinning = (carState.wheelspin || 0) > 0.22;
     const isHardBraking = Boolean(carState.hardBraking);
     const shouldLeaveSkids =
       !carState.airborne &&
       !carState.offTrack &&
-      ((isWheelspinning && carState.speed > 0.6) ||
+      ((isWheelspinning && carState.speed > 0.4) ||
         (carState.drifting && carState.speed > 10) ||
         isHardBraking ||
         Boolean(carState.justLandedJump));
 
     if (shouldLeaveSkids) {
-      const distSinceLast =
-        lastSkidX === null ? Infinity : Math.hypot(carState.x - lastSkidX, carState.z - lastSkidZ);
-      if (distSinceLast >= 0.72 || carState.justLandedJump) {
-        lastSkidX = carState.x;
-        lastSkidZ = carState.z;
-        const velMag = Math.hypot(carState.vx || 0, carState.vz || 0);
-        const travelYaw = velMag > 3 ? Math.atan2(carState.vx, carState.vz) : visualHeading;
-        for (const side of [-1.56, 1.56]) {
-          const wx = carState.x - fx * 2.21 + rx * side;
-          const wy = carState.y + 0.025;
-          const wz = carState.z - fz * 2.21 + rz * side;
-          stampSkidMark(wx, wy, wz, travelYaw);
-        }
-      }
+      const wy = carState.y + 0.032;
+      const rearDist = 2.12;
+      const trackHalf = 1.32; // exact 1.70x Porsche GT 911 GLB rear tire lateral track!
+      const lx = carState.x - fx * rearDist - rx * trackHalf;
+      const lz = carState.z - fz * rearDist - rz * trackHalf;
+      const rrx = carState.x - fx * rearDist + rx * trackHalf;
+      const rrz = carState.z - fz * rearDist + rz * trackHalf;
+      appendSkidRibbonPoint(leftSkidRibbon, lx, wy, lz, rx, rz, 0.23);
+      appendSkidRibbonPoint(rightSkidRibbon, rrx, wy, rrz, rx, rz, 0.23);
     } else {
-      lastSkidX = null;
-      lastSkidZ = null;
+      breakSkidRibbons();
     }
 
     spawnAccum += dt;

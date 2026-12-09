@@ -504,3 +504,46 @@ test('reversing from standstill flags reversing = true for white reverse lights'
   }
   assert.equal(car.reversing, false, 'accelerating forward must clear reversing flag');
 });
+
+test('hitting the side/rear truss of a 3D jump ramp while below deck pushes car solidly outside (no clipping inside)', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const ramp = track.jumpRamps[0];
+  // Spawn on asphalt right against the elevated side truss of the ramp (below the deck)
+  const highT = ramp.t - 0.004;
+  const sideLat = (ramp.lateralOffset ?? 0) + (ramp.halfWidth ?? 4.5) + 0.15;
+  const car = createCarState(track, { startT: highT, lateralOffset: sideLat });
+  car.trackIndex = null; // ensure full-track projection onto exact ramp position
+  const frame = sampleTrackAt(track, highT);
+  car.vx = frame.tx * 10 - frame.rx * 18; // driving sideways into the ramp steel truss
+  car.vz = frame.tz * 10 - frame.rz * 18;
+  car.speed = Math.hypot(car.vx, car.vz);
+
+  stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  const afterProj = projectOntoTrack(track, car.x, car.z, car.trackIndex);
+  assert.equal(car.wallHit, true, 'hitting ramp steel side truss must register solid collision');
+  assert.ok(
+    Math.abs(afterProj.lateralOffset - (ramp.lateralOffset ?? 0)) > (ramp.halfWidth ?? 4.5),
+    'car must be pushed cleanly outside the ramp truss without clipping inside',
+  );
+});
+
+test('off-track car below an elevated viaduct is blocked by retaining wall (cannot drive under road)', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  // Find an elevated bridge sample (y > 6m)
+  const bridgeSample = track.samples.find((s) => s.y > 6);
+  assert.ok(bridgeSample, 'Sunny Valley must have an elevated alpine bridge');
+  const car = createCarState(track, { startT: bridgeSample.t, lateralOffset: track.halfWidth + 1.2 });
+  car.offTrack = true;
+  car.y = -0.29;
+  car.vx = -bridgeSample.rx * 15;
+  car.vz = -bridgeSample.rz * 15;
+  car.speed = 15;
+
+  stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  const afterProj = projectOntoTrack(track, car.x, car.z, car.trackIndex);
+  assert.equal(car.wallHit, true, 'elevated viaduct retaining wall must block off-track car');
+  assert.ok(
+    Math.abs(afterProj.lateralOffset) >= track.halfWidth + DEFAULT_CAR_CONFIG.wallOffset,
+    'off-track car must stay outside elevated viaduct wall',
+  );
+});
