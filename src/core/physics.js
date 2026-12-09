@@ -88,6 +88,12 @@ export function createCarState(track, options = {}) {
     justBrokeGuardrail: null,
     justAutoRestored: false,
     lastCheckpointT: 0,
+    // Launch burnout, rear tire wheelspin & hard braking physics
+    wheelspin: 0,
+    launchRevCharge: 0,
+    launchBurnoutTimer: 0,
+    hardBraking: false,
+    perfectLaunch: false,
     heading: startFrame.heading,
     yawRate: 0,
     speed: 0,
@@ -132,6 +138,31 @@ export function createCarState(track, options = {}) {
     bestLapTime: null,
     finished: false,
   };
+}
+
+/**
+ * Evaluates Launch Control at the exact green-light ("JÁ!") moment:
+ * revving in the sweet spot (0.35..0.95) triggers a Mario-Kart / Forza
+ * Perfect Launch Turbo + smoky rear-tire burnout!
+ */
+export function triggerLaunchControl(state, revCharge = 0) {
+  const charge = clamp(revCharge, 0, 1);
+  state.launchRevCharge = 0;
+  if (charge >= 0.35 && charge <= 0.96) {
+    state.perfectLaunch = true;
+    state.boostActive = true;
+    state.boostTimer = Math.max(state.boostTimer, 1.15);
+    state.boostDuration = Math.max(state.boostDuration, 1.15);
+    state.launchBurnoutTimer = 1.35;
+    state.wheelspin = 1.0;
+    return true;
+  }
+  state.perfectLaunch = false;
+  if (charge > 0.1) {
+    state.launchBurnoutTimer = 0.85;
+    state.wheelspin = 0.72;
+  }
+  return false;
 }
 
 export function resetCarToTrack(state, track) {
@@ -338,12 +369,19 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   // --- Longitudinal forces (engine, progressive torque curve, braking, handbrake drag) ---
   const effectiveMaxSpeed = state.boostActive ? config.boostMaxSpeed : config.maxSpeed;
   state.braking = false;
+  state.hardBraking = false;
+  state.perfectLaunch = false;
+  if (state.launchBurnoutTimer > 0) {
+    state.launchBurnoutTimer = Math.max(0, state.launchBurnoutTimer - safeDt);
+  }
 
   if (brakeOrReverse > 0 && !state.finished) {
     state.boostActive = false;
     state.boostTimer = 0;
+    state.launchBurnoutTimer = 0;
     if (vForward > 0.5) {
       state.braking = true;
+      state.hardBraking = vForward > 14 && !state.airborne && !state.offTrack;
       vForward = Math.max(0, vForward - config.braking * safeDt);
     } else {
       vForward = Math.max(-config.reverseMaxSpeed, vForward - config.acceleration * 0.85 * safeDt);
@@ -367,6 +405,25 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     } else if (vForward < 0) {
       vForward = Math.min(0, vForward + config.coastDecel * safeDt);
     }
+  }
+
+  // Authentic Launch Wheelspin Burnout (rear tires break traction under hard low-speed throttle!)
+  const wantsBurnout =
+    !state.airborne &&
+    !state.offTrack &&
+    !state.finished &&
+    throttle > 0.55 &&
+    brakeOrReverse === 0 &&
+    vForward >= 0 &&
+    vForward < 24;
+  if (wantsBurnout) {
+    const lowSpeedSlip = clamp((1 - vForward / 24) * throttle * 1.25, 0, 1);
+    const launchBonus = state.launchBurnoutTimer > 0 ? 0.45 : 0;
+    const targetSpin = clamp(lowSpeedSlip + launchBonus, 0, 1);
+    state.wheelspin += (targetSpin - state.wheelspin) * Math.min(1, 14 * safeDt);
+  } else {
+    state.wheelspin *= Math.exp(-10 * safeDt);
+    if (state.wheelspin < 0.02) state.wheelspin = 0;
   }
 
   // Handbrake applies mild rear scrub ONLY while Space is held
@@ -679,27 +736,34 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     }
   }
 
-  // Visual Pixar chassis lean & pitch
+  // Visual Pixar chassis lean & longitudinal weight-transfer pitch (squat on launch/boost, nose-dive on braking!)
   const speedRatio = clamp(Math.abs(state.speed) / config.maxSpeed, 0, 1);
   const leanFactor = state.drifting ? clamp(state.slipAngle * 2.2, -1.35, 1.35) : state.steerInput;
-  const targetRoll = -leanFactor * config.maxChassisRoll * speedRatio;
+  const wheelspinWiggle =
+    state.wheelspin > 0.25 && Math.abs(state.steerInput) < 0.15
+      ? Math.sin(state.totalTime * 22) * 0.014 * state.wheelspin
+      : 0;
+  const targetRoll = -leanFactor * config.maxChassisRoll * speedRatio + wheelspinWiggle;
   state.chassisRoll += (targetRoll - state.chassisRoll) * Math.min(1, 9 * safeDt);
 
   const targetPitch = state.airborne
     ? clamp(-state.vy * 0.022, -0.28, 0.24)
     : state.onRamp
       ? (state.rampSlopePitch ?? -0.22)
-      : state.braking
-        ? 0.055
-        : state.boostActive
-          ? -0.06
-          : throttle > 0
-            ? -0.035 * (1 - speedRatio * 0.5)
-            : 0;
-  state.chassisPitch += (targetPitch - state.chassisPitch) * Math.min(1, 8 * safeDt);
+      : state.hardBraking
+        ? 0.085
+        : state.braking
+          ? 0.055
+          : state.wheelspin > 0.25 || state.boostActive
+            ? -0.082
+            : throttle > 0
+              ? -0.045 * (1 - speedRatio * 0.5)
+              : 0;
+  state.chassisPitch += (targetPitch - state.chassisPitch) * Math.min(1, 9.5 * safeDt);
 
-  // Wheel rotation
-  state.wheelSpin += (state.speed * safeDt) / config.wheelRadius;
+  // Wheel rotation (rear tires spin visibly faster during launch wheelspin burnout!)
+  const effectiveWheelSpeed = state.speed + (state.wheelspin || 0) * 28;
+  state.wheelSpin += (effectiveWheelSpeed * safeDt) / config.wheelRadius;
 
   // Wrong-way detection
   const alignDot = Math.sin(state.heading) * proj.tx + Math.cos(state.heading) * proj.tz;

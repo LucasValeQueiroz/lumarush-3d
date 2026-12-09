@@ -7,6 +7,7 @@ import {
   stepCarPhysics,
   resetCarToTrack,
   speedToKmh,
+  triggerLaunchControl,
 } from '../src/core/physics.js';
 
 const NO_INPUT = { forward: false, backward: false, left: false, right: false, drift: false };
@@ -358,4 +359,37 @@ test('smashed guardrail stays physically open so subsequent passes exit without 
   assert.equal(car2.wallHit, false, 'breached guardrail must not block with an invisible wall');
   assert.equal(car2.offTrack, true, 'car should pass cleanly through the open breach');
   assert.equal(car2.justBrokeGuardrail, null, 'already-broken breach should not re-trigger shatter');
+});
+
+test('hard launch from standstill triggers rear tire wheelspin & chassis squat, and hard braking triggers nose-dive', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+
+  // Full throttle from 0 -> should spin rear tires (wheelspin) and squat chassis backward
+  for (let i = 0; i < 20; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  assert.ok(car.wheelspin > 0.45, `hard launch must trigger rear wheelspin, got ${car.wheelspin.toFixed(2)}`);
+  assert.ok(car.chassisPitch < -0.04, `hard launch must squat rear chassis, got pitch ${car.chassisPitch.toFixed(3)}`);
+
+  // Accelerate up to 35 m/s and slam brakes -> hardBraking + forward nose-dive!
+  car.speed = 35;
+  const f = sampleTrackAt(track, car.progress);
+  car.vx = f.tx * 35;
+  car.vz = f.tz * 35;
+  for (let i = 0; i < 18; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, backward: true }, track, 1 / 60);
+  }
+  assert.equal(car.hardBraking, true, 'slamming brakes above 14 m/s must flag hardBraking');
+  assert.ok(car.chassisPitch > 0.03, `hard braking must pitch nose downward, got ${car.chassisPitch.toFixed(3)}`);
+});
+
+test('triggerLaunchControl in sweet spot awards Perfect Launch Turbo & smoky burnout', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+  const gotTurbo = triggerLaunchControl(car, 0.65);
+  assert.equal(gotTurbo, true, 'revving in 0.35..0.96 sweet spot must trigger Perfect Launch');
+  assert.equal(car.boostActive, true);
+  assert.ok(car.launchBurnoutTimer >= 1.2);
+  assert.equal(car.wheelspin, 1.0);
 });

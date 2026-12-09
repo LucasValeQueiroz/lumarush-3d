@@ -531,12 +531,15 @@ export class CarAudioEngine {
     this.turboGain.gain.setTargetAtTime(turboSpool, now, 0.09);
     this.turboOsc.frequency.setTargetAtTime(2500 + rpm * 3100 + (boostActive ? 900 : 0), now, 0.08);
 
-    // 3. Dynamic Tire Screech (drift & hard braking)
+    // 3. Dynamic Tire Screech (drift, launch wheelspin burnout & hard braking)
+    const isWheelspinning = Boolean(telemetry.isWheelspinning);
     const screechIntensity = isDrifting
       ? Math.min(1, 0.45 + speedRatio * 0.65)
-      : isBraking && speedRatio > 0.25
-        ? Math.min(0.75, speedRatio * 0.65)
-        : 0;
+      : isWheelspinning
+        ? 0.72
+        : isBraking && speedRatio > 0.22
+          ? Math.min(0.78, speedRatio * 0.68)
+          : 0;
     this.tireGain.gain.setTargetAtTime(screechIntensity * 0.34, now, 0.05);
     this.tireFilterA.frequency.setTargetAtTime(1060 + speedRatio * 480, now, 0.07);
     this.tireFilterB.frequency.setTargetAtTime(1980 + speedRatio * 680, now, 0.07);

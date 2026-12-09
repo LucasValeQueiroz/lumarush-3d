@@ -5,6 +5,7 @@ import {
   resetCarToTrack,
   speedToKmh,
   stepCarPhysics,
+  triggerLaunchControl,
 } from './core/physics.js';
 import {
   computeRaceStandings,
@@ -612,6 +613,8 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   cameraChaseP2.snap(carStateP2);
   trackMesh.userData.setStartLights?.('idle');
   trackMesh.userData.resetGuardrails?.();
+  carFx.resetSkids?.();
+  carFxP2.resetSkids?.();
   track.brokenGuardrails = [];
   smashSlowMoTimer = 0;
 
@@ -734,6 +737,15 @@ function renderLoop(now) {
 
   if (raceActive) {
     if (countdownTimer > 0) {
+      const revThrottle = activeInput.throttle ?? (activeInput.forward ? 1 : 0);
+      if (revThrottle > 0.2) {
+        carState.launchRevCharge = Math.min(1, (carState.launchRevCharge || 0) + frameDt * 0.58 * revThrottle);
+        carState.chassisPitch += (-0.032 * revThrottle - carState.chassisPitch) * Math.min(1, 10 * frameDt);
+      } else {
+        carState.launchRevCharge = Math.max(0, (carState.launchRevCharge || 0) - frameDt * 0.65);
+        carState.chassisPitch += (0 - carState.chassisPitch) * Math.min(1, 10 * frameDt);
+      }
+
       countdownTimer = Math.max(0, countdownTimer - frameDt);
       const stepNum = Math.ceil(countdownTimer / 0.8);
       if (stepNum !== lastCountdownInt && stepNum > 0) {
@@ -749,6 +761,14 @@ function renderLoop(now) {
         countdownBanner.classList.add('go');
         audio.playCountdownBeep(true);
         trackMesh.userData.setStartLights?.('green');
+        const gotPerfectLaunch = triggerLaunchControl(carState, carState.launchRevCharge);
+        if (gotPerfectLaunch) {
+          audio.playMiniTurbo();
+          gamepadManager.rumble(0, 0.75, 0.9, 260);
+          takedownBanner.textContent = '🚀 LARGADA TURBO! PNEUS CANTANDO!';
+          takedownBanner.classList.remove('hidden');
+          takedownBannerTimer = 1.65;
+        }
         setTimeout(() => countdownBanner.classList.add('hidden'), 550);
         setTimeout(() => trackMesh.userData.setStartLights?.('idle'), 2400);
       }
@@ -761,10 +781,11 @@ function renderLoop(now) {
       audio.update({
         speed: 0,
         maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
-        rpm: 0.14,
-        throttle: input.forward ? 0.45 : 0,
+        rpm: 0.14 + (carState.launchRevCharge || 0) * 0.64,
+        throttle: revThrottle > 0.1 ? revThrottle : 0,
         isBraking: false,
         isDrifting: false,
+        isWheelspinning: false,
         gear: 1,
         boostActive: false,
         active: true,
@@ -833,6 +854,7 @@ function renderLoop(now) {
         throttle: activeInput.throttle ?? (activeInput.forward ? 1 : 0),
         isBraking: Boolean(carState.braking),
         isDrifting: Boolean(carState.drifting),
+        isWheelspinning: (carState.wheelspin || 0) > 0.25,
         gear,
         boostActive: Boolean(carState.boostActive),
         active: true,
