@@ -29,6 +29,7 @@ import { createCarAudioEngine, computeGearAndRpm } from './audio/carAudioEngine.
 import { createVoiceIntroPlayer } from './audio/voiceIntro.js';
 import { createMinimap } from './ui/minimap.js';
 import { createLanClient } from './net/lanClient.js';
+import { createGamepadManager, mergeDriveInput } from './input/gamepadInput.js';
 
 // Register PWA Service Worker for offline installability
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -93,6 +94,7 @@ const btnToggleSound = document.getElementById('btn-toggle-sound');
 const btnPreviewVoice = document.getElementById('btn-preview-voice');
 const btnInstallApp = document.getElementById('btn-install-app');
 const lanStatusPill = document.getElementById('lan-status-pill');
+const gamepadStatusPill = document.getElementById('gamepad-status-pill');
 const uiBadgeEl = document.getElementById('ui-badge');
 const uiSubtitleEl = document.getElementById('ui-subtitle');
 const selectedCarNameEl = document.getElementById('selected-car-name');
@@ -108,6 +110,20 @@ const { scene, camera, cameraP2, updateWorld, applyGraphicsPreset, renderFrame }
   track,
 );
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
+const gamepadManager = createGamepadManager({
+  onStatusChange: ({ count }) => {
+    if (!gamepadStatusPill) return;
+    if (count > 0) {
+      gamepadStatusPill.classList.remove('hidden');
+      gamepadStatusPill.textContent =
+        count > 1
+          ? `🎮 ${count} Controles Conectados (J1 & J2)`
+          : '🎮 Controle Conectado (RT/A Acelerar • B/RB Drift • Y Câmera • LB Buzina)';
+    } else {
+      gamepadStatusPill.classList.add('hidden');
+    }
+  },
+});
 let prevBoostActive = false;
 let prevWallHit = false;
 const voiceIntro = createVoiceIntroPlayer();
@@ -541,6 +557,30 @@ function renderLoop(now) {
   }
 
   const split = isSplitScreen();
+  const pad1 = gamepadManager.poll(0);
+  const pad2 = split ? gamepadManager.poll(1) : null;
+  const activeInput = mergeDriveInput(input, pad1);
+  const activeInputP2 = split ? mergeDriveInput(inputP2, pad2) : inputP2;
+
+  // Gamepad edge-triggered actions (Start from menu, Camera, Horn, Realign)
+  if (!raceActive && pad1.startPressed && !introPlaying) {
+    startRace();
+  }
+  if (raceActive && countdownTimer <= 0) {
+    if (pad1.cameraPressed) cameraChase.toggleMode();
+    if (pad1.hornPressed) audio.playHorn();
+    if (pad1.realignPressed) {
+      resetCarToTrack(carState, track);
+      cameraChase.snap(carState);
+    }
+    if (split && pad2) {
+      if (pad2.cameraPressed) cameraChaseP2.toggleMode();
+      if (pad2.realignPressed) {
+        resetCarToTrack(carStateP2, track);
+        cameraChaseP2.snap(carStateP2);
+      }
+    }
+  }
 
   if (raceActive) {
     if (countdownTimer > 0) {
@@ -583,9 +623,9 @@ function renderLoop(now) {
 
       accumulator += frameDt;
       while (accumulator >= FIXED_DT) {
-        stepCarPhysics(carState, input, track, FIXED_DT, DEFAULT_CAR_CONFIG);
+        stepCarPhysics(carState, activeInput, track, FIXED_DT, DEFAULT_CAR_CONFIG);
         if (split) {
-          stepCarPhysics(carStateP2, inputP2, track, FIXED_DT, DEFAULT_CAR_CONFIG);
+          stepCarPhysics(carStateP2, activeInputP2, track, FIXED_DT, DEFAULT_CAR_CONFIG);
         }
         for (const bot of bots) {
           stepBotRacer(bot, carState, track, FIXED_DT, settings.difficulty);
@@ -622,7 +662,7 @@ function renderLoop(now) {
         speed: carState.speed,
         maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
         rpm,
-        throttle: input.forward ? 1 : 0,
+        throttle: activeInput.throttle ?? (activeInput.forward ? 1 : 0),
         isBraking: Boolean(carState.braking),
         isDrifting: Boolean(carState.drifting),
         gear,
@@ -637,9 +677,14 @@ function renderLoop(now) {
 
       if (carState.boostActive && !prevBoostActive) {
         audio.playMiniTurbo();
+        gamepadManager.rumble(0, 0.55, 0.85, 220);
       }
       if (carState.wallHit && !prevWallHit) {
         audio.playImpact(Math.max(0.35, carState.wallHitImpact || 0.6));
+        gamepadManager.rumble(0, 0.9, 0.5, 170);
+      }
+      if (carState.drifting || carState.onCurb) {
+        gamepadManager.rumble(0, 0.16, 0.28, 95);
       }
       prevBoostActive = Boolean(carState.boostActive);
       prevWallHit = Boolean(carState.wallHit);
