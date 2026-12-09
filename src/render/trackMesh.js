@@ -111,6 +111,9 @@ export function buildTrackMesh(track) {
   // 7. Sculpted 3D Radical Stunt Jump Ramps with glowing launch chevrons & LED beacons
   addJumpRamps(group, track);
 
+  // 8. Monumental Alpine Cable-Stayed / Suspension Bridge spanning the elevated mountain pass
+  addAlpineSuspensionBridge(group, track);
+
   group.userData.setAnisotropy = (value) => {
     roadTex.anisotropy = value;
     curbTex.anisotropy = value;
@@ -1271,5 +1274,168 @@ function addJumpRamps(group, track) {
     );
     rampGroup.rotation.y = Math.atan2(s.tx, s.tz);
     group.add(rampGroup);
+  }
+}
+
+/**
+ * Builds a monumental Alpine Cable-Stayed / Suspension Bridge along elevated
+ * `track.bridgeSections`, featuring towering crimson-steel H-frame pylons,
+ * deep canyon concrete piers, steel truss deck underside, sweeping suspension
+ * cables, vertical tension hangers, and red aviation beacons.
+ */
+function addAlpineSuspensionBridge(group, track) {
+  if (!Array.isArray(track.bridgeSections) || track.bridgeSections.length === 0) return;
+
+  const samples = track.samples;
+  const n = samples.length;
+  const halfSpan = track.halfWidth + 2.2;
+
+  const pylonMat = new THREE.MeshStandardMaterial({
+    color: '#b91c1c',
+    metalness: 0.42,
+    roughness: 0.38,
+  });
+  const pierMat = new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    roughness: 0.88,
+  });
+  const girderMat = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    metalness: 0.72,
+    roughness: 0.4,
+  });
+  const cableMat = new THREE.MeshStandardMaterial({
+    color: '#e2e8f0',
+    metalness: 0.85,
+    roughness: 0.25,
+  });
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: '#ff3b3b',
+    emissive: '#ef4444',
+    emissiveIntensity: 3.4,
+  });
+
+  function addCableCylinder(parent, p1, p2, radius, mat) {
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const len = dir.length();
+    if (len < 0.1) return;
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 6), mat);
+    cyl.position.copy(p1).add(p2).multiplyScalar(0.5);
+    cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    parent.add(cyl);
+  }
+
+  for (const bridge of track.bridgeSections) {
+    const bridgeGroup = new THREE.Group();
+    const startIdx = Math.floor(bridge.startT * n) % n;
+    const endIdx = Math.floor(bridge.endT * n) % n;
+    const stepCount = endIdx >= startIdx ? endIdx - startIdx : n - startIdx + endIdx;
+
+    // 1. Structural steel box-girder underside & intermediate concrete canyon piers
+    for (let k = 0; k <= stepCount; k += 2) {
+      const s = samples[(startIdx + k) % n];
+      const yaw = Math.atan2(s.tx, s.tz);
+
+      const deckUnder = new THREE.Mesh(
+        new THREE.BoxGeometry(halfSpan * 2.05, 1.45, 7.6),
+        girderMat,
+      );
+      deckUnder.position.set(s.x, s.y - 1.18, s.z);
+      deckUnder.rotation.y = yaw;
+      bridgeGroup.add(deckUnder);
+
+      // Deep canyon concrete support columns every ~35m reaching below valley floor
+      if (k % 8 === 0) {
+        const pierH = Math.max(8, s.y + 4.5);
+        for (const side of [-1, 1]) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(2.1, pierH, 2.6), pierMat);
+          pier.position.set(
+            s.x + s.rx * side * (halfSpan - 2.2),
+            s.y - 1.2 - pierH * 0.5,
+            s.z + s.rz * side * (halfSpan - 2.2),
+          );
+          pier.rotation.y = yaw;
+          pier.castShadow = true;
+          bridgeGroup.add(pier);
+        }
+      }
+    }
+
+    // 2. Towering 36m Crimson-Steel H-Frame Suspension Pylons + Stay Cables!
+    const towerTs = Array.isArray(bridge.towerTs) ? bridge.towerTs : [0.28, 0.34];
+    const towerTopsLeft = [];
+    const towerTopsRight = [];
+
+    for (const tPos of towerTs) {
+      const tIdx = Math.floor(tPos * n) % n;
+      const s = samples[tIdx];
+      const yaw = Math.atan2(s.tx, s.tz);
+      const towerH = 34;
+      const totalColH = towerH + Math.max(6, s.y + 3);
+
+      const tower = new THREE.Group();
+      tower.position.set(s.x, s.y, s.z);
+      tower.rotation.y = yaw;
+
+      for (const side of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(2.2, totalColH, 2.6), pylonMat);
+        leg.position.set(side * halfSpan, towerH - totalColH * 0.5, 0);
+        leg.castShadow = true;
+        tower.add(leg);
+
+        // Red aviation beacon on top of each tower spire
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 10), beaconMat);
+        beacon.position.set(side * halfSpan, towerH + 0.55, 0);
+        tower.add(beacon);
+      }
+
+      // Upper & mid architectural H-frame crossbeams
+      for (const cy of [15.5, 29.5]) {
+        const cross = new THREE.Mesh(new THREE.BoxGeometry(halfSpan * 2.08, 2.2, 2.2), pylonMat);
+        cross.position.set(0, cy, 0);
+        cross.castShadow = true;
+        tower.add(cross);
+      }
+
+      bridgeGroup.add(tower);
+
+      const topL = new THREE.Vector3(
+        s.x - s.rx * halfSpan,
+        s.y + towerH - 1.2,
+        s.z - s.rz * halfSpan,
+      );
+      const topR = new THREE.Vector3(
+        s.x + s.rx * halfSpan,
+        s.y + towerH - 1.2,
+        s.z + s.rz * halfSpan,
+      );
+      towerTopsLeft.push(topL);
+      towerTopsRight.push(topR);
+
+      // Fan of diagonal cable-stay steel tendons radiating from each tower top to the deck!
+      for (const offsetSteps of [-10, -7, -4, -2, 2, 4, 7, 10]) {
+        const anchorS = samples[(tIdx + offsetSteps + n) % n];
+        const deckL = new THREE.Vector3(
+          anchorS.x - anchorS.rx * halfSpan,
+          anchorS.y + 0.9,
+          anchorS.z - anchorS.rz * halfSpan,
+        );
+        const deckR = new THREE.Vector3(
+          anchorS.x + anchorS.rx * halfSpan,
+          anchorS.y + 0.9,
+          anchorS.z + anchorS.rz * halfSpan,
+        );
+        addCableCylinder(bridgeGroup, topL, deckL, 0.14, cableMat);
+        addCableCylinder(bridgeGroup, topR, deckR, 0.14, cableMat);
+      }
+    }
+
+    // Main suspension catenary span connecting the two towers overhead
+    if (towerTopsLeft.length >= 2) {
+      addCableCylinder(bridgeGroup, towerTopsLeft[0], towerTopsLeft[1], 0.28, cableMat);
+      addCableCylinder(bridgeGroup, towerTopsRight[0], towerTopsRight[1], 0.28, cableMat);
+    }
+
+    group.add(bridgeGroup);
   }
 }

@@ -10,29 +10,41 @@ export const SUNNY_VALLEY_TRACK = {
   roadWidth: 24,
   lanes: 3,
   laps: 3,
-  samplesPerSegment: 30,
+  samplesPerSegment: 32,
   boostPads: [
-    { t: 0.048, lateralOffset: -6.5, length: 0.014, halfWidth: 3.0 },
-    { t: 0.36, lateralOffset: 0, length: 0.014, halfWidth: 3.0 },
-    { t: 0.72, lateralOffset: 6.5, length: 0.014, halfWidth: 3.0 },
+    { t: 0.036, lateralOffset: -6.5, length: 0.009, halfWidth: 3.0 },
+    { t: 0.27, lateralOffset: 0, length: 0.009, halfWidth: 3.0 },
+    { t: 0.56, lateralOffset: 6.5, length: 0.009, halfWidth: 3.0 },
+    { t: 0.84, lateralOffset: -6.0, length: 0.009, halfWidth: 3.0 },
   ],
   jumpRamps: [
-    { t: 0.072, lateralOffset: 0, lengthMeters: 17, halfWidth: 4.5, height: 3.0, launchVy: 16.5 },
-    { t: 0.44, lateralOffset: -2.2, lengthMeters: 18, halfWidth: 4.5, height: 3.3, launchVy: 17.5 },
-    { t: 0.81, lateralOffset: 2.0, lengthMeters: 17, halfWidth: 4.5, height: 3.1, launchVy: 16.8 },
+    // Placed on clean wide straights & bridge crest with generous landing runways!
+    { t: 0.052, lateralOffset: 0, lengthMeters: 17, halfWidth: 4.5, height: 3.0, launchVy: 16.5 },
+    { t: 0.31, lateralOffset: 0, lengthMeters: 18, halfWidth: 4.5, height: 3.1, launchVy: 17.0 },
+    { t: 0.78, lateralOffset: 1.5, lengthMeters: 17, halfWidth: 4.5, height: 3.0, launchVy: 16.5 },
+  ],
+  bridgeSections: [
+    { startT: 0.24, endT: 0.37, towerTs: [0.275, 0.335] },
   ],
   controlPoints: [
+    // Start / Finish straight (grandstands left, windmill right, lake ahead-right)
     { x: 0, y: 0, z: 0 },
-    { x: 0, y: 0, z: 108 },
-    { x: 40, y: 2.4, z: 188 },
-    { x: 132, y: 4.6, z: 214 },
-    { x: 224, y: 3.2, z: 166 },
-    { x: 268, y: 5.4, z: 74 },
-    { x: 204, y: 1.0, z: -8 },
-    { x: 242, y: 4.2, z: -112 },
-    { x: 156, y: 3.4, z: -182 },
-    { x: 54, y: 1.4, z: -158 },
-    { x: 4, y: 0, z: -92 },
+    { x: 0, y: 0, z: 125 },
+    // North sweeping climb up into the Alpine Pass
+    { x: 46, y: 4.2, z: 225 },
+    { x: 148, y: 12.0, z: 268 },
+    // Monumental Alpine Suspension Bridge high across the valley canyon (y = 15.5..16.2m!)
+    { x: 256, y: 16.2, z: 248 },
+    { x: 356, y: 14.5, z: 196 },
+    // East forest descent & sweeping valley hairpins
+    { x: 392, y: 7.5, z: 96 },
+    { x: 334, y: 2.8, z: -12 },
+    { x: 362, y: 5.6, z: -128 },
+    { x: 278, y: 6.2, z: -224 },
+    // South panoramic return straight back to F1 finish gantry
+    { x: 158, y: 3.4, z: -242 },
+    { x: 54, y: 1.2, z: -206 },
+    { x: 4, y: 0, z: -115 },
   ],
 };
 
@@ -144,6 +156,7 @@ export function createTrack(definition = SUNNY_VALLEY_TRACK) {
     samples,
     boostPads: Array.isArray(definition.boostPads) ? definition.boostPads : [],
     jumpRamps: Array.isArray(definition.jumpRamps) ? definition.jumpRamps : [],
+    bridgeSections: Array.isArray(definition.bridgeSections) ? definition.bridgeSections : [],
   };
 }
 

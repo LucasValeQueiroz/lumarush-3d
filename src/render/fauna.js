@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GROUND_Y, isNearTrack } from './worldArt.js';
+import { GROUND_Y, getTerrainHeight, isNearTrack } from './worldArt.js';
 
 /**
  * Living Valley Fauna system for Sunny Valley:
@@ -141,12 +141,14 @@ export function createLivingFauna(scene, detailGroup, track, flowerPatches = [])
     bf.scale.setScalar(0.85 + (i % 3) * 0.22);
     detailGroup.add(bf);
 
+    const groundY = getTerrainHeight(bx, bz, track);
     butterflies.push({
       root: bf,
       lw,
       rw,
       baseX: bx,
-      baseY: GROUND_Y + 0.85 + (i % 4) * 0.32,
+      groundY,
+      baseY: groundY + 0.85 + (i % 4) * 0.32,
       baseZ: bz,
       phase: i * 1.37,
       speed: 1.25 + (i % 4) * 0.32,
@@ -277,7 +279,7 @@ export function createLivingFauna(scene, detailGroup, track, flowerPatches = [])
       const x = bf.baseX + Math.sin(t) * 2.1 * radiusScale;
       const z = bf.baseZ + Math.sin(t * 2) * 1.25 * radiusScale;
       const y = isResting
-        ? GROUND_Y + 0.64
+        ? (bf.groundY ?? GROUND_Y) + 0.64
         : bf.baseY + Math.sin(t * 2.7) * 0.42 + bf.scatterLift * 2.2;
 
       bf.root.position.set(x, y, z);
