@@ -617,6 +617,57 @@ export function createCarMesh(options = {}) {
     }
   }
 
+  // Dynamic incandescent ceramic brake disc glow rings + white reverse lights + 3rd brake bar
+  // Mounted on bodyGroup so they work seamlessly with BOTH the Draco 911 GLB and procedural fallback!
+  const brakeGlowMat = new THREE.MeshBasicMaterial({
+    color: '#ff5a1f',
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const brakeGlowGeo = new THREE.RingGeometry(0.075, 0.2, 22);
+  brakeGlowGeo.rotateY(Math.PI / 2);
+  const brakeGlowMeshes = [];
+  for (const wc of wheelCoords) {
+    const sideSign = wc.x < 0 ? -1 : 1;
+    const discGlow = new THREE.Mesh(brakeGlowGeo, brakeGlowMat);
+    discGlow.position.set(wc.x + sideSign * 0.02, wc.y, wc.z);
+    discGlow.visible = false;
+    bodyGroup.add(discGlow);
+    brakeGlowMeshes.push(discGlow);
+  }
+
+  const reverseLightMat = new THREE.MeshBasicMaterial({
+    color: '#f8fafc',
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const reverseLightGeo = new THREE.BoxGeometry(0.18, 0.055, 0.05);
+  const reverseLights = [];
+  for (const sx of [-0.54, 0.54]) {
+    const rev = new THREE.Mesh(reverseLightGeo, reverseLightMat);
+    rev.position.set(sx, 0.72, -2.14);
+    rev.visible = false;
+    bodyGroup.add(rev);
+    reverseLights.push(rev);
+  }
+
+  const thirdBrakeMat = new THREE.MeshBasicMaterial({
+    color: '#ff1e38',
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const thirdBrakeBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.038, 0.045), thirdBrakeMat);
+  thirdBrakeBar.position.set(0, 1.15, -1.56);
+  thirdBrakeBar.visible = false;
+  bodyGroup.add(thirdBrakeBar);
+
   // Asynchronously upgrade to the real CC-BY 4.0 Draco GT 911 Carrera 4S 3D mesh
   // with Pixar windshield eyes, dynamic Forza clearcoat, LUMAIRAM plate/crest
   // & 4 independently rigged spinning/steering wheels!
@@ -646,6 +697,19 @@ export function createCarMesh(options = {}) {
         glbSetAccent = setAccent;
         proceduralBodyGroup.visible = false;
         proceduralWheelsGroup.visible = false;
+
+        // Align the 4 incandescent ceramic brake disc glow rings 1:1 inside the real GLB wheel hubs!
+        if (gSpins.length >= 4) {
+          root.updateMatrixWorld(true);
+          const hubPos = new THREE.Vector3();
+          for (let i = 0; i < Math.min(4, gSpins.length, brakeGlowMeshes.length); i++) {
+            gSpins[i].getWorldPosition(hubPos);
+            bodyGroup.worldToLocal(hubPos);
+            const sideSign = hubPos.x < 0 ? -1 : 1;
+            // Tuck slightly inside the rim spokes so the molten orange rotor glows FROM INSIDE the wheel!
+            brakeGlowMeshes[i].position.set(hubPos.x - sideSign * 0.03, hubPos.y, hubPos.z);
+          }
+        }
       })
       .catch(() => {
         // Keep procedural GT coupe seamlessly if offline without Draco decoder
@@ -693,11 +757,29 @@ export function createCarMesh(options = {}) {
       w.rotation.x = carState.wheelSpin;
     }
 
-    const tailIntensity = carState.braking ? 3.2 : carState.boostActive ? 2.2 : 1.15;
+    const tailIntensity = carState.braking ? 3.6 : carState.boostActive ? 2.2 : 1.15;
     tailMat.emissiveIntensity = tailIntensity;
     for (const tm of glbTailMaterials) {
-      tm.emissiveIntensity = carState.braking ? 2.8 : carState.boostActive ? 1.8 : 0.75;
+      tm.emissiveIntensity = carState.braking ? 3.2 : carState.boostActive ? 1.8 : 0.75;
     }
+
+    // Incandescent orange brake discs (glow inside all 4 wheels proportional to brakeHeat!)
+    const heat = carState.brakeHeat || 0;
+    const showGlow = heat > 0.05;
+    if (showGlow) {
+      brakeGlowMat.opacity = Math.min(0.95, heat * 0.95);
+      brakeGlowMat.color.setRGB(1.0, 0.24 + heat * 0.36, 0.04 + heat * 0.08);
+    }
+    for (const bg of brakeGlowMeshes) {
+      bg.visible = showGlow;
+    }
+
+    // White reverse LED strips & center high-mount 3rd brake bar
+    const isReversing = Boolean(carState.reversing);
+    for (const rl of reverseLights) {
+      rl.visible = isReversing;
+    }
+    thirdBrakeBar.visible = Boolean(carState.braking);
 
     // Animate interactive Pixar windshield eyes (blinking, steering gaze, Nitro dilation, drift squint!)
     const nowMs = typeof performance !== 'undefined' ? performance.now() : lastEyeTickMs + 16;

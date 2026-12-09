@@ -97,6 +97,8 @@ export function createCarState(track, options = {}) {
     launchBurnoutTimer: 0,
     hardBraking: false,
     perfectLaunch: false,
+    brakeHeat: 0,
+    reversing: false,
     // Real spring-damper suspension compression, bottom-out sparks & FIA curb rumble
     suspensionOffset: 0,
     suspensionVel: 0,
@@ -804,8 +806,17 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
         ? 'curb'
         : 'asphalt';
 
-  // Visual Pixar chassis lean & longitudinal weight-transfer pitch (squat on launch/boost, nose-dive on braking!)
+  // Brake disc thermal model (heats up under speed braking, cools via airflow!) & reverse gear flag
   const speedRatio = clamp(Math.abs(state.speed) / config.maxSpeed, 0, 1);
+  if (state.braking && Math.abs(state.speed) > 4 && !state.airborne) {
+    state.brakeHeat = clamp((state.brakeHeat || 0) + (0.68 + speedRatio * 1.25) * safeDt, 0, 1);
+  } else {
+    const coolRate = 0.2 + speedRatio * 0.48;
+    state.brakeHeat = Math.max(0, (state.brakeHeat || 0) - coolRate * safeDt);
+  }
+  state.reversing = state.speed < -0.5;
+
+  // Visual Pixar chassis lean & longitudinal weight-transfer pitch (squat on launch/boost, nose-dive on braking!)
   const leanFactor = state.drifting ? clamp(state.slipAngle * 2.2, -1.35, 1.35) : state.steerInput;
   const wheelspinWiggle =
     state.wheelspin > 0.25 && Math.abs(state.steerInput) < 0.15
