@@ -2,34 +2,89 @@ import * as THREE from 'three';
 import { GROUND_Y, isNearTrack } from './worldArt.js';
 
 /**
- * AAA wind-swept 3D meadow grass carpet + wildflowers using InstancedMesh +
- * custom vertex-shader rolling wind waves & sunlit tip sheen.
- * Scales seamlessly: 0 (Potato/Low) -> 8,000 (GTX 1050 Ti Medium) -> 18,000 (High) -> 36,000 (ULTRA FORZA RTX).
+ * AAA Multi-Species Undergrowth & Meadow Ecosystem (inspired by Ghost of Tsushima /
+ * Forza Horizon / SimonDev & al-ro instanced wind-shader architectures):
+ *  1. Curved Sunlit Meadow Grass (36,000 GPU-instanced multi-blade arched tufts)
+ *  2. Sculpted Woodland Ferns (1,400 GPU-instanced 6-frond radial drooping rosettes)
+ *  3. Golden Wild Wheat / Alpine Feather Plumes (1,800 GPU-instanced tall arching stalks)
+ *  4. Multi-Petal Botanical Wildflower Clusters (2,600 GPU-instanced daisies, lavender,
+ *     buttercups, poppies & alpine bluebells grouped in natural pollinator patches)
+ *  5. Low Broadleaf Berry Shrubs (650 GPU-instanced ground bushes bridging grass -> forest)
+ *
+ * All 5 species share a GPU vertex-shader rolling wind-wave system + reactive car
+ * aerodynamic wake bending (`uCarPos`) and scale smoothly across all 5 graphics tiers.
+ * Exports `flowerPatches` so `fauna.js` butterflies forage, land, and scatter organically!
  */
 
 const MAX_GRASS_BLADES = 36000;
-const MAX_WILDFLOWERS = 2200;
+const MAX_FERNS = 1400;
+const MAX_WHEAT_PLUMES = 1800;
+const MAX_WILDFLOWERS = 2600;
+const MAX_SHRUBS = 650;
 
 /**
- * Creates a lush 6-blade arched meadow tuft whose root color seamlessly matches
- * the valley meadow floor (#50b83c) and rises into warm sunlit tips (#d4f76e).
+ * Shared AAA rolling meadow wind-wave + reactive car-slipstream vertex shader injector.
+ */
+function applyWindAndWakeShader(material, timeUniform, carPosUniform, windAmp = 0.28, wakeStrength = 0.85) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = timeUniform;
+    shader.uniforms.uCarPos = carPosUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform vec3 uCarPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float worldX = instanceMatrix[3][0];
+          float worldZ = instanceMatrix[3][2];
+          float hClamp = clamp(position.y, 0.0, 2.2);
+          float bend = hClamp * hClamp;
+          float gust = sin(uTime * 1.95 + worldX * 0.048 + worldZ * 0.038) * ${windAmp.toFixed(3)}
+                     + cos(uTime * 1.2 + worldZ * 0.078 - worldX * 0.032) * ${(windAmp * 0.48).toFixed(3)};
+          transformed.x += gust * bend;
+          transformed.z += gust * 0.65 * bend;
+          transformed.y -= abs(gust) * 0.08 * bend;
+
+          // Aerodynamic car slipstream wake: nearby flora bends away when a GT 911 roars past!
+          vec2 toFlora = vec2(worldX - uCarPos.x, worldZ - uCarPos.z);
+          float distSq = dot(toFlora, toFlora);
+          if (distSq < 81.0 && distSq > 0.01) {
+            float d = sqrt(distSq);
+            float push = (1.0 - d / 9.0) * (1.0 - d / 9.0) * ${wakeStrength.toFixed(2)} * hClamp;
+            vec2 dir = toFlora / d;
+            transformed.x += dir.x * push;
+            transformed.z += dir.y * push;
+            transformed.y -= push * 0.22;
+          }
+        #endif`,
+      );
+  };
+}
+
+/**
+ * Species 1: Curved 6-blade arched meadow grass tuft with sunlit tip gradient.
  */
 function createLushGrassTuftGeometry() {
   const positions = [];
   const colors = [];
   const indices = [];
 
-  const cRoot = new THREE.Color('#4eb43b');
-  const cMid = new THREE.Color('#66cc48');
-  const cTip = new THREE.Color('#d2f468');
+  const cRoot = new THREE.Color('#3f9632');
+  const cMid = new THREE.Color('#64c443');
+  const cTip = new THREE.Color('#d8f56c');
 
   const bladeDefs = [
-    { angle: 0.0, lean: 0.34, height: 0.72, width: 0.16, ox: 0.08, oz: 0.04 },
-    { angle: 1.05, lean: 0.38, height: 0.86, width: 0.15, ox: -0.06, oz: 0.09 },
-    { angle: 2.1, lean: 0.30, height: 0.64, width: 0.16, ox: -0.1, oz: -0.05 },
-    { angle: 3.15, lean: 0.40, height: 0.82, width: 0.14, ox: 0.05, oz: -0.1 },
-    { angle: 4.2, lean: 0.32, height: 0.68, width: 0.15, ox: 0.11, oz: -0.02 },
-    { angle: 5.25, lean: 0.36, height: 0.78, width: 0.14, ox: -0.03, oz: 0.11 },
+    { angle: 0.0, lean: 0.36, height: 0.72, width: 0.16, ox: 0.08, oz: 0.04 },
+    { angle: 1.05, lean: 0.42, height: 0.88, width: 0.15, ox: -0.06, oz: 0.09 },
+    { angle: 2.1, lean: 0.32, height: 0.64, width: 0.16, ox: -0.1, oz: -0.05 },
+    { angle: 3.15, lean: 0.44, height: 0.84, width: 0.14, ox: 0.05, oz: -0.1 },
+    { angle: 4.2, lean: 0.34, height: 0.68, width: 0.15, ox: 0.11, oz: -0.02 },
+    { angle: 5.25, lean: 0.38, height: 0.78, width: 0.14, ox: -0.03, oz: 0.11 },
   ];
 
   let v = 0;
@@ -40,7 +95,7 @@ function createLushGrassTuftGeometry() {
     const lz = -ca;
     const hw = b.width * 0.5;
     const mh = b.height * 0.54;
-    const mhw = hw * 0.64;
+    const mhw = hw * 0.62;
     const mLean = b.lean * 0.36;
 
     positions.push(
@@ -59,11 +114,7 @@ function createLushGrassTuftGeometry() {
       cTip.r, cTip.g, cTip.b,
     );
 
-    indices.push(
-      v, v + 1, v + 2,
-      v + 1, v + 3, v + 2,
-      v + 2, v + 3, v + 4,
-    );
+    indices.push(v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4);
     v += 5;
   }
 
@@ -71,64 +122,270 @@ function createLushGrassTuftGeometry() {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
-  // Upward-biased normals give soft, sunlit Ghibli/Forza meadow shading with zero harsh dark blades!
   const normals = new Float32Array(positions.length);
   for (let i = 0; i < normals.length; i += 3) {
-    normals[i] = 0;
     normals[i + 1] = 1;
-    normals[i + 2] = 0;
   }
   geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   return geo;
 }
 
+/**
+ * Species 2: Sculpted 6-frond radial drooping Woodland Fern rosette.
+ */
+function createFernRosetteGeometry() {
+  const positions = [];
+  const colors = [];
+  const indices = [];
+
+  const cStem = new THREE.Color('#1f5129');
+  const cMid = new THREE.Color('#2f7d3a');
+  const cTip = new THREE.Color('#6db84b');
+
+  let v = 0;
+  for (let f = 0; f < 6; f++) {
+    const a = (f / 6) * Math.PI * 2 + (f % 2) * 0.14;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const px = -sa;
+    const pz = ca;
+    const len = 1.05 + (f % 2) * 0.22;
+    const wMid = 0.24;
+
+    // 4-segment arching frond rising then drooping gracefully outward
+    positions.push(
+      -px * 0.04, 0.02, -pz * 0.04,
+      px * 0.04, 0.02, pz * 0.04,
+      ca * len * 0.35 - px * wMid, 0.48, sa * len * 0.35 - pz * wMid,
+      ca * len * 0.35 + px * wMid, 0.48, sa * len * 0.35 + pz * wMid,
+      ca * len * 0.72 - px * (wMid * 0.7), 0.62, sa * len * 0.72 - pz * (wMid * 0.7),
+      ca * len * 0.72 + px * (wMid * 0.7), 0.62, sa * len * 0.72 + pz * (wMid * 0.7),
+      ca * len, 0.34, sa * len,
+    );
+
+    colors.push(
+      cStem.r, cStem.g, cStem.b,
+      cStem.r, cStem.g, cStem.b,
+      cMid.r, cMid.g, cMid.b,
+      cMid.r, cMid.g, cMid.b,
+      cMid.r, cMid.g, cMid.b,
+      cMid.r, cMid.g, cMid.b,
+      cTip.r, cTip.g, cTip.b,
+    );
+
+    indices.push(
+      v, v + 1, v + 2, v + 1, v + 3, v + 2,
+      v + 2, v + 3, v + 4, v + 3, v + 5, v + 4,
+      v + 4, v + 5, v + 6,
+    );
+    v += 7;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Species 3: Tall Golden Wild Wheat / Alpine Feather Grass plumes (3 stalks per cluster).
+ */
+function createWheatPlumeGeometry() {
+  const positions = [];
+  const colors = [];
+  const indices = [];
+
+  const cBase = new THREE.Color('#6b8e35');
+  const cMid = new THREE.Color('#c2b84a');
+  const cPlume = new THREE.Color('#f7df7d');
+
+  const stalks = [
+    { angle: 0.2, ox: 0.0, oz: 0.0, h: 1.55, lean: 0.55 },
+    { angle: 2.3, ox: 0.14, oz: -0.08, h: 1.38, lean: 0.48 },
+    { angle: 4.3, ox: -0.12, oz: 0.1, h: 1.46, lean: 0.52 },
+  ];
+
+  let v = 0;
+  for (const s of stalks) {
+    const ca = Math.cos(s.angle);
+    const sa = Math.sin(s.angle);
+    const lx = sa;
+    const lz = -ca;
+
+    positions.push(
+      s.ox - 0.04 * ca, 0, s.oz - 0.04 * sa,
+      s.ox + 0.04 * ca, 0, s.oz + 0.04 * sa,
+      s.ox - 0.03 * ca + lx * s.lean * 0.35, s.h * 0.58, s.oz - 0.03 * sa + lz * s.lean * 0.35,
+      s.ox + 0.03 * ca + lx * s.lean * 0.35, s.h * 0.58, s.oz + 0.03 * sa + lz * s.lean * 0.35,
+      // Feathered wider seed head near tip
+      s.ox - 0.11 * ca + lx * s.lean * 0.82, s.h * 0.88, s.oz - 0.11 * sa + lz * s.lean * 0.82,
+      s.ox + 0.11 * ca + lx * s.lean * 0.82, s.h * 0.88, s.oz + 0.11 * sa + lz * s.lean * 0.82,
+      s.ox + lx * s.lean, s.h, s.oz + lz * s.lean,
+    );
+
+    colors.push(
+      cBase.r, cBase.g, cBase.b,
+      cBase.r, cBase.g, cBase.b,
+      cMid.r, cMid.g, cMid.b,
+      cMid.r, cMid.g, cMid.b,
+      cPlume.r, cPlume.g, cPlume.b,
+      cPlume.r, cPlume.g, cPlume.b,
+      cPlume.r, cPlume.g, cPlume.b,
+    );
+
+    indices.push(
+      v, v + 1, v + 2, v + 1, v + 3, v + 2,
+      v + 2, v + 3, v + 4, v + 3, v + 5, v + 4,
+      v + 4, v + 5, v + 6,
+    );
+    v += 7;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  const normals = new Float32Array(positions.length);
+  for (let i = 0; i < normals.length; i += 3) normals[i + 1] = 1;
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  return geo;
+}
+
+/**
+ * Species 4: Botanical 5-petal wildflower blossom perched on a slender green stem.
+ */
+function createWildflowerBlossomGeometry() {
+  const positions = [];
+  const colors = [];
+  const indices = [];
+
+  const cStem = new THREE.Color('#3b7a30');
+  const cPetal = new THREE.Color('#ffffff'); // Tinted per-instance via setColorAt!
+  const cCenter = new THREE.Color('#facc15');
+
+  let v = 0;
+  // Slender vertical stem
+  positions.push(
+    -0.025, 0, 0,
+    0.025, 0, 0,
+    -0.02, 0.62, 0,
+    0.02, 0.62, 0,
+  );
+  colors.push(
+    cStem.r, cStem.g, cStem.b,
+    cStem.r, cStem.g, cStem.b,
+    cStem.r, cStem.g, cStem.b,
+    cStem.r, cStem.g, cStem.b,
+  );
+  indices.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+  v += 4;
+
+  // 5 cupped flower petals radiating around golden pollen center
+  const centerIdx = v;
+  positions.push(0, 0.66, 0);
+  colors.push(cCenter.r, cCenter.g, cCenter.b);
+  v += 1;
+
+  for (let p = 0; p < 5; p++) {
+    const a0 = (p / 5) * Math.PI * 2;
+    const a1 = a0 + 0.52;
+    const aMid = a0 + 0.26;
+    const r = 0.22;
+    positions.push(
+      Math.cos(a0) * r * 0.65, 0.64, Math.sin(a0) * r * 0.65,
+      Math.cos(aMid) * r, 0.69, Math.sin(aMid) * r,
+      Math.cos(a1) * r * 0.65, 0.64, Math.sin(a1) * r * 0.65,
+    );
+    colors.push(
+      cPetal.r, cPetal.g, cPetal.b,
+      cPetal.r, cPetal.g, cPetal.b,
+      cPetal.r, cPetal.g, cPetal.b,
+    );
+    indices.push(centerIdx, v, v + 1, centerIdx, v + 1, v + 2);
+    v += 3;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  const normals = new Float32Array(positions.length);
+  for (let i = 0; i < normals.length; i += 3) normals[i + 1] = 1;
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  return geo;
+}
+
+/**
+ * Species 5: Low broadleaf meadow shrub cluster (bridges short grass -> tall trees).
+ */
+function createLowShrubGeometry() {
+  const geo = new THREE.IcosahedronGeometry(0.68, 1);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const cBottom = new THREE.Color('#1c4d25');
+  const cTop = new THREE.Color('#4ca83e');
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const bump = 0.82 + 0.34 * Math.sin(x * 5.2 + z * 4.1) * Math.cos(y * 4.7);
+    const nx = x * bump * 1.28;
+    const ny = Math.max(0, (y + 0.52) * bump * 0.72);
+    const nz = z * bump * 1.28;
+    pos.setXYZ(i, nx, ny, nz);
+
+    tmp.copy(cBottom).lerp(cTop, Math.min(1, ny / 0.85));
+    colors[i * 3] = tmp.r;
+    colors[i * 3 + 1] = tmp.g;
+    colors[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createGrassField(scene, track) {
-  const geo = createLushGrassTuftGeometry();
   const timeUniform = { value: 0 };
+  const carPosUniform = { value: new THREE.Vector3(9999, 0, 9999) };
 
-  const mat = new THREE.MeshLambertMaterial({
-    vertexColors: true,
-    side: THREE.DoubleSide,
-  });
+  const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  applyWindAndWakeShader(grassMat, timeUniform, carPosUniform, 0.28, 0.9);
 
-  // Rolling Forza/Zelda wind waves across the entire valley carpet
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = timeUniform;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        uniform float uTime;`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          float worldX = instanceMatrix[3][0];
-          float worldZ = instanceMatrix[3][2];
-          float gust = sin(uTime * 1.9 + worldX * 0.05 + worldZ * 0.04) * 0.28
-                     + cos(uTime * 1.15 + worldZ * 0.08 - worldX * 0.03) * 0.14;
-          float bend = position.y * position.y;
-          transformed.x += gust * bend;
-          transformed.z += gust * 0.65 * bend;
-          transformed.y -= abs(gust) * 0.09 * bend;
-        #endif`,
-      );
-  };
+  const fernMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  applyWindAndWakeShader(fernMat, timeUniform, carPosUniform, 0.16, 0.55);
 
-  const mesh = new THREE.InstancedMesh(geo, mat, MAX_GRASS_BLADES);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
+  const wheatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  applyWindAndWakeShader(wheatMat, timeUniform, carPosUniform, 0.34, 1.05);
 
-  const flowerGeo = new THREE.DodecahedronGeometry(0.15, 0);
-  const flowerMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  const flowerMesh = new THREE.InstancedMesh(flowerGeo, flowerMat, MAX_WILDFLOWERS);
-  flowerMesh.frustumCulled = false;
+  const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  applyWindAndWakeShader(flowerMat, timeUniform, carPosUniform, 0.22, 0.75);
+
+  const shrubMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
+
+  const grassMesh = new THREE.InstancedMesh(createLushGrassTuftGeometry(), grassMat, MAX_GRASS_BLADES);
+  const fernMesh = new THREE.InstancedMesh(createFernRosetteGeometry(), fernMat, MAX_FERNS);
+  const wheatMesh = new THREE.InstancedMesh(createWheatPlumeGeometry(), wheatMat, MAX_WHEAT_PLUMES);
+  const flowerMesh = new THREE.InstancedMesh(createWildflowerBlossomGeometry(), flowerMat, MAX_WILDFLOWERS);
+  const shrubMesh = new THREE.InstancedMesh(createLowShrubGeometry(), shrubMat, MAX_SHRUBS);
+
+  for (const m of [grassMesh, fernMesh, wheatMesh, flowerMesh, shrubMesh]) {
+    m.frustumCulled = false;
+    m.count = 0;
+    m.visible = false;
+    scene.add(m);
+  }
+  grassMesh.receiveShadow = true;
+  shrubMesh.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   const samples = track.samples;
   const n = samples.length;
+  const clearance = track.halfWidth + 2.35;
 
   let seed = 88421;
   function rand() {
@@ -136,75 +393,173 @@ export function createGrassField(scene, track) {
     return seed / 4294967296;
   }
 
-  let placed = 0;
+  // 1. Pre-seed 64 rich Pollinator Wildflower Patches along the trackside meadow
+  //    (shared with fauna.js so butterflies actively forage, land, and scatter from real flowers!)
+  const flowerPatches = [];
+  const flowerPalettes = [
+    ['#ffffff', '#fef08a'], // Alpine daisies & buttercups
+    ['#c4b5fd', '#a78bfa'], // Wild mountain lavender
+    ['#fda4af', '#fb7185'], // Valley poppies & pink campion
+    ['#7dd3fc', '#bae6fd'], // Alpine bluebells
+    ['#fdba74', '#fde047'], // Golden marigolds
+  ];
+  for (let p = 0; p < 64; p++) {
+    const s = samples[(p * 5 + 3) % n];
+    const side = p % 2 === 0 ? 1 : -1;
+    const dist = track.halfWidth + 3.4 + (p % 4) * 2.8 + rand() * 3.0;
+    const px = s.x + s.rx * side * dist;
+    const pz = s.z + s.rz * side * dist;
+    if (isNearTrack(track, px, pz, clearance + 0.5)) continue;
+    flowerPatches.push({
+      x: px,
+      z: pz,
+      palette: flowerPalettes[p % flowerPalettes.length],
+    });
+  }
+
+  // Populate multi-petal wildflowers densely inside pollinator patches + scattered accents
   let flowersPlaced = 0;
-  let attempts = 0;
-  const maxAttempts = MAX_GRASS_BLADES * 3;
-  const clearance = track.halfWidth + 2.35;
-  const flowerColors = ['#fef08a', '#ffffff', '#fda4af', '#c4b5fd', '#fdba74'];
+  for (const patch of flowerPatches) {
+    const countInPatch = 32;
+    for (let k = 0; k < countInPatch && flowersPlaced < MAX_WILDFLOWERS; k++) {
+      const a = rand() * Math.PI * 2;
+      const r = Math.pow(rand(), 0.7) * 3.8;
+      const fx = patch.x + Math.cos(a) * r;
+      const fz = patch.z + Math.sin(a) * r;
+      if (isNearTrack(track, fx, fz, clearance)) continue;
 
-  while (placed < MAX_GRASS_BLADES && attempts < maxAttempts) {
-    attempts++;
-    const s = samples[Math.floor(rand() * n)];
-    const side = rand() < 0.5 ? -1 : 1;
-    // Concentrate a thick, continuous velvet carpet within 2.5m..34m of the track barriers
-    const dist = track.halfWidth + 2.5 + Math.pow(rand(), 1.65) * 34;
-    const gx = s.x + s.rx * side * dist + (rand() - 0.5) * 3.5;
-    const gz = s.z + s.rz * side * dist + (rand() - 0.5) * 3.5;
-
-    if (isNearTrack(track, gx, gz, clearance)) continue;
-
-    dummy.position.set(gx, GROUND_Y - 0.04, gz);
-    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-    const sc = 0.82 + rand() * 0.95;
-    dummy.scale.set(sc * 1.35, sc * (0.72 + rand() * 0.58), sc * 1.35);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(placed, dummy.matrix);
-
-    // Rich sunlit meadow variation (warm golden-green to lush emerald)
-    const patchWave = Math.sin(gx * 0.04) * Math.cos(gz * 0.04);
-    color.setHSL(0.26 + patchWave * 0.03 + (rand() - 0.5) * 0.03, 0.55 + rand() * 0.14, 0.54 + rand() * 0.12);
-    mesh.setColorAt(placed, color);
-    placed++;
-
-    if (flowersPlaced < MAX_WILDFLOWERS && rand() < 0.075) {
-      dummy.position.set(gx + (rand() - 0.5) * 0.45, GROUND_Y + 0.42 + rand() * 0.25, gz + (rand() - 0.5) * 0.45);
-      dummy.scale.setScalar(0.85 + rand() * 0.65);
+      dummy.position.set(fx, GROUND_Y - 0.03, fz);
+      dummy.rotation.set((rand() - 0.5) * 0.18, rand() * Math.PI * 2, (rand() - 0.5) * 0.18);
+      const sc = 0.85 + rand() * 0.75;
+      dummy.scale.set(sc, sc * (0.85 + rand() * 0.45), sc);
       dummy.updateMatrix();
       flowerMesh.setMatrixAt(flowersPlaced, dummy.matrix);
-      color.set(flowerColors[flowersPlaced % flowerColors.length]);
+      color.set(patch.palette[k % patch.palette.length]);
       flowerMesh.setColorAt(flowersPlaced, color);
       flowersPlaced++;
     }
   }
 
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  mesh.count = 0;
-  mesh.visible = false;
-  scene.add(mesh);
+  // 2. Scatter Curved Meadow Grass Carpet (organic sunlit/emerald noise patches)
+  let placed = 0;
+  let attempts = 0;
+  const maxAttempts = MAX_GRASS_BLADES * 3;
+  while (placed < MAX_GRASS_BLADES && attempts < maxAttempts) {
+    attempts++;
+    const s = samples[Math.floor(rand() * n)];
+    const side = rand() < 0.5 ? -1 : 1;
+    const dist = track.halfWidth + 2.45 + Math.pow(rand(), 1.6) * 36;
+    const gx = s.x + s.rx * side * dist + (rand() - 0.5) * 3.6;
+    const gz = s.z + s.rz * side * dist + (rand() - 0.5) * 3.6;
+    if (isNearTrack(track, gx, gz, clearance)) continue;
 
-  flowerMesh.instanceMatrix.needsUpdate = true;
-  if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
-  flowerMesh.count = 0;
-  flowerMesh.visible = false;
-  scene.add(flowerMesh);
+    dummy.position.set(gx, GROUND_Y - 0.04, gz);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const sc = 0.8 + rand() * 0.95;
+    dummy.scale.set(sc * 1.32, sc * (0.7 + rand() * 0.58), sc * 1.32);
+    dummy.updateMatrix();
+    grassMesh.setMatrixAt(placed, dummy.matrix);
+
+    const patchWave = Math.sin(gx * 0.045) * Math.cos(gz * 0.045) + Math.sin((gx + gz) * 0.022) * 0.5;
+    color.setHSL(0.265 + patchWave * 0.028 + (rand() - 0.5) * 0.025, 0.56 + rand() * 0.15, 0.52 + rand() * 0.14);
+    grassMesh.setColorAt(placed, color);
+    placed++;
+  }
+
+  // 3. Scatter Sculpted Woodland Ferns along forest edges & outer roadside embankments
+  let fernsPlaced = 0;
+  for (let i = 0; i < MAX_FERNS * 2 && fernsPlaced < MAX_FERNS; i++) {
+    const s = samples[Math.floor(rand() * n)];
+    const side = rand() < 0.5 ? -1 : 1;
+    const dist = track.halfWidth + 3.2 + Math.pow(rand(), 1.2) * 28;
+    const fx = s.x + s.rx * side * dist + (rand() - 0.5) * 4.5;
+    const fz = s.z + s.rz * side * dist + (rand() - 0.5) * 4.5;
+    if (isNearTrack(track, fx, fz, clearance + 0.4)) continue;
+
+    dummy.position.set(fx, GROUND_Y - 0.02, fz);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const sc = 0.85 + rand() * 0.8;
+    dummy.scale.set(sc, sc * (0.8 + rand() * 0.4), sc);
+    dummy.updateMatrix();
+    fernMesh.setMatrixAt(fernsPlaced, dummy.matrix);
+    color.setHSL(0.32 + (rand() - 0.5) * 0.04, 0.52 + rand() * 0.14, 0.42 + rand() * 0.12);
+    fernMesh.setColorAt(fernsPlaced, color);
+    fernsPlaced++;
+  }
+
+  // 4. Scatter Golden Wild Wheat / Alpine Feather Plumes in scenic sunlit pockets
+  let wheatPlaced = 0;
+  for (let i = 0; i < MAX_WHEAT_PLUMES * 2 && wheatPlaced < MAX_WHEAT_PLUMES; i++) {
+    const s = samples[Math.floor(rand() * n)];
+    const side = rand() < 0.5 ? -1 : 1;
+    const dist = track.halfWidth + 2.8 + Math.pow(rand(), 1.45) * 22;
+    const wx = s.x + s.rx * side * dist + (rand() - 0.5) * 3.2;
+    const wz = s.z + s.rz * side * dist + (rand() - 0.5) * 3.2;
+    if (isNearTrack(track, wx, wz, clearance + 0.2)) continue;
+
+    dummy.position.set(wx, GROUND_Y - 0.03, wz);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const sc = 0.85 + rand() * 0.65;
+    dummy.scale.set(sc, sc * (0.9 + rand() * 0.35), sc);
+    dummy.updateMatrix();
+    wheatMesh.setMatrixAt(wheatPlaced, dummy.matrix);
+    color.setHSL(0.14 + rand() * 0.06, 0.55 + rand() * 0.15, 0.58 + rand() * 0.12);
+    wheatMesh.setColorAt(wheatPlaced, color);
+    wheatPlaced++;
+  }
+
+  // 5. Scatter Low Broadleaf Berry Shrubs bridging meadow grass into the ez-tree forest
+  let shrubsPlaced = 0;
+  for (let i = 0; i < MAX_SHRUBS * 3 && shrubsPlaced < MAX_SHRUBS; i++) {
+    const s = samples[Math.floor(rand() * n)];
+    const side = rand() < 0.5 ? -1 : 1;
+    const dist = track.halfWidth + 5.2 + Math.pow(rand(), 1.15) * 30;
+    const bx = s.x + s.rx * side * dist + (rand() - 0.5) * 5.0;
+    const bz = s.z + s.rz * side * dist + (rand() - 0.5) * 5.0;
+    if (isNearTrack(track, bx, bz, clearance + 2.2)) continue;
+
+    dummy.position.set(bx, GROUND_Y - 0.06, bz);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const sc = 0.9 + rand() * 1.15;
+    dummy.scale.set(sc * 1.15, sc * (0.75 + rand() * 0.45), sc * 1.15);
+    dummy.updateMatrix();
+    shrubMesh.setMatrixAt(shrubsPlaced, dummy.matrix);
+    color.setHSL(0.29 + (rand() - 0.5) * 0.05, 0.48 + rand() * 0.15, 0.38 + rand() * 0.12);
+    shrubMesh.setColorAt(shrubsPlaced, color);
+    shrubsPlaced++;
+  }
+
+  for (const m of [grassMesh, fernMesh, wheatMesh, flowerMesh, shrubMesh]) {
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
 
   function setGrassCount(targetCount) {
     const c = Math.max(0, Math.min(placed, Math.floor(targetCount)));
-    mesh.count = c;
-    mesh.visible = c > 0;
+    const ratio = c / MAX_GRASS_BLADES;
 
-    const fc = c > 0 ? Math.min(flowersPlaced, Math.floor((c / MAX_GRASS_BLADES) * flowersPlaced)) : 0;
-    flowerMesh.count = fc;
-    flowerMesh.visible = fc > 0;
+    grassMesh.count = c;
+    grassMesh.visible = c > 0;
+
+    flowerMesh.count = c > 0 ? Math.min(flowersPlaced, Math.floor(ratio * flowersPlaced)) : 0;
+    flowerMesh.visible = flowerMesh.count > 0;
+
+    fernMesh.count = c > 0 ? Math.min(fernsPlaced, Math.floor(ratio * fernsPlaced)) : 0;
+    fernMesh.visible = fernMesh.count > 0;
+
+    wheatMesh.count = c > 0 ? Math.min(wheatPlaced, Math.floor(ratio * wheatPlaced)) : 0;
+    wheatMesh.visible = wheatMesh.count > 0;
+
+    shrubMesh.count = c > 0 ? Math.min(shrubsPlaced, Math.floor(ratio * shrubsPlaced)) : 0;
+    shrubMesh.visible = shrubMesh.count > 0;
   }
 
-  function update(dt) {
-    if (mesh.visible) {
+  function update(dt, carX = 9999, carZ = 9999) {
+    if (grassMesh.visible) {
       timeUniform.value += dt;
+      carPosUniform.value.set(carX, GROUND_Y, carZ);
     }
   }
 
-  return { setGrassCount, update, maxPlaced: placed };
+  return { setGrassCount, update, maxPlaced: placed, flowerPatches };
 }

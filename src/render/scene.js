@@ -124,11 +124,11 @@ export function createGameScene(canvas, track) {
   // 5. Landmarks (reflective turquoise lake, LUMAIRAM grandstands, spinning windmill, birds)
   const landmarks = addValleyLandmarks(scene, detailFoliageGroup, track);
 
-  // 5b. Scalable wind-animated 3D grass field (0 in Potato/Low -> 8,000 GTX 1050 Ti -> 36,000 ULTRA RTX)
+  // 5b. Scalable multi-species wind-animated undergrowth (grass, ferns, wild wheat, wildflowers & shrubs)
   const grassField = createGrassField(scene, track);
 
-  // 5c. Living Valley Fauna (sculpted soaring alpine birds, fluttering butterflies & lake koi)
-  const fauna = createLivingFauna(scene, detailFoliageGroup, track);
+  // 5c. Living Valley Fauna integrated directly with grassField.flowerPatches!
+  const fauna = createLivingFauna(scene, detailFoliageGroup, track, grassField.flowerPatches);
 
   // 6. Animated drifting clouds & realistic Forza festival hot-air balloons
   const clouds = addFluffyClouds(scene);
@@ -216,7 +216,7 @@ export function createGameScene(canvas, track) {
     skyDome.position.set(carX, 0, carZ);
     physicalSky.position.set(carX, 0, carZ);
     sunGroup.position.set(carX + 115, 112, carZ + 330);
-    grassField.update(dt);
+    grassField.update(dt, carX, carZ);
 
     // Follow player with dramatic golden-daylight directional shadow camera
     sunLight.position.set(carX + 86, 58, carZ + 66);
@@ -244,7 +244,7 @@ export function createGameScene(canvas, track) {
     if (landmarks.updateCrowd) {
       landmarks.updateCrowd(elapsed);
     }
-    fauna.update(elapsed);
+    fauna.update(elapsed, carX, carZ);
     for (const bird of landmarks.birds) {
       const a = elapsed * bird.speed + bird.phase;
       bird.mesh.position.set(

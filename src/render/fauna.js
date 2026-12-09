@@ -71,9 +71,10 @@ function createButterflyWingGeometry() {
   return new THREE.ShapeGeometry(shape, 8);
 }
 
-export function createLivingFauna(scene, detailGroup, track) {
+export function createLivingFauna(scene, detailGroup, track, flowerPatches = []) {
   const birds = [];
   const butterflies = [];
+  const dragonflies = [];
   const kois = [];
 
   // 1. Soaring Alpine Birds (14 birds in thermal flocks over the valley & lake)
@@ -102,7 +103,8 @@ export function createLivingFauna(scene, detailGroup, track) {
     });
   }
 
-  // 2. 48 Colorful Meadow Butterflies fluttering above roadside grass & flowers
+  // 2. 56 Colorful Meadow Butterflies anchored directly to real wildflower patches
+  //    (they forage, descend to land & rest on blossoms, and scatter upward when cars roar past!)
   const wingGeo = createButterflyWingGeometry();
   const butterflyColors = ['#fb923c', '#38bdf8', '#fde047', '#f472b6', '#a78bfa'];
   const butterflyMats = butterflyColors.map(
@@ -113,13 +115,22 @@ export function createLivingFauna(scene, detailGroup, track) {
       }),
   );
 
-  for (let i = 0; i < 48; i++) {
-    const sample = track.samples[(i * 7) % track.samples.length];
-    const side = i % 2 === 0 ? 1 : -1;
-    const dist = track.halfWidth + 4.0 + (i % 5) * 2.4;
-    const bx = sample.x + sample.rx * side * dist;
-    const bz = sample.z + sample.rz * side * dist;
-    if (isNearTrack(track, bx, bz, track.halfWidth + 2.8)) continue;
+  const bfCount = 56;
+  for (let i = 0; i < bfCount; i++) {
+    let bx;
+    let bz;
+    if (flowerPatches.length > 0) {
+      const patch = flowerPatches[i % flowerPatches.length];
+      bx = patch.x + Math.cos(i * 2.1) * 1.4;
+      bz = patch.z + Math.sin(i * 2.1) * 1.4;
+    } else {
+      const sample = track.samples[(i * 7) % track.samples.length];
+      const side = i % 2 === 0 ? 1 : -1;
+      const dist = track.halfWidth + 4.0 + (i % 5) * 2.4;
+      bx = sample.x + sample.rx * side * dist;
+      bz = sample.z + sample.rz * side * dist;
+    }
+    if (isNearTrack(track, bx, bz, track.halfWidth + 2.6)) continue;
 
     const bf = new THREE.Group();
     const mat = butterflyMats[i % butterflyMats.length];
@@ -135,13 +146,78 @@ export function createLivingFauna(scene, detailGroup, track) {
       lw,
       rw,
       baseX: bx,
-      baseY: GROUND_Y + 1.15 + (i % 4) * 0.45,
+      baseY: GROUND_Y + 0.85 + (i % 4) * 0.32,
       baseZ: bz,
       phase: i * 1.37,
-      speed: 1.4 + (i % 4) * 0.35,
+      speed: 1.25 + (i % 4) * 0.32,
       flapFreq: 14 + (i % 5) * 2.2,
+      scatterLift: 0,
     });
   }
+
+  // 2b. 16 Iridescent Meadow Dragonflies darting & hovering above lake reeds & flowers
+  const dfBodyGeo = new THREE.CylinderGeometry(0.025, 0.018, 0.42, 5);
+  dfBodyGeo.rotateX(Math.PI / 2);
+  const dfWingGeo = new THREE.PlaneGeometry(0.46, 0.08);
+  const dfWingMat = new THREE.MeshBasicMaterial({
+    color: '#e0f2fe',
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+  });
+  const dfBodyColors = ['#06b6d4', '#10b981', '#3b82f6'];
+  for (let i = 0; i < 16; i++) {
+    const df = new THREE.Group();
+    const body = new THREE.Mesh(
+      dfBodyGeo,
+      new THREE.MeshBasicMaterial({ color: dfBodyColors[i % dfBodyColors.length] }),
+    );
+    const w1 = new THREE.Mesh(dfWingGeo, dfWingMat);
+    w1.position.set(0, 0.02, 0.04);
+    const w2 = new THREE.Mesh(dfWingGeo, dfWingMat);
+    w2.position.set(0, 0.02, -0.04);
+    df.add(body, w1, w2);
+    detailGroup.add(df);
+
+    const patch = flowerPatches.length > 0 ? flowerPatches[(i * 3) % flowerPatches.length] : null;
+    dragonflies.push({
+      root: df,
+      w1,
+      w2,
+      cx: patch ? patch.x : 68 + (i % 4) * 8,
+      cz: patch ? patch.z : 112 + Math.floor(i / 4) * 6,
+      phase: i * 1.9,
+      speed: 2.1 + (i % 3) * 0.45,
+    });
+  }
+
+  // 2c. 110 Sunlit Drifting Meadow Pollen / Dandelion Motes (1 single Points draw call!)
+  const moteCount = 110;
+  const motePos = new Float32Array(moteCount * 3);
+  const moteBase = [];
+  for (let i = 0; i < moteCount; i++) {
+    const s = track.samples[(i * 3) % track.samples.length];
+    const side = i % 2 === 0 ? 1 : -1;
+    const dist = track.halfWidth + 3.0 + (i % 7) * 3.2;
+    const mx = s.x + s.rx * side * dist;
+    const my = GROUND_Y + 0.8 + (i % 5) * 0.9;
+    const mz = s.z + s.rz * side * dist;
+    motePos[i * 3] = mx;
+    motePos[i * 3 + 1] = my;
+    motePos[i * 3 + 2] = mz;
+    moteBase.push({ x: mx, y: my, z: mz, phase: i * 0.83 });
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({
+    color: '#fef9c3',
+    size: 0.24,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const pollenMotes = new THREE.Points(moteGeo, moteMat);
+  detailGroup.add(pollenMotes);
 
   // 3. Gliding Golden Koi Fish in the Turquoise Valley Lake (x ≈ 68, z ≈ 112)
   const koiBodyGeo = new THREE.SphereGeometry(0.28, 8, 6);
@@ -163,7 +239,7 @@ export function createLivingFauna(scene, detailGroup, track) {
     });
   }
 
-  function update(elapsed) {
+  function update(elapsed, carX = 9999, carZ = 9999) {
     // Update soaring alpine birds with realistic glide-flap rhythm & turn banking
     for (const b of birds) {
       const a = elapsed * b.speed + b.phase;
@@ -185,19 +261,62 @@ export function createLivingFauna(scene, detailGroup, track) {
       b.rightPivot.rotation.z = -flap;
     }
 
-    // Update fluttering meadow butterflies in figure-8 flight paths
+    // Update foraging butterflies: alternate hovering -> landing on flowers -> startling when car passes!
     for (const bf of butterflies) {
-      const t = elapsed * bf.speed + bf.phase;
-      const x = bf.baseX + Math.sin(t) * 2.4;
-      const z = bf.baseZ + Math.sin(t * 2) * 1.4;
-      const y = bf.baseY + Math.sin(t * 2.7) * 0.45;
-      bf.root.position.set(x, y, z);
-      bf.root.rotation.y = Math.atan2(Math.cos(t) * 2.4, Math.cos(t * 2) * 2.8);
+      const dxCar = bf.baseX - carX;
+      const dzCar = bf.baseZ - carZ;
+      const nearCar = dxCar * dxCar + dzCar * dzCar < 225; // within 15m of car!
+      const targetScatter = nearCar ? 1 : 0;
+      bf.scatterLift += (targetScatter - bf.scatterLift) * 0.12;
 
-      const flap = Math.abs(Math.sin(elapsed * bf.flapFreq + bf.phase)) * 1.15 - 0.15;
+      const restWave = Math.sin(elapsed * 0.55 + bf.phase);
+      const isResting = restWave < -0.58 && bf.scatterLift < 0.15;
+
+      const t = elapsed * bf.speed + bf.phase;
+      const radiusScale = isResting ? 0.12 : 1.0 + bf.scatterLift * 0.65;
+      const x = bf.baseX + Math.sin(t) * 2.1 * radiusScale;
+      const z = bf.baseZ + Math.sin(t * 2) * 1.25 * radiusScale;
+      const y = isResting
+        ? GROUND_Y + 0.64
+        : bf.baseY + Math.sin(t * 2.7) * 0.42 + bf.scatterLift * 2.2;
+
+      bf.root.position.set(x, y, z);
+      bf.root.rotation.y = Math.atan2(Math.cos(t) * 2.1, Math.cos(t * 2) * 2.5);
+
+      const flapSpeed = isResting ? 2.5 : bf.flapFreq * (1 + bf.scatterLift * 0.5);
+      const flap = isResting
+        ? 0.65 + Math.sin(elapsed * flapSpeed + bf.phase) * 0.25
+        : Math.abs(Math.sin(elapsed * flapSpeed + bf.phase)) * 1.15 - 0.15;
       bf.lw.rotation.y = flap;
       bf.rw.rotation.y = -flap;
     }
+
+    // Update darting iridescent dragonflies
+    for (const df of dragonflies) {
+      const t = elapsed * df.speed + df.phase;
+      const dart = Math.sin(t) + Math.sin(t * 2.3) * 0.35;
+      const x = df.cx + dart * 2.6;
+      const z = df.cz + Math.cos(t * 1.4) * 2.2;
+      const y = GROUND_Y + 1.1 + Math.sin(t * 3.1) * 0.32;
+      df.root.position.set(x, y, z);
+      df.root.rotation.y = Math.atan2(Math.cos(t) * 2.6, -Math.sin(t * 1.4) * 2.2);
+      const buzz = Math.sin(elapsed * 42 + df.phase) * 0.42;
+      df.w1.rotation.z = buzz;
+      df.w2.rotation.z = -buzz;
+    }
+
+    // Drift sunlit meadow pollen motes lazily across the breeze
+    const pAttr = pollenMotes.geometry.attributes.position;
+    for (let i = 0; i < moteBase.length; i++) {
+      const mb = moteBase[i];
+      pAttr.setXYZ(
+        i,
+        mb.x + Math.sin(elapsed * 0.45 + mb.phase) * 2.8,
+        mb.y + Math.sin(elapsed * 0.72 + mb.phase * 1.3) * 0.65,
+        mb.z + Math.cos(elapsed * 0.38 + mb.phase) * 2.4,
+      );
+    }
+    pAttr.needsUpdate = true;
 
     // Update gliding koi fish beneath lake surface
     for (const k of kois) {
