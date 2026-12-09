@@ -486,6 +486,7 @@ function startNewRace(fullIntro = true, gridOverride = null) {
 
   cameraChase.snap(carState);
   cameraChaseP2.snap(carStateP2);
+  trackMesh.userData.setStartLights?.('idle');
 
   raceActive = false;
   raceStartedOnce = true;
@@ -608,12 +609,16 @@ function renderLoop(now) {
         countdownBanner.textContent = String(stepNum);
         countdownBanner.classList.remove('hidden', 'go');
         audio.playCountdownBeep(false);
+        const phase = stepNum >= 3 ? 'red3' : stepNum === 2 ? 'red2' : 'red1';
+        trackMesh.userData.setStartLights?.(phase);
       } else if (countdownTimer === 0) {
         countdownBanner.textContent = getVoiceTracks(settings.language).goText;
         countdownBanner.classList.remove('hidden');
         countdownBanner.classList.add('go');
         audio.playCountdownBeep(true);
+        trackMesh.userData.setStartLights?.('green');
         setTimeout(() => countdownBanner.classList.add('hidden'), 550);
+        setTimeout(() => trackMesh.userData.setStartLights?.('idle'), 2400);
       }
       carMesh.syncFromState(carState, true);
       if (split) carMeshP2.syncFromState(carStateP2, true);

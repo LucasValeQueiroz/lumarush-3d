@@ -96,10 +96,11 @@ export function buildTrackMesh(track) {
   const rightGuardrail = buildArmcoGuardrailSystem(samples, track.halfWidth + 1.38, 1, armcoMat);
   group.add(leftGuardrail, rightGuardrail);
 
-  // 4. Start / Finish checkered strip & LUMAIRAM arch
+  // 4. Start / Finish checkered strip & LUMAIRAM arch with animated F1 5-pod start lights
   const startSample = samples[0];
-  const startArch = buildStartArch(track, startSample);
+  const { arch: startArch, setStartLights } = buildStartArch(track, startSample);
   group.add(startArch);
+  group.userData.setStartLights = setStartLights;
 
   // 5. Thematic "LUMAIRAM" roadside billboards along scenic turns
   addRoadsideBillboards(group, track);
@@ -543,42 +544,77 @@ function buildStartArch(track, s) {
   arch.add(banner);
 
   // 4. Formula 1 Style 5-Pod Start Traffic Light Array suspended under gantry center
-  const podHousingGeo = new THREE.BoxGeometry(0.62, 1.05, 0.48);
-  const lensGeo = new THREE.CircleGeometry(0.16, 14);
-  const redLensMat = new THREE.MeshStandardMaterial({
-    color: '#ef4444',
-    emissive: '#dc2626',
-    emissiveIntensity: 1.5,
-    roughness: 0.15,
-  });
-  const greenLensMat = new THREE.MeshStandardMaterial({
-    color: '#22c55e',
-    emissive: '#16a34a',
-    emissiveIntensity: 1.4,
-    roughness: 0.15,
-  });
+  //    Each pod has independent upper RED + lower GREEN lenses with sun-hood visors
+  //    driven live during the 3-2-1-JÁ! countdown!
+  const podHousingGeo = new THREE.BoxGeometry(0.92, 1.56, 0.56);
+  const visorGeo = new THREE.BoxGeometry(0.68, 0.08, 0.24);
+  const lensGeo = new THREE.CircleGeometry(0.27, 16);
+  const podMaterials = [];
 
-  for (let i = -2; i <= 2; i++) {
+  for (let idx = 0; idx < 5; idx++) {
+    const i = idx - 2;
     const pod = new THREE.Group();
-    pod.position.set(i * 1.15, 6.08, 0);
+    pod.position.set(i * 1.65, 5.95, 0);
     const box = new THREE.Mesh(podHousingGeo, darkSteelMat);
     pod.add(box);
 
-    for (const faceZ of [-0.25, 0.25]) {
-      const topLens = new THREE.Mesh(lensGeo, redLensMat);
-      topLens.position.set(0, 0.22, faceZ);
+    const redMat = new THREE.MeshStandardMaterial({
+      color: '#2a0e0e',
+      emissive: '#ff1e1e',
+      emissiveIntensity: 0,
+      roughness: 0.16,
+    });
+    const greenMat = new THREE.MeshStandardMaterial({
+      color: '#0e2918',
+      emissive: '#22c55e',
+      emissiveIntensity: 0,
+      roughness: 0.16,
+    });
+    podMaterials.push({ redMat, greenMat });
+
+    for (const faceZ of [-0.29, 0.29]) {
+      const sign = faceZ > 0 ? 1 : -1;
+      const topLens = new THREE.Mesh(lensGeo, redMat);
+      topLens.position.set(0, 0.34, faceZ);
       if (faceZ < 0) topLens.rotation.y = Math.PI;
-      const botLens = new THREE.Mesh(lensGeo, greenLensMat);
-      botLens.position.set(0, -0.22, faceZ);
+
+      const botLens = new THREE.Mesh(lensGeo, greenMat);
+      botLens.position.set(0, -0.34, faceZ);
       if (faceZ < 0) botLens.rotation.y = Math.PI;
-      pod.add(topLens, botLens);
+
+      // Sun-hood visors above each lens for high daylight contrast
+      const topVisor = new THREE.Mesh(visorGeo, darkSteelMat);
+      topVisor.position.set(0, 0.62, faceZ + sign * 0.09);
+      const botVisor = new THREE.Mesh(visorGeo, darkSteelMat);
+      botVisor.position.set(0, -0.06, faceZ + sign * 0.09);
+
+      pod.add(topLens, botLens, topVisor, botVisor);
     }
     arch.add(pod);
   }
 
+  function setStartLights(phase = 'idle') {
+    const redCount =
+      phase === 'red3' ? 2 : phase === 'red2' ? 4 : phase === 'red1' ? 5 : 0;
+    const isGreen = phase === 'green';
+
+    for (let idx = 0; idx < podMaterials.length; idx++) {
+      const { redMat, greenMat } = podMaterials[idx];
+      const redLit = idx < redCount;
+
+      redMat.color.set(redLit ? '#ff3b3b' : '#261010');
+      redMat.emissiveIntensity = redLit ? 3.8 : 0.0;
+
+      greenMat.color.set(isGreen ? '#4ade80' : '#0d2618');
+      greenMat.emissiveIntensity = isGreen ? 4.0 : 0.0;
+    }
+  }
+
+  setStartLights('idle');
+
   arch.position.set(s.x, s.y, s.z);
   arch.rotation.y = Math.atan2(s.tx, s.tz);
-  return arch;
+  return { arch, setStartLights };
 }
 
 function createRoadTexture() {
