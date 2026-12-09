@@ -302,6 +302,13 @@ function syncSettingsUI() {
   applyGraphicsPreset(gfxSpec, trackMesh);
   const weatherSpec = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
   applyWeatherPreset(weatherSpec, trackMesh);
+  const hlOpacity = weatherSpec.id === 'rain' ? 0.38 : weatherSpec.id === 'sunset' ? 0.22 : 0;
+  const hlColor = weatherSpec.id === 'sunset' ? '#fef3c7' : '#e0f2fe';
+  carMesh.setHeadlights?.(hlOpacity, hlColor);
+  carMeshP2.setHeadlights?.(hlOpacity, hlColor);
+  for (const bm of botMeshes) {
+    bm.setHeadlights?.(hlOpacity * 0.85, hlColor);
+  }
   audio.setEnabled(settings.soundEnabled);
   btnToggleSound.textContent = settings.soundEnabled ? '🔊' : '🔇';
 
@@ -979,12 +986,14 @@ function renderLoop(now) {
         accumulator -= FIXED_DT;
       }
 
+      carState.isRaining = Boolean(activeWeather.rain);
       carMesh.syncFromState(carState, true);
       carFx.update(simFrameDt, carState);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       lanClient.sendState(carState, settings.carPreset);
 
       if (split) {
+        carStateP2.isRaining = Boolean(activeWeather.rain);
         carMeshP2.syncFromState(carStateP2, true);
         carFxP2.update(simFrameDt, carStateP2);
         cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
@@ -1006,6 +1015,7 @@ function renderLoop(now) {
         surfaceType: carState.surfaceType || 'asphalt',
         onBridge: carState.y > 5.0 && !carState.airborne,
         nearGrandstand: carState.progress < 0.06 || carState.progress > 0.94,
+        isRaining: Boolean(activeWeather.rain),
         gear,
         boostActive: Boolean(carState.boostActive),
         active: true,

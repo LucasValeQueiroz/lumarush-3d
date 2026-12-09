@@ -668,6 +668,78 @@ export function createCarMesh(options = {}) {
   thirdBrakeBar.visible = false;
   bodyGroup.add(thirdBrakeBar);
 
+  // Lightweight Volumetric Fresnel Headlight Beams (active in Reflective Rain & Golden Sunset!)
+  const headlightGroup = new THREE.Group();
+  headlightGroup.visible = false;
+  const beamGeo = new THREE.CylinderGeometry(0.11, 1.25, 6.2, 14, 1, true);
+  beamGeo.rotateX(Math.PI / 2);
+  beamGeo.translate(0, 0, 3.1); // apex at headlight, flaring forward along +Z
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color('#e0f2fe') },
+      uOpacity: { value: 0.36 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vViewNormal;
+      varying vec3 vViewPos;
+      void main() {
+        vUv = uv;
+        vViewNormal = normalize(normalMatrix * normal);
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz;
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vViewNormal;
+      varying vec3 vViewPos;
+      void main() {
+        vec3 viewDir = normalize(vViewPos);
+        float edgeSoft = pow(abs(dot(normalize(vViewNormal), viewDir)), 1.35);
+        // vUv.y = 1 near headlight apex, 0 at far cone end
+        float distFade = pow(clamp(vUv.y, 0.0, 1.0), 1.65) * smoothstep(0.0, 0.14, vUv.y);
+        float alpha = edgeSoft * distFade * uOpacity;
+        gl_FragColor = vec4(uColor * alpha, alpha);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const lensGeo = new THREE.SphereGeometry(0.11, 10, 8);
+  const lensMat = new THREE.MeshBasicMaterial({
+    color: '#f8fafc',
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  for (const hx of [-0.62, 0.62]) {
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.set(hx, 0.56, 2.02);
+    beam.rotation.x = 0.06; // slightly angled down onto the wet asphalt
+    headlightGroup.add(beam);
+
+    const lens = new THREE.Mesh(lensGeo, lensMat);
+    lens.position.set(hx, 0.57, 2.04);
+    headlightGroup.add(lens);
+  }
+  bodyGroup.add(headlightGroup);
+
+  function setHeadlights(opacity = 0, colorHex = '#e0f2fe') {
+    const active = opacity > 0.01;
+    headlightGroup.visible = active;
+    if (active) {
+      beamMat.uniforms.uOpacity.value = opacity;
+      beamMat.uniforms.uColor.value.set(colorHex);
+    }
+  }
+
   // Lightweight dual blue Nitro exhaust cones for AI friend rivals (when they hit Boost Pads!)
   const rivalNitroGroup = new THREE.Group();
   rivalNitroGroup.visible = false;
@@ -856,7 +928,7 @@ export function createCarMesh(options = {}) {
     eyesTex.needsUpdate = true;
   }
 
-  return { root, syncFromState, setColors };
+  return { root, syncFromState, setColors, setHeadlights };
 }
 
 /**
