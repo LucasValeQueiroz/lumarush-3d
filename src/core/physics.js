@@ -97,6 +97,11 @@ export function createCarState(track, options = {}) {
     launchBurnoutTimer: 0,
     hardBraking: false,
     perfectLaunch: false,
+    // Real spring-damper suspension compression, bottom-out sparks & FIA curb rumble
+    suspensionOffset: 0,
+    suspensionVel: 0,
+    bottomOutSparks: 0,
+    curbRumblePhase: 0,
     heading: startFrame.heading,
     yawRate: 0,
     speed: 0,
@@ -554,10 +559,16 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       state.airTime += safeDt;
     }
     if (state.y <= roadSurfaceY && state.vy <= 0) {
+      const landingImpact = Math.abs(state.vy);
       state.y = roadSurfaceY;
       state.vy = 0;
       state.airborne = false;
       state.lastJumpAirTime = state.airTime;
+      // Inject real vertical landing impulse into spring-damper suspension!
+      state.suspensionVel -= clamp(landingImpact * 0.38, 1.0, 6.4);
+      if (landingImpact >= 9.0) {
+        state.bottomOutSparks = Math.max(state.bottomOutSparks || 0, 0.32);
+      }
       if (state.airTime >= 0.4) {
         state.justLandedJump = true;
         // Stunt Landing Nitro Bonus!
@@ -574,6 +585,31 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
 
   const curbLimit = track.halfWidth - config.carHalfWidth * 0.65;
   state.onCurb = Math.abs(proj.lateralOffset) > curbLimit;
+
+  // --- Real Spring-Damper Suspension (Hooke + Critical Sport Damping) + FIA Curb Ripple ---
+  if (state.bottomOutSparks > 0) {
+    state.bottomOutSparks = Math.max(0, state.bottomOutSparks - safeDt);
+  }
+  const suspSpeedNorm = clamp(Math.abs(state.speed) / config.maxSpeed, 0, 1);
+  let targetSuspOffset = 0;
+  let curbRollJolt = 0;
+  if (state.airborne) {
+    // Suspension extends smoothly when wheels unload in mid-air
+    targetSuspOffset = 0.085;
+  } else if (state.onCurb && !state.offTrack && Math.abs(state.speed) > 4) {
+    // High-frequency FIA sawtooth curb vibration synced to wheel speed!
+    state.curbRumblePhase = (state.curbRumblePhase || 0) + Math.abs(state.speed) * safeDt * 0.75;
+    targetSuspOffset = Math.sin(state.curbRumblePhase) * 0.085 * Math.max(0.35, suspSpeedNorm);
+    curbRollJolt = Math.sin(state.curbRumblePhase * 1.05) * 0.032 * Math.max(0.35, suspSpeedNorm);
+  }
+  const springK = 135;
+  const damperC = 15.5;
+  const springAccel = -springK * (state.suspensionOffset - targetSuspOffset) - damperC * state.suspensionVel;
+  state.suspensionVel += springAccel * safeDt;
+  state.suspensionOffset = clamp(state.suspensionOffset + state.suspensionVel * safeDt, -0.26, 0.12);
+  if (state.suspensionOffset <= -0.21 && !state.airborne && Math.abs(state.speed) > 10) {
+    state.bottomOutSparks = Math.max(state.bottomOutSparks || 0, 0.14);
+  }
 
   if (state.wallBounceCooldown > 0) {
     state.wallBounceCooldown = Math.max(0, state.wallBounceCooldown - safeDt);
@@ -777,7 +813,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       : 0;
   const offRoadRollJolt = state.offTrack ? (state.offRoadBump || 0) * 0.065 : 0;
   const offRoadPitchJolt = state.offTrack ? Math.cos(state.x * 0.7 - state.z * 0.6) * 0.038 * speedRatio : 0;
-  const targetRoll = -leanFactor * config.maxChassisRoll * speedRatio + wheelspinWiggle + offRoadRollJolt;
+  const targetRoll = -leanFactor * config.maxChassisRoll * speedRatio + wheelspinWiggle + offRoadRollJolt + curbRollJolt;
   state.chassisRoll += (targetRoll - state.chassisRoll) * Math.min(1, 9 * safeDt);
 
   const targetPitch = state.airborne

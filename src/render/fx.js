@@ -521,6 +521,26 @@ export function createCarEffects(scene) {
         }
       }
 
+      // F1/GT3 titanium bottom-out underbody sparks when suspension compresses on heavy jump landing!
+      if ((carState.bottomOutSparks || 0) > 0 && !carState.airborne) {
+        for (let k = 0; k < 5; k++) {
+          const lateral = (Math.random() - 0.5) * 2.4;
+          const sx = carState.x - fx * (1.2 + Math.random() * 1.4) + rx * lateral;
+          const sy = carState.y + 0.14;
+          const sz = carState.z - fz * (1.2 + Math.random() * 1.4) + rz * lateral;
+          spawnSpark(
+            sx,
+            sy,
+            sz,
+            -fx * (14 + Math.random() * 10) + rx * (Math.random() - 0.5) * 5,
+            0.9 + Math.random() * 2.4,
+            -fz * (14 + Math.random() * 10) + rz * (Math.random() - 0.5) * 5,
+            k % 2 === 0 ? '#fef08a' : '#fb923c',
+            0.55 + Math.random() * 0.25,
+          );
+        }
+      }
+
       // Metallic additive sparks on wall impact
       if (carState.wallHitImpact > 0.22 && carState.wallHitSide) {
         const side = carState.wallHitSide * 1.84;

@@ -426,3 +426,47 @@ test('off-road driving classifies surfaceType as offroad and generates uneven su
   assert.equal(car.surfaceType, 'offroad', 'off-track car must classify surfaceType as offroad');
   assert.ok(maxBump > 0.1, `off-road terrain must generate uneven suspension bounce, got maxBump=${maxBump}`);
 });
+
+test('heavy jump landing compresses spring-damper suspension, fires bottom-out sparks, and rebounds smoothly', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { startT: 0.1, lateralOffset: 0 });
+  const frame = sampleTrackAt(track, 0.1);
+  car.airborne = true;
+  car.airTime = 0.8;
+  car.y = frame.y + 0.18;
+  car.vy = -14.0;
+  car.vx = frame.tx * 45;
+  car.vz = frame.tz * 45;
+  car.speed = 45;
+
+  let minOffset = 0;
+  let firedSparks = false;
+  for (let i = 0; i < 40; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+    if (car.suspensionOffset < minOffset) minOffset = car.suspensionOffset;
+    if (car.bottomOutSparks > 0) firedSparks = true;
+  }
+  assert.ok(minOffset < -0.14, `heavy landing must compress suspension downward, got minOffset=${minOffset.toFixed(3)}`);
+  assert.equal(firedSparks, true, 'heavy landing must trigger bottom-out underbody sparks');
+  assert.ok(Math.abs(car.suspensionOffset) < 0.08, `suspension should damp smoothly back toward 0, got ${car.suspensionOffset.toFixed(3)}`);
+});
+
+test('driving over FIA curbs vibrates spring suspension via curbRumblePhase', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { startT: 0.0, lateralOffset: track.halfWidth - 1.1 });
+  const frame = sampleTrackAt(track, 0.0);
+  car.vx = frame.tx * 36;
+  car.vz = frame.tz * 36;
+  car.speed = 36;
+
+  let maxVib = 0;
+  let sawCurb = false;
+  for (let i = 0; i < 25; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+    if (car.onCurb) sawCurb = true;
+    maxVib = Math.max(maxVib, Math.abs(car.suspensionOffset));
+  }
+  assert.equal(sawCurb, true, 'car on track edge must register onCurb');
+  assert.ok(car.curbRumblePhase > 2.0, 'curb rumble phase must advance with wheel speed');
+  assert.ok(maxVib > 0.008, `driving on FIA curb must vibrate suspension, got maxVib=${maxVib.toFixed(4)}`);
+});
