@@ -88,6 +88,7 @@ const finishRankEl = document.getElementById('finish-rank-title');
 const finishTotalEl = document.getElementById('finish-total-time');
 const finishBestEl = document.getElementById('finish-best-lap');
 const btnStart = document.getElementById('btn-start');
+const btnLanStart = document.getElementById('btn-lan-start');
 const btnRestart = document.getElementById('btn-restart');
 const btnOpenSettings = document.getElementById('btn-open-settings');
 const btnToggleSound = document.getElementById('btn-toggle-sound');
@@ -172,9 +173,19 @@ const lanClient = createLanClient({
       const ipText = lanInfo.ips?.[0] ? ` • ${lanInfo.ips[0]}:${lanInfo.port}` : '';
       lanStatusPill.textContent = `🌐 LAN Ativa (${peerCount + 1} online${ipText})`;
       lanStatusPill.classList.remove('hidden');
+      if (btnLanStart) {
+        btnLanStart.classList.toggle('hidden', peerCount < 1);
+        btnLanStart.textContent = `🚦 LARGAR TODOS NA LAN (${peerCount + 1} jogadores)`;
+      }
     } else {
       lanStatusPill.classList.add('hidden');
+      btnLanStart?.classList.add('hidden');
     }
+  },
+  onRaceStart: ({ myGrid }) => {
+    // Synchronized LAN race launch: place car on assigned pre-line grid slot
+    // and start 3-2-1-JÁ! countdown together across all connected devices!
+    startNewRace(false, myGrid || null);
   },
   onPeerState: (msg) => {
     let peer = lanPeers.get(msg.id);
@@ -459,10 +470,13 @@ async function runVoiceIntro(fullIntro = true, startCountdownAfter = true) {
   }
 }
 
-function startNewRace(fullIntro = true) {
+function startNewRace(fullIntro = true, gridOverride = null) {
   audio.unlock();
   const split = isSplitScreen();
-  carState = createCarState(track, { lateralOffset: split ? -4.2 : 0 });
+  carState = createCarState(track, {
+    startT: gridOverride?.startT,
+    lateralOffset: gridOverride?.lateralOffset ?? (split ? -4.2 : 0),
+  });
   carStateP2 = createCarState(track, { lateralOffset: 4.2 });
   bots = createBotRacers(track);
 
@@ -519,6 +533,9 @@ btnStart.addEventListener('click', () => {
     startNewRace(true);
   }
 });
+btnLanStart?.addEventListener('click', () => {
+  lanClient.requestLanRaceStart();
+});
 btnRestart.addEventListener('click', () => startNewRace(false));
 btnOpenSettings.addEventListener('click', openSettingsPause);
 
@@ -564,7 +581,7 @@ function renderLoop(now) {
 
   // Gamepad edge-triggered actions (Start from menu, Camera, Horn, Realign)
   if (!raceActive && pad1.startPressed && !introPlaying) {
-    startRace();
+    startNewRace(true);
   }
   if (raceActive && countdownTimer <= 0) {
     if (pad1.cameraPressed) cameraChase.toggleMode();
@@ -689,11 +706,23 @@ function renderLoop(now) {
       prevBoostActive = Boolean(carState.boostActive);
       prevWallHit = Boolean(carState.wallHit);
 
-      // Standings & HUD update
-      const totalRacers = bots.length + (split ? 2 : 1);
+      // Standings & HUD update (includes live LAN peers alongside AI bots!)
+      const lanPeerRacers = Array.from(lanPeers.entries()).map(([id, peer]) => ({
+        id: `lan-${id}`,
+        name: `LAN ${id}`,
+        lap: peer.state.lap ?? 1,
+        progress: peer.state.progress ?? 0,
+        crossedStart: Boolean(peer.state.crossedStart),
+        totalLaps: track.laps,
+        finished: Boolean(peer.state.finished),
+        finishTime: peer.state.finishTime ?? null,
+        totalTime: carState.totalTime,
+      }));
+      const allRivals = [...bots, ...lanPeerRacers];
+      const totalRacers = allRivals.length + (split ? 2 : 1);
       const { playerRank, player2Rank } = computeRaceStandings(
         carState,
-        bots,
+        allRivals,
         split ? carStateP2 : null,
       );
       const kmh = speedToKmh(carState.speed);
