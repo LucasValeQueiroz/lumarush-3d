@@ -518,6 +518,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   state.trackIndex = proj.index;
   const roadSurfaceY = proj.y + 0.06;
 
+  const wasOnRamp = Boolean(state.onRamp);
   state.justLandedJump = false;
   state.onRamp = false;
   if (state.rampCooldown > 0) {
@@ -526,6 +527,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
 
   let activeRampHeight = 0;
   let launchedThisStep = false;
+  let hitRampStructure = false;
   if (!state.airborne && state.rampCooldown === 0 && Array.isArray(track.jumpRamps)) {
     const totalLen = Math.max(1, track.totalLength);
     for (const ramp of track.jumpRamps) {
@@ -533,24 +535,70 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       let dtRamp = proj.t - ramp.t;
       if (dtRamp > 0.5) dtRamp -= 1;
       if (dtRamp < -0.5) dtRamp += 1;
-      const inWidth = Math.abs(proj.lateralOffset - (ramp.lateralOffset ?? 0)) <= (ramp.halfWidth ?? 4.5);
-      if (inWidth && dtRamp >= -halfSpanT && dtRamp <= halfSpanT) {
+      const rampLat = ramp.lateralOffset ?? 0;
+      const rampHalfW = ramp.halfWidth ?? 4.5;
+      const latDiff = proj.lateralOffset - rampLat;
+      const absLatDiff = Math.abs(latDiff);
+
+      if (dtRamp >= -halfSpanT && dtRamp <= halfSpanT) {
         const rampFrac = clamp((dtRamp + halfSpanT) / (halfSpanT * 2), 0, 1);
-        // Smooth parabolic kicker curve (y = h * u^1.65) for seamless asphalt entry & crisp launch lip!
-        activeRampHeight = (ramp.height ?? 3.0) * Math.pow(rampFrac, 1.65);
-        state.onRamp = true;
-        state.rampSlopePitch = -clamp(0.06 + rampFrac * 0.24, 0.06, 0.30);
-        // Launch into ballistic flight off the upper lip when carrying racing speed!
-        if (rampFrac >= 0.72 && Math.abs(state.speed) > 16) {
-          const speedScale = clamp(Math.abs(state.speed) / config.maxSpeed, 0.58, 1.25);
-          state.airborne = true;
-          state.airTime = 0;
-          state.vy = (ramp.launchVy ?? 16.0) * speedScale;
-          state.y = Math.max(state.y, roadSurfaceY + activeRampHeight);
-          state.rampCooldown = 0.75;
-          launchedThisStep = true;
+        const rampDeckH = (ramp.height ?? 3.0) * Math.pow(rampFrac, 1.65);
+        const canRideDeck =
+          absLatDiff <= rampHalfW &&
+          (wasOnRamp || rampFrac <= 0.36 || state.y >= roadSurfaceY + rampDeckH - 0.85);
+
+        if (canRideDeck) {
+          // Smooth parabolic kicker curve (y = h * u^1.65) for seamless asphalt entry & crisp launch lip!
+          activeRampHeight = rampDeckH;
+          state.onRamp = true;
+          state.rampSlopePitch = -clamp(0.06 + rampFrac * 0.24, 0.06, 0.30);
+          // Launch into ballistic flight off the upper lip when carrying racing speed!
+          if (rampFrac >= 0.72 && Math.abs(state.speed) > 16) {
+            const speedScale = clamp(Math.abs(state.speed) / config.maxSpeed, 0.58, 1.25);
+            state.airborne = true;
+            state.airTime = 0;
+            state.vy = (ramp.launchVy ?? 16.0) * speedScale;
+            state.y = Math.max(state.y, roadSurfaceY + activeRampHeight);
+            state.rampCooldown = 0.75;
+            launchedThisStep = true;
+          }
+          break;
+        } else if (
+          absLatDiff <= rampHalfW + config.carHalfWidth * 0.75 &&
+          rampDeckH > 0.55 &&
+          state.y < roadSurfaceY + rampDeckH - 0.55
+        ) {
+          // Solid 3D steel-truss collision: prevent clipping inside the ramp from the side or rear!
+          hitRampStructure = true;
+          const distToBack = (halfSpanT - dtRamp) * totalLen;
+          const distToSide = rampHalfW + config.carHalfWidth * 0.75 - absLatDiff;
+          if (distToBack < distToSide && rampFrac > 0.55) {
+            // Hit the rear vertical wall of the ramp (driving wrong-way/reversing) -> push behind ramp!
+            const pushBack = distToBack + 0.35;
+            state.x += proj.tx * pushBack;
+            state.z += proj.tz * pushBack;
+            const vTanNow = state.vx * proj.tx + state.vz * proj.tz;
+            if (vTanNow < 0) {
+              state.vx -= proj.tx * vTanNow * 1.45;
+              state.vz -= proj.tz * vTanNow * 1.45;
+            }
+          } else {
+            // Hit the steel X-truss side wall of the ramp -> push cleanly outward!
+            const sideSign = latDiff >= 0 ? 1 : -1;
+            const targetLat = rampLat + sideSign * (rampHalfW + config.carHalfWidth * 0.8 + 0.18);
+            state.x = proj.x + proj.rx * targetLat;
+            state.z = proj.z + proj.rz * targetLat;
+            const vLatNow = state.vx * proj.rx + state.vz * proj.rz;
+            if (vLatNow * sideSign < 0) {
+              state.vx -= proj.rx * vLatNow * 1.4;
+              state.vz -= proj.rz * vLatNow * 1.4;
+            }
+          }
+          state.speed = Math.hypot(state.vx, state.vz);
+          state.wallHit = true;
+          state.wallHitImpact = Math.max(state.wallHitImpact || 0, 0.75);
+          break;
         }
-        break;
       }
     }
   }
@@ -629,7 +677,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   const wallHalfSpan = track.halfWidth + config.wallOffset;
   const barrierLimit = Math.max(1.0, wallHalfSpan - lateralExtent - config.wallMargin);
 
-  state.wallHit = false;
+  state.wallHit = hitRampStructure;
   state.justBrokeGuardrail = null;
   state.justAutoRestored = false;
 
@@ -651,6 +699,21 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       state.y += (targetOffY - state.y) * Math.min(1, 16 * safeDt);
     }
     state.offTrackTimer += safeDt;
+
+    // Solid viaduct retaining-wall collision: NEVER let an off-track car clip underneath an elevated road/bridge!
+    const viaductOuterEdge = track.halfWidth + config.wallOffset + config.carHalfWidth + 0.35;
+    if (roadSurfaceY - state.y > 1.5 && Math.abs(proj.lateralOffset) < viaductOuterEdge) {
+      const outSign = proj.lateralOffset >= 0 ? 1 : -1;
+      state.x = proj.x + proj.rx * outSign * viaductOuterEdge;
+      state.z = proj.z + proj.rz * outSign * viaductOuterEdge;
+      const vLatNow = state.vx * proj.rx + state.vz * proj.rz;
+      if (vLatNow * outSign < 0) {
+        state.vx -= proj.rx * vLatNow * 1.45;
+        state.vz -= proj.rz * vLatNow * 1.45;
+      }
+      state.wallHit = true;
+      state.wallHitImpact = Math.max(state.wallHitImpact || 0, 0.7);
+    }
 
     // If driver steers cleanly back onto road level, cancel off-track immediately!
     if (Math.abs(proj.lateralOffset) < track.halfWidth - 1.5 && Math.abs(state.y - roadSurfaceY) < 1.8) {
