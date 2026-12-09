@@ -488,47 +488,61 @@ export function createCarEffects(scene) {
   }
 
   /**
-   * Launches 16 tumbling 3D metallic Armco guardrail beams & steel posts + hot sparks
-   * outward when a car smashes through a track barrier at high Nitro speed!
+   * Launches 20 tumbling 3D metallic Armco guardrail beams & steel posts + hot sparks
+   * & impact dust carried along the car's exact crash velocity vector!
    */
   function triggerGuardrailSmash(hit) {
     if (!hit) return;
     const nx = hit.nx ?? 1;
     const nz = hit.nz ?? 0;
-    for (let i = 0; i < 14; i++) {
+    const carryVx = (hit.vx ?? 0) * 0.35;
+    const carryVz = (hit.vz ?? 0) * 0.35;
+    for (let i = 0; i < 20; i++) {
       const d = debrisList[debrisCursor];
       debrisCursor = (debrisCursor + 1) % DEBRIS_COUNT;
       d.life = d.maxLife;
       d.pos.set(
-        hit.x + (Math.random() - 0.5) * 2.2,
-        hit.y + Math.random() * 0.7,
-        hit.z + (Math.random() - 0.5) * 2.2,
+        hit.x + (Math.random() - 0.5) * 2.6,
+        hit.y + Math.random() * 0.85,
+        hit.z + (Math.random() - 0.5) * 2.6,
       );
-      const outSpd = 9 + Math.random() * 14;
+      const outSpd = 10 + Math.random() * 16;
       d.vel.set(
-        nx * outSpd + (Math.random() - 0.5) * 8,
-        5.5 + Math.random() * 9.5,
-        nz * outSpd + (Math.random() - 0.5) * 8,
+        nx * outSpd + carryVx + (Math.random() - 0.5) * 9,
+        6.5 + Math.random() * 10.5,
+        nz * outSpd + carryVz + (Math.random() - 0.5) * 9,
       );
       d.rotVel.set(
-        (Math.random() - 0.5) * 14,
-        (Math.random() - 0.5) * 14,
-        (Math.random() - 0.5) * 14,
+        (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 16,
       );
       d.mesh.position.copy(d.pos);
       d.mesh.scale.setScalar(1);
       d.mesh.visible = true;
     }
-    for (let s = 0; s < 18; s++) {
+    for (let s = 0; s < 24; s++) {
       spawnSpark(
         hit.x,
-        hit.y + 0.3,
+        hit.y + 0.35,
         hit.z,
-        nx * (8 + Math.random() * 12) + (Math.random() - 0.5) * 9,
-        3 + Math.random() * 7,
-        nz * (8 + Math.random() * 12) + (Math.random() - 0.5) * 9,
+        nx * (9 + Math.random() * 14) + carryVx * 0.5 + (Math.random() - 0.5) * 10,
+        3.5 + Math.random() * 8,
+        nz * (9 + Math.random() * 14) + carryVz * 0.5 + (Math.random() - 0.5) * 10,
         s % 2 === 0 ? '#fde047' : '#fb923c',
-        0.58,
+        0.65,
+      );
+    }
+    for (let m = 0; m < 10; m++) {
+      spawnSmoke(
+        hit.x + (Math.random() - 0.5) * 1.8,
+        hit.y + 0.4,
+        hit.z + (Math.random() - 0.5) * 1.8,
+        nx * (4 + Math.random() * 6) + (Math.random() - 0.5) * 4,
+        2.2 + Math.random() * 3.5,
+        nz * (4 + Math.random() * 6) + (Math.random() - 0.5) * 4,
+        1.15 + Math.random() * 0.45,
+        '#cbd5e1',
       );
     }
   }

@@ -320,3 +320,18 @@ test('high-speed Nitro smash into guardrail triggers breakable guardrail debris 
   assert.ok(car.justBrokeGuardrail, 'high-speed Nitro smash should shatter guardrail');
   assert.equal(car.offTrack, true, 'smashing through guardrail should let car exit off-track');
 });
+
+test('moderate-speed barrier scrape (<195 km/h) preserves guardrail without breaking immersion', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { startT: 0.1, lateralOffset: track.halfWidth + 1.0 });
+  const frame = sampleTrackAt(track, 0.1);
+  // 36 m/s (~130 km/h) -> should bounce cleanly off Armco guardrail, NOT break it!
+  car.vx = frame.tx * 34 + frame.rx * 10;
+  car.vz = frame.tz * 34 + frame.rz * 10;
+  car.speed = Math.hypot(car.vx, car.vz);
+
+  stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
+  assert.equal(car.justBrokeGuardrail, null, 'moderate scrape must not break guardrail');
+  assert.equal(car.offTrack, false, 'moderate scrape should stay cleanly on track');
+  assert.equal(car.wallHit, true);
+});
