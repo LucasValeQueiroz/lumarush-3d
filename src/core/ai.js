@@ -166,6 +166,13 @@ export function createBotRacers(track) {
       wheelSpin: 0,
       braking: false,
       boostActive: false,
+      boostTimer: 0,
+      padCooldown: 0,
+      // Real 3D jump ramp airtime state for AI friends!
+      vy: 0,
+      airborne: false,
+      airTime: 0,
+      rampCooldown: 0,
       // Takedown / wreck & realignment state
       wrecked: false,
       wreckTimer: 0,
@@ -264,8 +271,19 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
     rubberFactor = 0.55;
   }
 
-  const targetSpeed = DEFAULT_CAR_CONFIG.maxSpeed * diff.speedFactor * bot.skill * rubberFactor;
-  const accelRate = targetSpeed > bot.speed ? 13.0 : 18.0;
+  // Boost Pad & Jump Ramp Nitro timers for AI friends
+  if (bot.boostTimer > 0) {
+    bot.boostTimer = Math.max(0, bot.boostTimer - safeDt);
+    bot.boostActive = bot.boostTimer > 0;
+  } else {
+    bot.boostActive = false;
+  }
+  if (bot.padCooldown > 0) bot.padCooldown = Math.max(0, bot.padCooldown - safeDt);
+  if (bot.rampCooldown > 0) bot.rampCooldown = Math.max(0, bot.rampCooldown - safeDt);
+
+  const boostMult = bot.boostActive ? 1.18 : 1.0;
+  const targetSpeed = DEFAULT_CAR_CONFIG.maxSpeed * diff.speedFactor * bot.skill * rubberFactor * boostMult;
+  const accelRate = targetSpeed > bot.speed ? (bot.boostActive ? 24.0 : 13.0) : 18.0;
   bot.speed += clamp(targetSpeed - bot.speed, -accelRate * safeDt, accelRate * safeDt);
 
   // Advance arc-length progress along closed track
@@ -291,12 +309,79 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
   const laneDelta = desiredLane - bot.currentLane;
   bot.currentLane += laneDelta * Math.min(1, 2.5 * safeDt);
 
+  // 1. AI Boost Pad reactivity: friends driving over boost pads surge with Nitro!
+  if (!bot.finished && bot.padCooldown === 0 && Array.isArray(track.boostPads)) {
+    for (const pad of track.boostPads) {
+      let dtPad = Math.abs(bot.progress - pad.t);
+      if (dtPad > 0.5) dtPad = 1 - dtPad;
+      const inLength = dtPad <= (pad.length ?? 0.012);
+      const inWidth = Math.abs(bot.currentLane - (pad.lateralOffset ?? 0)) <= (pad.halfWidth ?? 3.0);
+      if (inLength && inWidth) {
+        bot.boostTimer = Math.max(bot.boostTimer, 1.35);
+        bot.boostActive = true;
+        bot.padCooldown = 0.8;
+        bot.speed = Math.min(DEFAULT_CAR_CONFIG.boostMaxSpeed, bot.speed + 9);
+        break;
+      }
+    }
+  }
+
   const frame = sampleTrackAt(track, bot.progress);
+  const roadSurfaceY = frame.y + 0.06;
   const prevHeading = bot.heading;
   bot.x = frame.x + frame.rx * bot.currentLane;
-  bot.y = frame.y + 0.06;
   bot.z = frame.z + frame.rz * bot.currentLane;
   bot.heading = frame.heading;
+
+  // 2. AI 3D Jump Ramp reactivity: friends climb parabolic kicker ramps & soar airborne!
+  let activeRampHeight = 0;
+  let onRampPitch = 0;
+  let launchedThisStep = false;
+  if (!bot.airborne && bot.rampCooldown === 0 && Array.isArray(track.jumpRamps)) {
+    const totalLen = Math.max(1, track.totalLength);
+    for (const ramp of track.jumpRamps) {
+      const halfSpanT = (ramp.lengthMeters * 0.5) / totalLen;
+      let dtRamp = bot.progress - ramp.t;
+      if (dtRamp > 0.5) dtRamp -= 1;
+      if (dtRamp < -0.5) dtRamp += 1;
+      const inWidth = Math.abs(bot.currentLane - (ramp.lateralOffset ?? 0)) <= (ramp.halfWidth ?? 4.5);
+      if (inWidth && dtRamp >= -halfSpanT && dtRamp <= halfSpanT) {
+        const rampFrac = clamp((dtRamp + halfSpanT) / (halfSpanT * 2), 0, 1);
+        activeRampHeight = (ramp.height ?? 3.0) * Math.pow(rampFrac, 1.65);
+        onRampPitch = -clamp(0.06 + rampFrac * 0.24, 0.06, 0.30);
+        if (rampFrac >= 0.72 && bot.speed > 16) {
+          const speedScale = clamp(bot.speed / DEFAULT_CAR_CONFIG.maxSpeed, 0.6, 1.2);
+          bot.airborne = true;
+          bot.airTime = 0;
+          bot.vy = (ramp.launchVy ?? 16.0) * speedScale;
+          bot.y = Math.max(bot.y, roadSurfaceY + activeRampHeight);
+          bot.rampCooldown = 0.85;
+          launchedThisStep = true;
+        }
+        break;
+      }
+    }
+  }
+
+  if (bot.airborne) {
+    if (!launchedThisStep) {
+      bot.vy -= 30.0 * safeDt;
+      bot.y += bot.vy * safeDt;
+      bot.airTime += safeDt;
+    }
+    if (bot.y <= roadSurfaceY && bot.vy <= 0) {
+      bot.y = roadSurfaceY;
+      bot.vy = 0;
+      bot.airborne = false;
+      if (bot.airTime >= 0.4) {
+        bot.boostTimer = Math.max(bot.boostTimer, 1.0);
+        bot.boostActive = true;
+      }
+      bot.airTime = 0;
+    }
+  } else {
+    bot.y = roadSurfaceY + activeRampHeight;
+  }
 
   let headingDelta = bot.heading - prevHeading;
   while (headingDelta > Math.PI) headingDelta -= Math.PI * 2;
@@ -306,6 +391,8 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
   bot.steerAngle = clamp(turnRate * 0.22, -0.4, 0.4);
   const targetRoll = -turnRate * 0.06;
   bot.chassisRoll += (targetRoll - bot.chassisRoll) * Math.min(1, 8 * safeDt);
+  const targetPitch = bot.airborne ? clamp(-bot.vy * 0.022, -0.28, 0.24) : onRampPitch;
+  bot.chassisPitch += (targetPitch - bot.chassisPitch) * Math.min(1, 10 * safeDt);
   bot.wheelSpin += (bot.speed * safeDt) / DEFAULT_CAR_CONFIG.wheelRadius;
 
   return bot;

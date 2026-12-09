@@ -134,3 +134,43 @@ test('2-player Split-Screen standings and P1 vs P2 elastic bump work cleanly', (
   assert.equal(bumped, true);
   assert.ok(p1.x > p2.x + 0.4);
 });
+
+test('AI friend cars react to track Boost Pads (Nitro) and launch airborne off 3D Jump Ramps', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const player = createCarState(track);
+  const bots = createBotRacers(track);
+
+  // 1. Boost Pad reactivity
+  const pad = track.boostPads[0];
+  const padBot = bots[0];
+  padBot.progress = (pad.t - 0.004 + 1) % 1;
+  padBot.baseLane = pad.lateralOffset;
+  padBot.currentLane = pad.lateralOffset;
+  padBot.speed = 40;
+  let triggeredBoost = false;
+  for (let i = 0; i < 40; i++) {
+    stepBotRacer(padBot, player, track, 1 / 60, 'normal');
+    if (padBot.boostActive) {
+      triggeredBoost = true;
+      break;
+    }
+  }
+  assert.equal(triggeredBoost, true, 'AI friend car should trigger Nitro boost when hitting a Boost Pad');
+
+  // 2. 3D Jump Ramp airtime reactivity
+  const ramp = track.jumpRamps[0];
+  const jumpBot = bots[1];
+  jumpBot.progress = (ramp.t - 0.008 + 1) % 1;
+  jumpBot.baseLane = ramp.lateralOffset;
+  jumpBot.currentLane = ramp.lateralOffset;
+  jumpBot.speed = 55;
+  let becameAirborne = false;
+  let peakY = 0;
+  for (let i = 0; i < 90; i++) {
+    stepBotRacer(jumpBot, player, track, 1 / 60, 'normal');
+    if (jumpBot.airborne) becameAirborne = true;
+    if (jumpBot.y > peakY) peakY = jumpBot.y;
+  }
+  assert.equal(becameAirborne, true, 'AI friend car should launch airborne off 3D Jump Ramp');
+  assert.ok(peakY > 3.5, `AI friend car should soar >3.5m high off ramp, got ${peakY.toFixed(2)}m`);
+});
