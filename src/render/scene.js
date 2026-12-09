@@ -244,6 +244,9 @@ export function createGameScene(canvas, track) {
     if (landmarks.updateCrowd) {
       landmarks.updateCrowd(elapsed);
     }
+    if (landmarks.updateLake) {
+      landmarks.updateLake(elapsed, dt);
+    }
     fauna.update(elapsed, carX, carZ);
     for (const bird of landmarks.birds) {
       const a = elapsed * bird.speed + bird.phase;
