@@ -347,8 +347,11 @@ export async function instantiateGt911Model({
   });
 
   const tailMaterials = [];
+  const frontLightMaterials = [];
   const accentMaterials = [];
   let windshieldApplied = false;
+  const tmpBox = new THREE.Box3();
+  const tmpCenter = new THREE.Vector3();
 
   group.traverse((obj) => {
     if (!obj.isMesh) return;
@@ -359,8 +362,21 @@ export async function instantiateGt911Model({
     const matName = (mat && mat.name ? mat.name : '').toLowerCase();
     const meshName = (obj.name || '').toLowerCase();
 
-    // 1. Hide any original trademark logo/emblem meshes (100% copyright-safe!)
-    if (matName.includes('logo')) {
+    // 1. Hide ALL original trademark logo/emblem/lettering meshes (100% copyright-safe Luma701!)
+    if (
+      matName.includes('logo') ||
+      matName.includes('badge') ||
+      matName.includes('emblem') ||
+      matName.includes('text') ||
+      matName.includes('letter') ||
+      meshName.includes('logo') ||
+      meshName.includes('badge') ||
+      meshName.includes('emblem') ||
+      meshName.includes('text') ||
+      meshName.includes('carrera') ||
+      meshName.includes('porsche') ||
+      meshName.includes('911')
+    ) {
       obj.visible = false;
       return;
     }
@@ -392,9 +408,19 @@ export async function instantiateGt911Model({
     if (mat && typeof mat.clone === 'function') {
       const clonedMat = mat.clone();
       if (matName.includes('lights')) {
-        clonedMat.emissive = new THREE.Color('#ff1e38');
-        clonedMat.emissiveIntensity = 0.75;
-        tailMaterials.push(clonedMat);
+        // Distinguish front headlights (center.z > 0.2) from rear taillights (center.z <= 0.2)
+        // so front projector lenses glow crisp LED WHITE and rear taillights glow RED (or WHITE in reverse)!
+        tmpBox.setFromObject(obj);
+        tmpBox.getCenter(tmpCenter);
+        if (tmpCenter.z > 0.2) {
+          clonedMat.emissive = new THREE.Color('#e0f2fe');
+          clonedMat.emissiveIntensity = 0.65;
+          frontLightMaterials.push(clonedMat);
+        } else {
+          clonedMat.emissive = new THREE.Color('#ff1e38');
+          clonedMat.emissiveIntensity = 0.85;
+          tailMaterials.push(clonedMat);
+        }
       } else if (matName.includes('window') || matName.includes('glass')) {
         clonedMat.roughness = 0.06;
         clonedMat.metalness = 0.2;
@@ -433,6 +459,7 @@ export async function instantiateGt911Model({
   return {
     group,
     tailMaterials,
+    frontLightMaterials,
     wheelSpins,
     frontPivots,
     setAccent: (hex) => {

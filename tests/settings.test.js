@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CAR_PRESETS,
   GRAPHICS_PRESETS,
+  RESOLUTION_PRESETS,
   DIFFICULTY_PRESETS,
   WEATHER_PRESETS,
   DEFAULT_SETTINGS,
@@ -34,6 +35,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
   const custom = {
     carPreset: 'coral',
     graphics: 'ultra',
+    resolutionScale: '150',
     difficulty: 'kids',
     weather: 'rain',
     players: 2,
@@ -49,6 +51,8 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
   assert.deepEqual(loaded, custom);
   assert.ok(CAR_PRESETS[loaded.carPreset]);
   assert.ok(GRAPHICS_PRESETS[loaded.graphics]);
+  assert.ok(RESOLUTION_PRESETS[loaded.resolutionScale]);
+  assert.equal(RESOLUTION_PRESETS['200'].scale, 2.0);
   assert.ok(DIFFICULTY_PRESETS[loaded.difficulty]);
   assert.ok(WEATHER_PRESETS[loaded.weather]);
   assert.ok(WEATHER_PRESETS.rain.gripFactor < WEATHER_PRESETS.sunny.gripFactor);

@@ -18,6 +18,7 @@ import {
 import {
   CAR_PRESETS,
   GRAPHICS_PRESETS,
+  RESOLUTION_PRESETS,
   WEATHER_PRESETS,
   loadSettings,
   saveSettings,
@@ -109,6 +110,7 @@ const uiBadgeEl = document.getElementById('ui-badge');
 const uiSubtitleEl = document.getElementById('ui-subtitle');
 const selectedCarNameEl = document.getElementById('selected-car-name');
 const selectedGraphicsLabelEl = document.getElementById('selected-graphics-label');
+const selectedResolutionLabelEl = document.getElementById('selected-resolution-label');
 const pilotNameRow = document.getElementById('pilot-name-row');
 const pilotNameInput = document.getElementById('pilot-name-input');
 const playersRow = document.getElementById('players-row');
@@ -158,7 +160,8 @@ let lastTakedownRivalName = null;
 
 const trackMesh = buildTrackMesh(track);
 scene.add(trackMesh);
-applyGraphicsPreset(GRAPHICS_PRESETS[settings.graphics], trackMesh);
+const initResSpec = RESOLUTION_PRESETS[settings.resolutionScale] || RESOLUTION_PRESETS['100'];
+applyGraphicsPreset(GRAPHICS_PRESETS[settings.graphics], trackMesh, initResSpec.scale);
 
 const minimapCanvas = document.getElementById('hud-minimap');
 const minimap = minimapCanvas ? createMinimap(minimapCanvas, track) : null;
@@ -276,10 +279,12 @@ function isSplitScreen() {
 function syncSettingsUI() {
   const carSpec = CAR_PRESETS[settings.carPreset];
   const gfxSpec = GRAPHICS_PRESETS[settings.graphics];
+  const resSpec = RESOLUTION_PRESETS[settings.resolutionScale] || RESOLUTION_PRESETS['100'];
   const str = getStrings(settings.language);
 
   selectedCarNameEl.textContent = carSpec.name;
   selectedGraphicsLabelEl.textContent = gfxSpec.label;
+  if (selectedResolutionLabelEl) selectedResolutionLabelEl.textContent = resSpec.label;
   if (uiBadgeEl) uiBadgeEl.textContent = str.badge;
   if (uiSubtitleEl) uiSubtitleEl.innerHTML = str.subtitle;
   if (btnPreviewVoice) btnPreviewVoice.textContent = str.btnPreviewVoice;
@@ -299,7 +304,7 @@ function syncSettingsUI() {
   carMeshP2.setColors(p2Spec.primaryColor, p2Spec.accentColor);
   carMeshP2.root.visible = isSplitScreen();
 
-  applyGraphicsPreset(gfxSpec, trackMesh);
+  applyGraphicsPreset(gfxSpec, trackMesh, resSpec.scale);
   const weatherSpec = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
   applyWeatherPreset(weatherSpec, trackMesh);
   const hlOpacity = weatherSpec.id === 'rain' ? 0.38 : weatherSpec.id === 'sunset' ? 0.22 : 0;
@@ -338,6 +343,9 @@ function syncSettingsUI() {
   });
   document.querySelectorAll('#graphics-picker .seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.graphics === settings.graphics);
+  });
+  document.querySelectorAll('#resolution-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.resolution === settings.resolutionScale);
   });
 }
 
@@ -403,6 +411,13 @@ document.getElementById('graphics-picker').addEventListener('click', (e) => {
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.graphics) return;
   settings = saveSettings({ ...settings, graphics: btn.dataset.graphics });
+  syncSettingsUI();
+});
+
+document.getElementById('resolution-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.resolution) return;
+  settings = saveSettings({ ...settings, resolutionScale: btn.dataset.resolution });
   syncSettingsUI();
 });
 

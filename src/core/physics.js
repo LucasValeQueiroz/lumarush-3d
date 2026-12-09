@@ -529,22 +529,29 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   let launchedThisStep = false;
   let hitRampStructure = false;
   if (!state.airborne && state.rampCooldown === 0 && Array.isArray(track.jumpRamps)) {
-    const totalLen = Math.max(1, track.totalLength);
+    const carHalfLen = config.carHalfLength * 0.92;
     for (const ramp of track.jumpRamps) {
-      const halfSpanT = (ramp.lengthMeters * 0.5) / totalLen;
-      let dtRamp = proj.t - ramp.t;
-      if (dtRamp > 0.5) dtRamp -= 1;
-      if (dtRamp < -0.5) dtRamp += 1;
+      // Exact world-space local projection against sampleTrackAt(track, ramp.t) so physics
+      // matches the 3D steel-truss mesh millimeter-for-millimeter (zero spline-t drift!)
+      const rf = sampleTrackAt(track, ramp.t);
+      const halfLen = (ramp.lengthMeters ?? 17) * 0.5;
       const rampLat = ramp.lateralOffset ?? 0;
       const rampHalfW = ramp.halfWidth ?? 4.5;
-      const latDiff = proj.lateralOffset - rampLat;
-      const absLatDiff = Math.abs(latDiff);
+      const rampCenterX = rf.x + rf.rx * rampLat;
+      const rampCenterZ = rf.z + rf.rz * rampLat;
+      const dxR = state.x - rampCenterX;
+      const dzR = state.z - rampCenterZ;
+      const localFwd = dxR * rf.tx + dzR * rf.tz;
+      const localLat = dxR * rf.rx + dzR * rf.rz;
+      const absLocalLat = Math.abs(localLat);
 
-      if (dtRamp >= -halfSpanT && dtRamp <= halfSpanT) {
-        const rampFrac = clamp((dtRamp + halfSpanT) / (halfSpanT * 2), 0, 1);
+      // Include carHalfLen on the rear/high side so wrong-way impacts bounce BEFORE the nose enters the steel truss!
+      if (localFwd >= -halfLen && localFwd <= halfLen + carHalfLen) {
+        const rampFrac = clamp((localFwd + halfLen) / (halfLen * 2), 0, 1);
         const rampDeckH = (ramp.height ?? 3.0) * Math.pow(rampFrac, 1.65);
+        const onDeckFootprint = localFwd <= halfLen && absLocalLat <= rampHalfW;
         const canRideDeck =
-          absLatDiff <= rampHalfW &&
+          onDeckFootprint &&
           (wasOnRamp || rampFrac <= 0.36 || state.y >= roadSurfaceY + rampDeckH - 0.85);
 
         if (canRideDeck) {
@@ -564,39 +571,39 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
           }
           break;
         } else if (
-          absLatDiff <= rampHalfW + config.carHalfWidth * 0.75 &&
-          rampDeckH > 0.55 &&
-          state.y < roadSurfaceY + rampDeckH - 0.55
+          absLocalLat <= rampHalfW + config.carHalfWidth * 0.85 &&
+          rampDeckH > 0.45 &&
+          state.y < roadSurfaceY + rampDeckH - 0.45
         ) {
-          // Solid 3D steel-truss collision: prevent clipping inside the ramp from the side or rear!
+          // Solid 3D steel-truss collision: prevent clipping inside the ramp from the side OR wrong-way rear!
           hitRampStructure = true;
-          const distToBack = (halfSpanT - dtRamp) * totalLen;
-          const distToSide = rampHalfW + config.carHalfWidth * 0.75 - absLatDiff;
-          if (distToBack < distToSide && rampFrac > 0.55) {
-            // Hit the rear vertical wall of the ramp (driving wrong-way/reversing) -> push behind ramp!
+          const distToBack = Math.max(0, halfLen + carHalfLen - localFwd);
+          const distToSide = Math.max(0, rampHalfW + config.carHalfWidth * 0.85 - absLocalLat);
+          if (distToBack <= distToSide && rampFrac > 0.45) {
+            // Hit the rear vertical wall of the ramp (wrong-way/reversing) -> push nose cleanly behind ramp!
             const pushBack = distToBack + 0.35;
-            state.x += proj.tx * pushBack;
-            state.z += proj.tz * pushBack;
-            const vTanNow = state.vx * proj.tx + state.vz * proj.tz;
+            state.x += rf.tx * pushBack;
+            state.z += rf.tz * pushBack;
+            const vTanNow = state.vx * rf.tx + state.vz * rf.tz;
             if (vTanNow < 0) {
-              state.vx -= proj.tx * vTanNow * 1.45;
-              state.vz -= proj.tz * vTanNow * 1.45;
+              state.vx -= rf.tx * vTanNow * 1.5;
+              state.vz -= rf.tz * vTanNow * 1.5;
             }
           } else {
             // Hit the steel X-truss side wall of the ramp -> push cleanly outward!
-            const sideSign = latDiff >= 0 ? 1 : -1;
-            const targetLat = rampLat + sideSign * (rampHalfW + config.carHalfWidth * 0.8 + 0.18);
-            state.x = proj.x + proj.rx * targetLat;
-            state.z = proj.z + proj.rz * targetLat;
-            const vLatNow = state.vx * proj.rx + state.vz * proj.rz;
+            const sideSign = localLat >= 0 ? 1 : -1;
+            const targetLat = sideSign * (rampHalfW + config.carHalfWidth * 0.88 + 0.22);
+            state.x = rampCenterX + rf.tx * localFwd + rf.rx * targetLat;
+            state.z = rampCenterZ + rf.tz * localFwd + rf.rz * targetLat;
+            const vLatNow = state.vx * rf.rx + state.vz * rf.rz;
             if (vLatNow * sideSign < 0) {
-              state.vx -= proj.rx * vLatNow * 1.4;
-              state.vz -= proj.rz * vLatNow * 1.4;
+              state.vx -= rf.rx * vLatNow * 1.45;
+              state.vz -= rf.rz * vLatNow * 1.45;
             }
           }
           state.speed = Math.hypot(state.vx, state.vz);
           state.wallHit = true;
-          state.wallHitImpact = Math.max(state.wallHitImpact || 0, 0.75);
+          state.wallHitImpact = Math.max(state.wallHitImpact || 0, 0.78);
           break;
         }
       }

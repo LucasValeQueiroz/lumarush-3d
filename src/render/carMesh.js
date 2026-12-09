@@ -668,7 +668,7 @@ export function createCarMesh(options = {}) {
   const thirdBrakeBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.038, 0.045), thirdBrakeMat);
   thirdBrakeBar.position.set(0, 1.15, -1.56);
   thirdBrakeBar.visible = false;
-  bodyGroup.add(thirdBrakeBar);
+  proceduralBodyGroup.add(thirdBrakeBar);
 
   // Lightweight Volumetric Fresnel Headlight Beams (active in Reflective Rain & Golden Sunset!)
   const headlightGroup = new THREE.Group();
@@ -724,12 +724,26 @@ export function createCarMesh(options = {}) {
   }
   bodyGroup.add(headlightGroup);
 
+  let glbTailMaterials = [];
+  let glbFrontLightMaterials = [];
+  let glbWheelSpins = [];
+  let glbFrontPivots = [];
+  let glbSetAccent = null;
+  let lastHeadlightOpacity = 0;
+  let lastHeadlightColor = '#e0f2fe';
+
   function setHeadlights(opacity = 0, colorHex = '#e0f2fe') {
+    lastHeadlightOpacity = opacity;
+    lastHeadlightColor = colorHex;
     const active = opacity > 0.01;
     headlightGroup.visible = active;
     if (active) {
       beamMat.uniforms.uOpacity.value = opacity;
       beamMat.uniforms.uColor.value.set(colorHex);
+    }
+    for (const fm of glbFrontLightMaterials) {
+      fm.emissive.set(colorHex);
+      fm.emissiveIntensity = active ? 3.2 : 0.65;
     }
   }
 
@@ -759,10 +773,6 @@ export function createCarMesh(options = {}) {
   // Asynchronously upgrade to the real CC-BY 4.0 Draco GT 911 Carrera 4S 3D mesh
   // with Pixar windshield eyes, dynamic Forza clearcoat, LUMAIRAM plate/crest
   // & 4 independently rigged spinning/steering wheels!
-  let glbTailMaterials = [];
-  let glbWheelSpins = [];
-  let glbFrontPivots = [];
-  let glbSetAccent = null;
   if (typeof window !== 'undefined') {
     instantiateGt911Model({
       paintMat,
@@ -770,7 +780,7 @@ export function createCarMesh(options = {}) {
       crestTexture: crestTex,
       accentColor,
     })
-      .then(({ group, tailMaterials, wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
+      .then(({ group, tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
         if (isRival) {
           // Keep full high-res GLB + grounded contact AO shadow on rivals, while skipping
           // per-submesh shadow-map casting across 11 AI cars for silky-smooth 12-car FPS!
@@ -780,11 +790,13 @@ export function createCarMesh(options = {}) {
         }
         glbContainer.add(group);
         glbTailMaterials = tailMaterials;
+        glbFrontLightMaterials = frontLightMaterials;
         glbWheelSpins = gSpins;
         glbFrontPivots = gPivots;
         glbSetAccent = setAccent;
         proceduralBodyGroup.visible = false;
         proceduralWheelsGroup.visible = false;
+        setHeadlights(lastHeadlightOpacity, lastHeadlightColor);
 
         // Align the 4 incandescent ceramic brake disc glow rings 1:1 inside the real GLB wheel hubs!
         root.updateMatrixWorld(true);
