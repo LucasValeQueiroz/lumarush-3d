@@ -25,7 +25,7 @@ export const STRINGS = {
   pt: {
     badge: '✨ Edição Especial LUMAIRAM',
     subtitle:
-      'Corra contra <strong>3 rivais</strong> no <strong>Vale Ensolarado</strong>! Na curva, dê um toque no <strong>SPACE</strong> (freio de mão) e jogue o volante pro lado oposto para fazer um <strong>Drift real</strong>!',
+      'Corra contra <strong>11 amigos</strong> no <strong>Vale Ensolarado</strong>! Na curva, dê um toque no <strong>SPACE</strong> (freio de mão) e jogue o volante pro lado oposto para fazer um <strong>Drift real</strong>!',
     trackName: 'Vale Ensolarado',
     trackSub: 'Copa LUMAIRAM',
     btnStart: '🏁 LARGAR AGORA!',
@@ -44,7 +44,7 @@ export const STRINGS = {
   en: {
     badge: '✨ LUMAIRAM Special Edition',
     subtitle:
-      'Race against <strong>3 rivals</strong> in <strong>Sunny Valley</strong>! Tap <strong>SPACE</strong> (handbrake) into a turn and counter-steer opposite for a <strong>real Drift</strong>!',
+      'Race against <strong>11 friends</strong> in <strong>Sunny Valley</strong>! Tap <strong>SPACE</strong> (handbrake) into a turn and counter-steer opposite for a <strong>real Drift</strong>!',
     trackName: 'Sunny Valley',
     trackSub: 'LUMAIRAM Cup',
     btnStart: '🏁 RACE NOW!',

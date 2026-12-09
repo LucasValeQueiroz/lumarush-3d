@@ -87,6 +87,7 @@ const finishOverlay = document.getElementById('finish-overlay');
 const finishRankEl = document.getElementById('finish-rank-title');
 const finishTotalEl = document.getElementById('finish-total-time');
 const finishBestEl = document.getElementById('finish-best-lap');
+const finishLeaderboardEl = document.getElementById('finish-leaderboard');
 const btnStart = document.getElementById('btn-start');
 const btnLanStart = document.getElementById('btn-lan-start');
 const btnRestart = document.getElementById('btn-restart');
@@ -210,10 +211,15 @@ const lanClient = createLanClient({
   },
 });
 
-// Spawn 3 charismatic AI rival cars in 3D
+// Spawn 11 charismatic AI friend rivals in 3D (full 12-car grid with Lucas!)
 let bots = createBotRacers(track);
 const botMeshes = bots.map((b) => {
-  const m = createCarMesh({ primaryColor: b.primaryColor, accentColor: b.accentColor });
+  const m = createCarMesh({
+    primaryColor: b.primaryColor,
+    accentColor: b.accentColor,
+    driverName: b.name,
+    isRival: true,
+  });
   m.syncFromState(b);
   scene.add(m.root);
   return m;
@@ -731,7 +737,7 @@ function renderLoop(now) {
       }));
       const allRivals = [...bots, ...lanPeerRacers];
       const totalRacers = allRivals.length + (split ? 2 : 1);
-      const { playerRank, player2Rank } = computeRaceStandings(
+      const { entries: raceEntries, playerRank, player2Rank } = computeRaceStandings(
         carState,
         allRivals,
         split ? carStateP2 : null,
@@ -809,6 +815,15 @@ function renderLoop(now) {
         const winState = winnerIsP2 ? carStateP2 : carState;
         finishTotalEl.textContent = formatTime(winState.totalTime);
         finishBestEl.textContent = formatTime(winState.bestLapTime ?? winState.totalTime);
+        if (finishLeaderboardEl && Array.isArray(raceEntries)) {
+          finishLeaderboardEl.innerHTML = raceEntries
+            .map((entry, idx) => {
+              const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}º`;
+              const highlight = entry.isPlayer || entry.isPlayer2 ? 'color:#fde047;font-weight:800;' : 'color:#e2e8f0;';
+              return `<div style="display:flex;justify-content:space-between;padding:3px 2px;border-bottom:1px solid rgba(148,163,184,0.12);${highlight}"><span>${medal} ${entry.name}</span><span>${entry.isPlayer ? '★ Você' : `Volta ${entry.state?.lap ?? 1}`}</span></div>`;
+            })
+            .join('');
+        }
         finishOverlay.classList.remove('hidden');
       }
     }
