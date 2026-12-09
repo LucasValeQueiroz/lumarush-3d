@@ -393,3 +393,36 @@ test('triggerLaunchControl in sweet spot awards Perfect Launch Turbo & smoky bur
   assert.ok(car.launchBurnoutTimer >= 1.2);
   assert.equal(car.wheelspin, 1.0);
 });
+
+test('smashing through guardrail applies real steel-resistance angular yaw torque & chassis jolt', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { startT: 0.1, lateralOffset: track.halfWidth + 1.0 });
+  const frame = sampleTrackAt(track, 0.1);
+  car.vx = frame.tx * 52 + frame.rx * 20;
+  car.vz = frame.tz * 52 + frame.rz * 20;
+  car.speed = Math.hypot(car.vx, car.vz);
+  car.yawRate = 0;
+
+  stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
+  assert.ok(car.justBrokeGuardrail, 'should smash through right guardrail');
+  assert.ok(Math.abs(car.yawRate) >= 2.0, `guardrail smash must apply real yaw deflection torque, got ${car.yawRate}`);
+  assert.ok(car.vy >= 2.0, `guardrail smash must jolt chassis upward, got vy=${car.vy}`);
+});
+
+test('off-road driving classifies surfaceType as offroad and generates uneven suspension bumps', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { startT: 0.1, lateralOffset: track.halfWidth + 5.0 });
+  const frame = sampleTrackAt(track, 0.1);
+  car.offTrack = true;
+  car.vx = frame.tx * 28;
+  car.vz = frame.tz * 28;
+  car.speed = 28;
+
+  let maxBump = 0;
+  for (let i = 0; i < 30; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+    maxBump = Math.max(maxBump, Math.abs(car.offRoadBump));
+  }
+  assert.equal(car.surfaceType, 'offroad', 'off-track car must classify surfaceType as offroad');
+  assert.ok(maxBump > 0.1, `off-road terrain must generate uneven suspension bounce, got maxBump=${maxBump}`);
+});

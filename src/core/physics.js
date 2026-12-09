@@ -20,6 +20,7 @@ export const DEFAULT_CAR_CONFIG = {
   steerSmooth: 11,           // crisp steering response
   // True lateral grip & handbrake/drift parameters
   normalLateralGrip: 11.5,   // high lateral traction when gripping
+  offRoadLateralGrip: 3.6,   // reduced traction on meadow grass/dirt off-road
   handbrakeLateralGrip: 1.5, // rear tires break loose immediately on Space
   driftLateralGrip: 2.55,    // sustained powerslide grip under throttle
   handbrakeDrag: 7.5,        // mild rear-brake scrub while holding Space
@@ -85,6 +86,8 @@ export function createCarState(track, options = {}) {
     // Off-road / breakable guardrail / automatic checkpoint restore state
     offTrack: false,
     offTrackTimer: 0,
+    offRoadBump: 0,
+    surfaceType: 'asphalt',
     justBrokeGuardrail: null,
     justAutoRestored: false,
     lastCheckpointT: 0,
@@ -473,8 +476,10 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   vForward = oldVx * fx + oldVz * fz;
   vLateral = oldVx * rx + oldVz * rz;
 
-  // Choose lateral grip based on handbrake / sustained drift / normal traction
-  let lateralGrip = config.normalLateralGrip;
+  // Choose lateral grip based on surface (off-road grass vs asphalt) & drift state
+  let lateralGrip = state.offTrack && !state.airborne
+    ? config.offRoadLateralGrip
+    : config.normalLateralGrip;
   if (handbrake && vForward >= config.driftMinSpeed * 0.7) {
     lateralGrip = config.handbrakeLateralGrip;
   } else if (state.drifting) {
@@ -591,12 +596,20 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
 
   const offTrackGroundY = -0.29;
   if (state.offTrack) {
-    // Free off-road driving in the open alpine valley with grass rolling drag & auto-restore countdown!
+    // Free off-road driving in the open alpine valley with grass rolling drag,
+    // uneven suspension bounce & auto-restore countdown!
     state.vx *= Math.exp(-1.15 * safeDt);
     state.vz *= Math.exp(-1.15 * safeDt);
     state.speed = Math.hypot(state.vx, state.vz);
+    const speedFactor = clamp(state.speed / 28, 0, 1);
+    const bumpWave =
+      (Math.sin(state.x * 0.55) * Math.cos(state.z * 0.48) +
+        Math.sin((state.x + state.z) * 1.15) * 0.48) *
+      speedFactor;
+    state.offRoadBump = bumpWave;
     if (!state.airborne) {
-      state.y += (offTrackGroundY - state.y) * Math.min(1, 14 * safeDt);
+      const targetOffY = offTrackGroundY + bumpWave * 0.11;
+      state.y += (targetOffY - state.y) * Math.min(1, 16 * safeDt);
     }
     state.offTrackTimer += safeDt;
 
@@ -604,10 +617,15 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     if (Math.abs(proj.lateralOffset) < track.halfWidth - 1.5 && Math.abs(state.y - roadSurfaceY) < 1.8) {
       state.offTrack = false;
       state.offTrackTimer = 0;
+      state.offRoadBump = 0;
     } else if (state.offTrackTimer >= 2.8 || state.y < roadSurfaceY - 7.0) {
       resetCarToLastCheckpoint(state, track);
+      state.offRoadBump = 0;
     }
-  } else if (Math.abs(proj.lateralOffset) > barrierLimit) {
+  } else {
+    state.offRoadBump = 0;
+  }
+  if (!state.offTrack && Math.abs(proj.lateralOffset) > barrierLimit) {
     const wallSign = Math.sign(proj.lateralOffset); // +1 right wall, -1 left wall
     const vLatNow = state.vx * proj.rx + state.vz * proj.rz;
     const impactLatNow = Math.max(0, vLatNow * wallSign);
@@ -646,6 +664,11 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
         state.vx *= 0.76;
         state.vz *= 0.76;
         state.speed = Math.hypot(state.vx, state.vz);
+        // Real physical steel-resistance impulse: angular yaw deflection, chassis roll/pitch jolt & hop!
+        state.yawRate += -wallSign * (2.6 + Math.min(2.0, impactLatNow * 0.08));
+        state.chassisRoll = wallSign * 0.24;
+        state.chassisPitch = 0.095;
+        state.vy = Math.max(state.vy, 2.2);
         state.wallHitImpact = 1.0;
       }
     } else {
@@ -736,6 +759,15 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     }
   }
 
+  // Surface classification (reused by off-road FX, future surface audio & open-world biomes!)
+  state.surfaceType = state.airborne
+    ? 'air'
+    : state.offTrack
+      ? 'offroad'
+      : state.onCurb
+        ? 'curb'
+        : 'asphalt';
+
   // Visual Pixar chassis lean & longitudinal weight-transfer pitch (squat on launch/boost, nose-dive on braking!)
   const speedRatio = clamp(Math.abs(state.speed) / config.maxSpeed, 0, 1);
   const leanFactor = state.drifting ? clamp(state.slipAngle * 2.2, -1.35, 1.35) : state.steerInput;
@@ -743,7 +775,9 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     state.wheelspin > 0.25 && Math.abs(state.steerInput) < 0.15
       ? Math.sin(state.totalTime * 22) * 0.014 * state.wheelspin
       : 0;
-  const targetRoll = -leanFactor * config.maxChassisRoll * speedRatio + wheelspinWiggle;
+  const offRoadRollJolt = state.offTrack ? (state.offRoadBump || 0) * 0.065 : 0;
+  const offRoadPitchJolt = state.offTrack ? Math.cos(state.x * 0.7 - state.z * 0.6) * 0.038 * speedRatio : 0;
+  const targetRoll = -leanFactor * config.maxChassisRoll * speedRatio + wheelspinWiggle + offRoadRollJolt;
   state.chassisRoll += (targetRoll - state.chassisRoll) * Math.min(1, 9 * safeDt);
 
   const targetPitch = state.airborne
@@ -757,8 +791,8 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
           : state.wheelspin > 0.25 || state.boostActive
             ? -0.082
             : throttle > 0
-              ? -0.045 * (1 - speedRatio * 0.5)
-              : 0;
+              ? -0.045 * (1 - speedRatio * 0.5) + offRoadPitchJolt
+              : offRoadPitchJolt;
   state.chassisPitch += (targetPitch - state.chassisPitch) * Math.min(1, 9.5 * safeDt);
 
   // Wheel rotation (rear tires spin visibly faster during launch wheelspin burnout!)
