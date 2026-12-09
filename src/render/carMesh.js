@@ -639,20 +639,22 @@ export function createCarMesh(options = {}) {
     brakeGlowMeshes.push(discGlow);
   }
 
+  // Procedural fallback reverse lights (only shown if procedural body is visible;
+  // on the Luma701 GLB we drive the actual 3D taillight mesh emissive directly — 100% flush!)
   const reverseLightMat = new THREE.MeshBasicMaterial({
     color: '#f8fafc',
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.92,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const reverseLightGeo = new THREE.BoxGeometry(0.18, 0.055, 0.05);
+  const reverseLightGeo = new THREE.BoxGeometry(0.14, 0.036, 0.024);
   const reverseLights = [];
-  for (const sx of [-0.54, 0.54]) {
+  for (const sx of [-0.52, 0.52]) {
     const rev = new THREE.Mesh(reverseLightGeo, reverseLightMat);
-    rev.position.set(sx, 0.72, -2.14);
+    rev.position.set(sx, 0.72, -2.06);
     rev.visible = false;
-    bodyGroup.add(rev);
+    proceduralBodyGroup.add(rev);
     reverseLights.push(rev);
   }
 
@@ -711,23 +713,14 @@ export function createCarMesh(options = {}) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const lensGeo = new THREE.SphereGeometry(0.11, 10, 8);
-  const lensMat = new THREE.MeshBasicMaterial({
-    color: '#f8fafc',
-    transparent: true,
-    opacity: 0.92,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  for (const hx of [-0.62, 0.62]) {
+  // Soft Volumetric Fresnel Headlight Cones emerging cleanly from Luma701 oval headlamps (ZERO floating white spheres!)
+  const headlightBeams = [];
+  for (const hx of [-0.66, 0.66]) {
     const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(hx, 0.56, 2.02);
-    beam.rotation.x = 0.06; // slightly angled down onto the wet asphalt
+    beam.position.set(hx, 0.63, 1.72);
+    beam.rotation.x = 0.07; // slightly angled down onto the wet asphalt
     headlightGroup.add(beam);
-
-    const lens = new THREE.Mesh(lensGeo, lensMat);
-    lens.position.set(hx, 0.57, 2.04);
-    headlightGroup.add(lens);
+    headlightBeams.push(beam);
   }
   bodyGroup.add(headlightGroup);
 
@@ -794,8 +787,8 @@ export function createCarMesh(options = {}) {
         proceduralWheelsGroup.visible = false;
 
         // Align the 4 incandescent ceramic brake disc glow rings 1:1 inside the real GLB wheel hubs!
+        root.updateMatrixWorld(true);
         if (gSpins.length >= 4) {
-          root.updateMatrixWorld(true);
           const hubPos = new THREE.Vector3();
           for (let i = 0; i < Math.min(4, gSpins.length, brakeGlowMeshes.length); i++) {
             gSpins[i].getWorldPosition(hubPos);
@@ -854,10 +847,18 @@ export function createCarMesh(options = {}) {
       w.rotation.x = carState.wheelSpin;
     }
 
+    const isReversing = Boolean(carState.reversing);
     const tailIntensity = carState.braking ? 3.6 : carState.boostActive ? 2.2 : 1.15;
     tailMat.emissiveIntensity = tailIntensity;
     for (const tm of glbTailMaterials) {
-      tm.emissiveIntensity = carState.braking ? 3.2 : carState.boostActive ? 1.8 : 0.75;
+      if (isReversing) {
+        // Drive the actual 3D Luma701 taillight glass white when reversing (100% flush, zero floating boxes!)
+        tm.emissive.set('#f8fafc');
+        tm.emissiveIntensity = 2.6;
+      } else {
+        tm.emissive.set('#ff1e38');
+        tm.emissiveIntensity = carState.braking ? 3.4 : carState.boostActive ? 1.8 : 0.75;
+      }
     }
 
     // Incandescent orange brake discs (glow inside all 4 wheels proportional to brakeHeat!)
@@ -871,8 +872,7 @@ export function createCarMesh(options = {}) {
       bg.visible = showGlow;
     }
 
-    // White reverse LED strips & center high-mount 3rd brake bar
-    const isReversing = Boolean(carState.reversing);
+    // Procedural fallback reverse LEDs & center high-mount 3rd brake bar
     for (const rl of reverseLights) {
       rl.visible = isReversing;
     }
