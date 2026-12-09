@@ -336,3 +336,26 @@ test('moderate-speed barrier scrape (<195 km/h) preserves guardrail without brea
   assert.equal(car.offTrack, false, 'moderate scrape should stay cleanly on track');
   assert.equal(car.wallHit, true);
 });
+
+test('smashed guardrail stays physically open so subsequent passes exit without hitting an invisible wall', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car1 = createCarState(track, { startT: 0.1, lateralOffset: track.halfWidth + 1.0 });
+  const frame = sampleTrackAt(track, 0.1);
+  car1.vx = frame.tx * 50 + frame.rx * 22;
+  car1.vz = frame.tz * 50 + frame.rz * 22;
+  car1.speed = Math.hypot(car1.vx, car1.vz);
+
+  stepCarPhysics(car1, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
+  assert.ok(car1.justBrokeGuardrail, 'first car should shatter guardrail');
+  assert.equal(track.brokenGuardrails.length, 1, 'breach must be recorded on track');
+
+  // Second slower car enters the exact same breached section -> must pass right through, no invisible wall!
+  const car2 = createCarState(track, { startT: 0.1, lateralOffset: track.halfWidth + 1.0 });
+  car2.vx = frame.tx * 20 + frame.rx * 6;
+  car2.vz = frame.tz * 20 + frame.rz * 6;
+  car2.speed = Math.hypot(car2.vx, car2.vz);
+  stepCarPhysics(car2, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
+  assert.equal(car2.wallHit, false, 'breached guardrail must not block with an invisible wall');
+  assert.equal(car2.offTrack, true, 'car should pass cleanly through the open breach');
+  assert.equal(car2.justBrokeGuardrail, null, 'already-broken breach should not re-trigger shatter');
+});

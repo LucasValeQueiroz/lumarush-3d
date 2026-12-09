@@ -13,8 +13,13 @@ export function createCameraChase(camera) {
   let mode = 'CHASE'; // 'CHASE' | 'CLOSE' | 'FRONT'
   let initialized = false;
   let shakeTime = 0;
+  let impactPunch = 0;
   let frontSmoothHeading = 0;
   let showroomAngle = 0.55;
+
+  function triggerImpactPunch(strength = 1.0) {
+    impactPunch = Math.max(impactPunch, Math.min(1.5, strength));
+  }
 
   function toggleMode() {
     mode = mode === 'CHASE' ? 'CLOSE' : mode === 'CLOSE' ? 'FRONT' : 'CHASE';
@@ -117,21 +122,24 @@ export function createCameraChase(camera) {
       }
     }
 
-    // Asphalt-style dynamic FOV surge during Mini-Turbo
+    // Asphalt-style dynamic FOV surge during Mini-Turbo + Burnout impact FOV punch
+    impactPunch *= Math.exp(-5.5 * dt);
+    if (impactPunch < 0.005) impactPunch = 0;
+
     const baseFov = isClose ? 66 : 62;
-    const targetFov = baseFov + Math.min(1, speedRatio) * 8 + (isBoosting ? 11 : 0);
+    const targetFov = baseFov + Math.min(1, speedRatio) * 8 + (isBoosting ? 11 : 0) + impactPunch * 6.5;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-7.5 * dt));
       camera.updateProjectionMatrix();
     }
 
-    // Subtle adrenaline micro-shake on Mini-Turbo or wall ricochet impact
+    // Subtle adrenaline micro-shake on Mini-Turbo, wall ricochet, or heavy guardrail smash trauma
     camera.position.copy(currentPos);
-    const impactShake = (carState.wallHitImpact || 0) * 0.26;
+    const impactShake = (carState.wallHitImpact || 0) * 0.26 + impactPunch * 0.58;
     if (isBoosting || impactShake > 0.01) {
       const amp = (isBoosting ? 0.07 : 0) + impactShake;
-      camera.position.x += Math.sin(shakeTime * 62) * amp;
-      camera.position.y += Math.cos(shakeTime * 54) * amp * 0.75;
+      camera.position.x += (Math.sin(shakeTime * 62) + Math.cos(shakeTime * 97) * 0.45) * amp;
+      camera.position.y += (Math.cos(shakeTime * 54) + Math.sin(shakeTime * 83) * 0.45) * amp * 0.78;
     }
     camera.lookAt(currentLook);
   }
@@ -149,5 +157,5 @@ export function createCameraChase(camera) {
     initialized = false;
   }
 
-  return { update, updateShowroomOrbit, snap, toggleMode, setMode };
+  return { update, updateShowroomOrbit, snap, toggleMode, setMode, triggerImpactPunch };
 }

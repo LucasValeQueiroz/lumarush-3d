@@ -612,6 +612,8 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   cameraChaseP2.snap(carStateP2);
   trackMesh.userData.setStartLights?.('idle');
   trackMesh.userData.resetGuardrails?.();
+  track.brokenGuardrails = [];
+  smashSlowMoTimer = 0;
 
   raceActive = false;
   raceStartedOnce = true;
@@ -687,6 +689,7 @@ function handleCollisionFeedback(collision, fxEngine) {
 // Fixed-timestep simulation loop + live FPS meter
 const FIXED_DT = 1 / 60;
 let accumulator = 0;
+let smashSlowMoTimer = 0;
 let lastTimestamp = performance.now();
 let fpsFrames = 0;
 let fpsAccum = 0;
@@ -775,7 +778,15 @@ function renderLoop(now) {
         carBumpCooldown = Math.max(0, carBumpCooldown - frameDt);
       }
 
-      accumulator += frameDt;
+      // Burnout-style brief cinematic slow-motion hit-stop when shattering a guardrail!
+      let simScale = 1.0;
+      if (smashSlowMoTimer > 0) {
+        smashSlowMoTimer = Math.max(0, smashSlowMoTimer - frameDt);
+        simScale = 0.28;
+      }
+      const simFrameDt = frameDt * simScale;
+
+      accumulator += simFrameDt;
       while (accumulator >= FIXED_DT) {
         stepCarPhysics(carState, activeInput, track, FIXED_DT, DEFAULT_CAR_CONFIG);
         if (split) {
@@ -797,13 +808,13 @@ function renderLoop(now) {
       }
 
       carMesh.syncFromState(carState, true);
-      carFx.update(frameDt, carState);
+      carFx.update(simFrameDt, carState);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       lanClient.sendState(carState, settings.carPreset);
 
       if (split) {
         carMeshP2.syncFromState(carStateP2, true);
-        carFxP2.update(frameDt, carStateP2);
+        carFxP2.update(simFrameDt, carStateP2);
         cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       } else {
         carMeshP2.root.visible = false;
@@ -835,17 +846,20 @@ function renderLoop(now) {
       if (carState.justBrokeGuardrail) {
         trackMesh.userData.shatterGuardrailAt?.(carState.justBrokeGuardrail);
         carFx.triggerGuardrailSmash(carState.justBrokeGuardrail);
-        audio.playImpact(0.95);
-        gamepadManager.rumble(0, 1.0, 0.85, 280);
+        cameraChase.triggerImpactPunch(1.15);
+        smashSlowMoTimer = 0.14;
+        audio.playGuardrailSmash();
+        gamepadManager.rumble(0, 1.0, 0.92, 320);
         takedownBanner.textContent = '💥 GRADE QUEBRADA! SAÍDA DE PISTA!';
         takedownBanner.classList.remove('hidden');
-        takedownBannerTimer = 1.6;
+        takedownBannerTimer = 1.7;
       }
       if (split && carStateP2.justBrokeGuardrail) {
         trackMesh.userData.shatterGuardrailAt?.(carStateP2.justBrokeGuardrail);
         carFxP2.triggerGuardrailSmash(carStateP2.justBrokeGuardrail);
-        audio.playImpact(0.85);
-        gamepadManager.rumble(1, 0.95, 0.8, 250);
+        cameraChaseP2.triggerImpactPunch(1.1);
+        audio.playGuardrailSmash();
+        gamepadManager.rumble(1, 0.95, 0.85, 280);
       }
       if (carState.justAutoRestored) {
         cameraChase.snap(carState);

@@ -685,6 +685,73 @@ export class CarAudioEngine {
     this.playImpact(intensity);
   }
 
+  /**
+   * Dedicated Burnout-style 3-layer metallic Armco guardrail tear + sub-bass chassis crunch
+   * + staggered steel I-beam post snaps.
+   */
+  playGuardrailSmash() {
+    if (this.muted) return;
+    this.unlock();
+    if (!this.initialized || !this.ctx) return;
+
+    const now = this.ctx.currentTime;
+
+    // Layer 1: Deep chassis crunch thump (135 Hz -> 36 Hz)
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'triangle';
+    subOsc.frequency.setValueAtTime(135, now);
+    subOsc.frequency.exponentialRampToValueAtTime(36, now + 0.24);
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.linearRampToValueAtTime(0.55, now + 0.012);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    subOsc.connect(subGain);
+    subGain.connect(this.masterGain);
+    subOsc.start(now);
+    subOsc.stop(now + 0.3);
+
+    // Layer 2: Galvanized steel sheet tearing noise sweep
+    const tearSrc = this.ctx.createBufferSource();
+    tearSrc.buffer = this.noiseBuffer;
+    const tearBp = this.ctx.createBiquadFilter();
+    tearBp.type = 'bandpass';
+    tearBp.frequency.setValueAtTime(1650, now);
+    tearBp.frequency.exponentialRampToValueAtTime(520, now + 0.34);
+    tearBp.Q.value = 2.4;
+    const tearGain = this.ctx.createGain();
+    tearGain.gain.setValueAtTime(0.001, now);
+    tearGain.gain.linearRampToValueAtTime(0.46, now + 0.015);
+    tearGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    tearSrc.connect(tearBp);
+    tearBp.connect(tearGain);
+    tearGain.connect(this.masterGain);
+    tearSrc.start(now);
+    tearSrc.stop(now + 0.4);
+
+    // Layer 3: Inharmonic metallic clang + staggered I-beam post snaps
+    const metallicFreqs = [
+      { f: 640, dt: 0, dur: 0.22, vol: 0.22 },
+      { f: 935, dt: 0.015, dur: 0.19, vol: 0.18 },
+      { f: 1410, dt: 0.045, dur: 0.15, vol: 0.14 },
+      { f: 780, dt: 0.095, dur: 0.16, vol: 0.16 },
+    ];
+    for (const m of metallicFreqs) {
+      const t = now + m.dt;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(m.f, t);
+      osc.frequency.exponentialRampToValueAtTime(m.f * 0.62, t + m.dur);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(m.vol, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + m.dur);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + m.dur + 0.02);
+    }
+  }
+
   _playTone(freq, duration, type = 'triangle', volume = 0.35, slideTo = null) {
     if (this.muted) return;
     this.unlock();
