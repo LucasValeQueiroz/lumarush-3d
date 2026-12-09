@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { instantiateGt911Model } from './gt911ModelLoader.js';
+import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAnimator.js';
 
 /**
  * Builds an original Pixar-meets-Forza GT sports coupe inspired by classic
@@ -113,11 +114,25 @@ export function createCarMesh(options = {}) {
     bodyGroup.add(skirt);
   }
 
-  // 2. Curved wrap-around Pixar Windshield with sculpted eyelids & expressive eyes
+  // 2. Curved wrap-around Pixar Windshield with live animated expressive eyes
   const eyesCanvas = document.createElement('canvas');
-  eyesCanvas.width = 1024;
-  eyesCanvas.height = 384;
-  drawWindshieldEyes(eyesCanvas, primaryColor);
+  eyesCanvas.width = 512;
+  eyesCanvas.height = 192;
+  let currentBodyHex = primaryColor;
+  const computeLidPalette = (hex) => {
+    const base = new THREE.Color(hex);
+    return {
+      light: base.clone().offsetHSL(0, 0, 0.14).getStyle(),
+      mid: base.getStyle(),
+      dark: base.clone().offsetHSL(0, 0, -0.18).getStyle(),
+    };
+  };
+  let lidPalette = computeLidPalette(primaryColor);
+  const eyeSeed = Math.abs(primaryColor.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0)) % 97 + 1;
+  const eyesController = createPixarEyesController(eyeSeed);
+  let lastEyeTickMs = typeof performance !== 'undefined' ? performance.now() : 0;
+
+  renderPixarEyesCanvas(eyesCanvas, currentBodyHex, {}, lidPalette);
   const eyesTex = new THREE.CanvasTexture(eyesCanvas);
   eyesTex.colorSpace = THREE.SRGBColorSpace;
   eyesTex.anisotropy = 8;
@@ -665,13 +680,26 @@ export function createCarMesh(options = {}) {
     for (const tm of glbTailMaterials) {
       tm.emissiveIntensity = carState.braking ? 2.8 : carState.boostActive ? 1.8 : 0.75;
     }
+
+    // Animate interactive Pixar windshield eyes (blinking, steering gaze, Nitro dilation, drift squint!)
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : lastEyeTickMs + 16;
+    const eyeDt = Math.min(0.06, Math.max(0.001, (nowMs - lastEyeTickMs) / 1000));
+    lastEyeTickMs = nowMs;
+    const eyeState = eyesController.step(eyeDt, carState);
+    if (eyeState.needsRedraw) {
+      renderPixarEyesCanvas(eyesCanvas, currentBodyHex, eyeState, lidPalette);
+      eyesTex.needsUpdate = true;
+    }
   }
 
   function setColors(newPrimary, newAccent) {
     paintMat.color.set(newPrimary);
     caliperMat.color.set(newAccent);
     if (glbSetAccent) glbSetAccent(newAccent);
-    drawWindshieldEyes(eyesCanvas, newPrimary);
+    currentBodyHex = newPrimary;
+    lidPalette = computeLidPalette(newPrimary);
+    eyesController.forceRedraw();
+    renderPixarEyesCanvas(eyesCanvas, currentBodyHex, {}, lidPalette);
     eyesTex.needsUpdate = true;
   }
 
