@@ -66,9 +66,9 @@ function getAdditiveGlowTexture() {
 
 export function createCarEffects(scene) {
   const SPARK_COUNT = 54;
-  const SMOKE_COUNT = 42;
+  const SMOKE_COUNT = 64;
   const PLASMA_COUNT = 28;
-  const SKID_COUNT = 220;
+  const SKID_COUNT = 900;
 
   const smokeTex = getSmokeTexture();
   const glowTex = getAdditiveGlowTexture();
@@ -192,14 +192,14 @@ export function createCarEffects(scene) {
   }
   scene.add(afterburnerGroup);
 
-  // 5. Persistent dark rubber tire skid marks on asphalt (ring buffer)
+  // 5. Persistent dark rubber tire skid marks on asphalt (distance-spaced continuous ring buffer!)
   const dummy = new THREE.Object3D();
-  const skidGeo = new THREE.PlaneGeometry(0.55, 1.65);
+  const skidGeo = new THREE.PlaneGeometry(0.68, 1.38);
   skidGeo.rotateX(-Math.PI / 2);
   const skidMat = new THREE.MeshBasicMaterial({
-    color: '#0f172a',
+    color: '#090d16',
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.56,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -3,
@@ -215,6 +215,22 @@ export function createCarEffects(scene) {
   skidMesh.instanceMatrix.needsUpdate = true;
   scene.add(skidMesh);
   let skidCursor = 0;
+  let lastSkidX = null;
+  let lastSkidZ = null;
+
+  function resetSkids() {
+    dummy.position.set(0, -100, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(0);
+    dummy.updateMatrix();
+    for (let i = 0; i < SKID_COUNT; i++) {
+      skidMesh.setMatrixAt(i, dummy.matrix);
+    }
+    skidMesh.instanceMatrix.needsUpdate = true;
+    skidCursor = 0;
+    lastSkidX = null;
+    lastSkidZ = null;
+  }
 
   // 5b. 3D Rigid-Body Guardrail Shatter Debris Pool (Burnout/Forza 1:1 W-beam rails, I-beam posts, reflectors & concrete!)
   const DEBRIS_COUNT = 32;
@@ -380,23 +396,61 @@ export function createCarEffects(scene) {
       afterburnerGroup.visible = false;
     }
 
-    // Persistent rubber skid marks behind both rear wheels during Drift
-    if (carState.drifting && carState.speed > 12) {
-      skidAccum += dt;
-      if (skidAccum >= 0.025) {
-        skidAccum = 0;
+    // Continuous distance-spaced rubber skid marks behind both rear wheels on:
+    // 1) Launch wheelspin burnout, 2) Drift, 3) Hard ABS braking, 4) Stunt jump landing!
+    const isWheelspinning = (carState.wheelspin || 0) > 0.22;
+    const isHardBraking = Boolean(carState.hardBraking);
+    const shouldLeaveSkids =
+      !carState.airborne &&
+      !carState.offTrack &&
+      ((isWheelspinning && carState.speed > 0.6) ||
+        (carState.drifting && carState.speed > 10) ||
+        isHardBraking ||
+        Boolean(carState.justLandedJump));
+
+    if (shouldLeaveSkids) {
+      const distSinceLast =
+        lastSkidX === null ? Infinity : Math.hypot(carState.x - lastSkidX, carState.z - lastSkidZ);
+      if (distSinceLast >= 0.72 || carState.justLandedJump) {
+        lastSkidX = carState.x;
+        lastSkidZ = carState.z;
+        const velMag = Math.hypot(carState.vx || 0, carState.vz || 0);
+        const travelYaw = velMag > 3 ? Math.atan2(carState.vx, carState.vz) : visualHeading;
         for (const side of [-1.56, 1.56]) {
           const wx = carState.x - fx * 2.21 + rx * side;
-          const wy = carState.y + 0.02;
+          const wy = carState.y + 0.025;
           const wz = carState.z - fz * 2.21 + rz * side;
-          stampSkidMark(wx, wy, wz, visualHeading);
+          stampSkidMark(wx, wy, wz, travelYaw);
         }
       }
+    } else {
+      lastSkidX = null;
+      lastSkidZ = null;
     }
 
     spawnAccum += dt;
     if (spawnAccum >= 0.018) {
       spawnAccum = 0;
+
+      // Billowing volumetric launch burnout & hard-braking tire smoke from rear tires!
+      if ((isWheelspinning || isHardBraking) && !carState.drifting && !carState.airborne) {
+        const smokeScale = isWheelspinning ? 1.28 : 0.95;
+        for (const side of [-1.56, 1.56]) {
+          const wx = carState.x - fx * 2.35 + rx * side;
+          const wy = carState.y + 0.34;
+          const wz = carState.z - fz * 2.35 + rz * side;
+          spawnSmoke(
+            wx + (Math.random() - 0.5) * 0.28,
+            wy + 0.08,
+            wz + (Math.random() - 0.5) * 0.28,
+            -fx * (isWheelspinning ? 5.2 : 2.2) + (Math.random() - 0.5) * 1.8,
+            1.35 + Math.random() * 1.15,
+            -fz * (isWheelspinning ? 5.2 : 2.2) + (Math.random() - 0.5) * 1.8,
+            smokeScale + Math.random() * 0.42,
+            isWheelspinning ? '#f1f5f9' : '#cbd5e1',
+          );
+        }
+      }
 
       // Billowing volumetric tire smoke & glowing drift sparks
       if (carState.drifting) {
@@ -706,5 +760,5 @@ export function createCarEffects(scene) {
     }
   }
 
-  return { update, triggerExplosion, triggerBackfire, triggerGuardrailSmash };
+  return { update, triggerExplosion, triggerBackfire, triggerGuardrailSmash, resetSkids };
 }
