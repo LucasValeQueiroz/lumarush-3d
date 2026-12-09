@@ -470,3 +470,37 @@ test('driving over FIA curbs vibrates spring suspension via curbRumblePhase', ()
   assert.ok(car.curbRumblePhase > 2.0, 'curb rumble phase must advance with wheel speed');
   assert.ok(maxVib > 0.008, `driving on FIA curb must vibrate suspension, got maxVib=${maxVib.toFixed(4)}`);
 });
+
+test('high-speed braking heats ceramic brake discs (brakeHeat) and airflow cools them after release', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { startT: 0.0 });
+  const frame = sampleTrackAt(track, 0.0);
+  car.vx = frame.tx * 55;
+  car.vz = frame.tz * 55;
+  car.speed = 55;
+
+  for (let i = 0; i < 35; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, backward: true }, track, 1 / 60);
+  }
+  const peakHeat = car.brakeHeat;
+  assert.ok(peakHeat > 0.45, `hard braking must heat brake discs, got brakeHeat=${peakHeat.toFixed(2)}`);
+
+  for (let i = 0; i < 60; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  assert.ok(car.brakeHeat < peakHeat, `airflow must cool brake discs after release (${peakHeat.toFixed(2)} -> ${car.brakeHeat.toFixed(2)})`);
+});
+
+test('reversing from standstill flags reversing = true for white reverse lights', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { startT: 0.0 });
+  for (let i = 0; i < 20; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, backward: true }, track, 1 / 60);
+  }
+  assert.equal(car.reversing, true, 'driving backward must flag reversing = true');
+
+  for (let i = 0; i < 30; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  assert.equal(car.reversing, false, 'accelerating forward must clear reversing flag');
+});
