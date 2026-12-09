@@ -164,9 +164,25 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   const safeDt = clamp(dt, 0, 0.05);
   if (safeDt === 0) return state;
 
-  const throttle = input.forward ? 1 : 0;
-  const brakeOrReverse = input.backward ? 1 : 0;
-  const rawSteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+  const throttle =
+    typeof input.throttle === 'number' && input.throttle > 0
+      ? clamp(input.throttle, 0, 1)
+      : input.forward
+        ? 1
+        : 0;
+  const brakeOrReverse =
+    typeof input.brake === 'number' && input.brake > 0
+      ? clamp(input.brake, 0, 1)
+      : input.backward
+        ? 1
+        : 0;
+  const digitalSteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+  const rawSteer =
+    digitalSteer !== 0
+      ? digitalSteer
+      : typeof input.steerAxis === 'number'
+        ? clamp(input.steerAxis, -1, 1)
+        : 0;
   const handbrake = Boolean(input.drift) && !state.finished;
   state.handbrake = handbrake;
 
