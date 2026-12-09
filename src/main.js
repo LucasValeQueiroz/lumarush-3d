@@ -455,6 +455,16 @@ window.addEventListener('keydown', (e) => {
     voiceIntro.stop();
     return;
   }
+  if (e.code === 'KeyP' && raceStartedOnce && !carState.finished && !introPlaying && !storyBriefingActive) {
+    if (raceActive || photoModeActive) {
+      togglePhotoMode();
+    }
+    return;
+  }
+  if (e.code === 'Escape' && photoModeActive) {
+    exitPhotoMode();
+    return;
+  }
   if (e.code === 'Escape' && raceStartedOnce && !carState.finished) {
     if (raceActive) {
       openSettingsPause();
@@ -674,6 +684,126 @@ btnLanStart?.addEventListener('click', () => {
 });
 btnRestart.addEventListener('click', () => startNewRace(false));
 btnOpenSettings.addEventListener('click', openSettingsPause);
+
+// --- Forza-Style 360° Cinematic Photo Mode (Freeze-Frame + Free Orbit + PNG Watermark Export!) ---
+const btnPhotoMode = document.getElementById('btn-photo-mode');
+const photoModeBar = document.getElementById('photo-mode-bar');
+const btnPhotoCapture = document.getElementById('btn-photo-capture');
+const btnPhotoExit = document.getElementById('btn-photo-exit');
+const photoShutterFlash = document.getElementById('photo-shutter-flash');
+
+let photoModeActive = false;
+const photoOrbit = { yaw: 0.65, pitch: 0.28, distance: 9.6, dragging: false, lastX: 0, lastY: 0 };
+
+function enterPhotoMode() {
+  if (!raceActive || photoModeActive || introPlaying || storyBriefingActive) return;
+  photoModeActive = true;
+  raceActive = false;
+  clearInputs();
+  audio.update({ active: false });
+  photoOrbit.yaw = 0.65;
+  photoOrbit.pitch = 0.28;
+  photoOrbit.distance = 9.6;
+
+  hudTop.classList.add('hud-hidden');
+  hudBottom.classList.add('hud-hidden');
+  touchControlsEl?.classList.add('hud-hidden');
+  driftBadgeEl.classList.add('hidden');
+  takedownBanner.classList.add('hidden');
+  wrongWayBanner.classList.add('hidden');
+  photoModeBar?.classList.remove('hidden');
+  photoModeBar?.style.setProperty('display', 'flex');
+}
+
+function exitPhotoMode() {
+  if (!photoModeActive) return;
+  photoModeActive = false;
+  photoOrbit.dragging = false;
+  photoModeBar?.classList.add('hidden');
+  photoModeBar?.style.setProperty('display', 'none');
+  hudTop.classList.remove('hud-hidden');
+  hudBottom.classList.remove('hud-hidden');
+  touchControlsEl?.classList.remove('hud-hidden');
+  raceActive = true;
+}
+
+function togglePhotoMode() {
+  if (photoModeActive) exitPhotoMode();
+  else enterPhotoMode();
+}
+
+function capturePhotoPng() {
+  if (!photoModeActive) return;
+  // Render crisp fresh frame immediately before copying WebGL canvas into 2D watermarked PNG
+  cameraChase.updatePhotoOrbit(carState, photoOrbit);
+  renderFrame(false);
+
+  const srcCanvas = canvas;
+  const out = document.createElement('canvas');
+  out.width = srcCanvas.width;
+  out.height = srcCanvas.height;
+  const ctx = out.getContext('2d');
+  ctx.drawImage(srcCanvas, 0, 0);
+
+  // Subtle motorsport LUMAIRAM GP watermark in bottom-right corner
+  const pad = Math.round(out.width * 0.022);
+  ctx.save();
+  ctx.font = `900 ${Math.max(18, Math.round(out.width * 0.022))}px system-ui, -apple-system, sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.fillText('LUMAIRAM GP • LUMARUSH 3D', out.width - pad + 2, out.height - pad - 14);
+  ctx.fillStyle = '#fde047';
+  ctx.fillText('LUMAIRAM GP • LUMARUSH 3D', out.width - pad, out.height - pad - 16);
+  ctx.font = `700 ${Math.max(12, Math.round(out.width * 0.012))}px system-ui, -apple-system, sans-serif`;
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+  ctx.fillText(`Vale Ensolarado • ${speedToKmh(carState.speed)} KM/H`, out.width - pad, out.height - pad);
+  ctx.restore();
+
+  // Camera shutter flash feedback
+  if (photoShutterFlash) {
+    photoShutterFlash.style.opacity = '0.82';
+    setTimeout(() => {
+      photoShutterFlash.style.opacity = '0';
+    }, 90);
+  }
+
+  const link = document.createElement('a');
+  link.download = `lumarush-lumairam-gp-${Date.now()}.png`;
+  link.href = out.toDataURL('image/png');
+  link.click();
+}
+
+btnPhotoMode?.addEventListener('click', togglePhotoMode);
+btnPhotoExit?.addEventListener('click', exitPhotoMode);
+btnPhotoCapture?.addEventListener('click', capturePhotoPng);
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!photoModeActive) return;
+  photoOrbit.dragging = true;
+  photoOrbit.lastX = e.clientX;
+  photoOrbit.lastY = e.clientY;
+});
+window.addEventListener('pointermove', (e) => {
+  if (!photoModeActive || !photoOrbit.dragging) return;
+  const dx = e.clientX - photoOrbit.lastX;
+  const dy = e.clientY - photoOrbit.lastY;
+  photoOrbit.lastX = e.clientX;
+  photoOrbit.lastY = e.clientY;
+  photoOrbit.yaw -= dx * 0.008;
+  photoOrbit.pitch = Math.max(0.06, Math.min(1.18, photoOrbit.pitch + dy * 0.006));
+});
+window.addEventListener('pointerup', () => {
+  photoOrbit.dragging = false;
+});
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!photoModeActive) return;
+    e.preventDefault();
+    photoOrbit.distance = Math.max(5.2, Math.min(19.0, photoOrbit.distance + e.deltaY * 0.01));
+  },
+  { passive: false },
+);
 
 function handleCollisionFeedback(collision, fxEngine) {
   if (collision.takedowns.length > 0) {
@@ -1061,6 +1191,15 @@ function renderLoop(now) {
         finishOverlay.classList.remove('hidden');
       }
     }
+  } else if (photoModeActive) {
+    // Freeze-frame 360° Photo Mode: keyboard arrows also orbit smoothly!
+    if (input.left) photoOrbit.yaw -= frameDt * 1.4;
+    if (input.right) photoOrbit.yaw += frameDt * 1.4;
+    if (input.forward) photoOrbit.distance = Math.max(5.2, photoOrbit.distance - frameDt * 6.5);
+    if (input.backward) photoOrbit.distance = Math.min(19.0, photoOrbit.distance + frameDt * 6.5);
+    cameraChase.updatePhotoOrbit(carState, photoOrbit);
+    if (speedLinesEl) speedLinesEl.style.opacity = '0';
+    audio.update({ active: false });
   } else {
     carMesh.syncFromState(carState, true);
     updateWorld(frameDt, carState.x, carState.z);

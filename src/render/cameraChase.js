@@ -157,5 +157,25 @@ export function createCameraChase(camera) {
     initialized = false;
   }
 
-  return { update, updateShowroomOrbit, snap, toggleMode, setMode, triggerImpactPunch };
+  function updatePhotoOrbit(carState, orbit) {
+    const yaw = (carState.heading || 0) + (orbit.yaw ?? 0.65);
+    const pitch = Math.max(0.06, Math.min(1.18, orbit.pitch ?? 0.28));
+    const dist = Math.max(5.2, Math.min(19.0, orbit.distance ?? 9.8));
+    const horiz = Math.cos(pitch) * dist;
+    const vert = Math.sin(pitch) * dist;
+
+    camera.position.set(
+      carState.x + Math.sin(yaw) * horiz,
+      carState.y + 1.15 + vert,
+      carState.z + Math.cos(yaw) * horiz,
+    );
+    camera.lookAt(carState.x, carState.y + 1.28, carState.z);
+    if (Math.abs(camera.fov - 56) > 0.2) {
+      camera.fov = 56;
+      camera.updateProjectionMatrix();
+    }
+    initialized = false;
+  }
+
+  return { update, updateShowroomOrbit, updatePhotoOrbit, snap, toggleMode, setMode, triggerImpactPunch };
 }
