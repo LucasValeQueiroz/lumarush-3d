@@ -115,6 +115,9 @@ export function buildTrackMesh(track) {
   // 8. Monumental Alpine Cable-Stayed / Suspension Bridge spanning the elevated mountain pass
   addAlpineSuspensionBridge(group, track);
 
+  // 9. Glowing 3D Forza-style Checkpoint Portal Gates along the ~2.1km circuit
+  addCheckpointGates(group, track);
+
   group.userData.setAnisotropy = (value) => {
     roadTex.anisotropy = value;
     curbTex.anisotropy = value;
@@ -1532,5 +1535,74 @@ function addAlpineSuspensionBridge(group, track) {
     }
 
     group.add(bridgeGroup);
+  }
+}
+
+/**
+ * Builds Forza-Horizon-style glowing 3D Checkpoint Portal Gates along `track.checkpoints`
+ * with tall illuminated cyan/gold motorsport pylons & holographic checkpoint banners.
+ */
+function addCheckpointGates(group, track) {
+  if (!Array.isArray(track.checkpoints) || track.checkpoints.length === 0) return;
+
+  const samples = track.samples;
+  const n = samples.length;
+  const halfSpan = track.halfWidth + 1.55;
+
+  const pylonMat = new THREE.MeshStandardMaterial({
+    color: '#0f172a',
+    metalness: 0.72,
+    roughness: 0.35,
+  });
+  const glowCyanMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0ea5e9',
+    emissiveIntensity: 3.0,
+  });
+  const glowGoldMat = new THREE.MeshStandardMaterial({
+    color: '#fde047',
+    emissive: '#f59e0b',
+    emissiveIntensity: 2.6,
+  });
+  const flagMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0284c7',
+    emissiveIntensity: 1.4,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+  });
+
+  for (const cpT of track.checkpoints) {
+    const idx = Math.floor(cpT * n) % n;
+    const s = samples[idx];
+
+    const gate = new THREE.Group();
+    for (const side of [-1, 1]) {
+      const px = side * halfSpan;
+      // Tall dark steel motorsport checkpoint pylon
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.6, 0.45), pylonMat);
+      post.position.set(px, 3.8, 0);
+      gate.add(post);
+
+      // Vertical glowing cyan LED light bar facing oncoming traffic
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.4, 0.52), glowCyanMat);
+      strip.position.set(px, 3.8, 0);
+      gate.add(strip);
+
+      // Glowing gold beacon cap on top
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), glowGoldMat);
+      cap.position.set(px, 7.8, 0);
+      gate.add(cap);
+
+      // Inward-pointing translucent holographic checkpoint pennant flag
+      const pennant = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.3), flagMat);
+      pennant.position.set(px - side * 1.4, 6.2, 0);
+      gate.add(pennant);
+    }
+
+    gate.position.set(s.x, s.y, s.z);
+    gate.rotation.y = Math.atan2(s.tx, s.tz);
+    group.add(gate);
   }
 }

@@ -279,3 +279,44 @@ test('driving over a 3D jump ramp launches car airborne and awards Stunt Landing
   assert.ok(peakHeight > 4.0, `car should soar above ramp crest (>4m), got ${peakHeight.toFixed(2)}m`);
   assert.equal(landedWithBonus, true, 'landing a big jump should award Stunt Landing Nitro');
 });
+
+test('jumping airborne over the guardrail allows off-track exit and auto-restores to last checkpoint', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { startT: 0.25, lateralOffset: track.halfWidth + 2.5 });
+  car.lastCheckpointT = 0.22;
+  car.airborne = true;
+  car.y += 4.5;
+  car.vy = 2.0;
+  car.speed = 40;
+
+  stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  assert.equal(car.offTrack, true, 'car flying above guardrail height should exit off-track');
+
+  // Advance ~3.0s off-track -> must auto-restore cleanly back onto the track at lastCheckpointT!
+  let autoRestored = false;
+  for (let i = 0; i < 190; i++) {
+    stepCarPhysics(car, { ...NO_INPUT }, track, 1 / 60);
+    if (car.justAutoRestored) {
+      autoRestored = true;
+      break;
+    }
+  }
+  assert.equal(autoRestored, true, 'off-track car should automatically restore to last checkpoint');
+  assert.equal(car.offTrack, false, 'auto-restored car should be cleanly back on track');
+});
+
+test('high-speed Nitro smash into guardrail triggers breakable guardrail debris and off-track excursion', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { startT: 0.1, lateralOffset: track.halfWidth + 1.0 });
+  const frame = sampleTrackAt(track, 0.1);
+  // Launch angled sharply into the right guardrail at high Nitro speed
+  car.boostActive = true;
+  car.boostTimer = 1.5;
+  car.vx = frame.tx * 50 + frame.rx * 22;
+  car.vz = frame.tz * 50 + frame.rz * 22;
+  car.speed = Math.hypot(car.vx, car.vz);
+
+  stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
+  assert.ok(car.justBrokeGuardrail, 'high-speed Nitro smash should shatter guardrail');
+  assert.equal(car.offTrack, true, 'smashing through guardrail should let car exit off-track');
+});
