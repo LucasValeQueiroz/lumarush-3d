@@ -632,6 +632,13 @@ export function createCarMesh(options = {}) {
       accentColor,
     })
       .then(({ group, tailMaterials, wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
+        if (isRival) {
+          // Keep full high-res GLB + grounded contact AO shadow on rivals, while skipping
+          // per-submesh shadow-map casting across 11 AI cars for silky-smooth 12-car FPS!
+          group.traverse((obj) => {
+            if (obj.isMesh) obj.castShadow = false;
+          });
+        }
         glbContainer.add(group);
         glbTailMaterials = tailMaterials;
         glbWheelSpins = gSpins;

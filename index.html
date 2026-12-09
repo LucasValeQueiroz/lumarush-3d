@@ -66,6 +66,50 @@
     <div id="wrong-way-banner" class="hidden">⚠️ CONTRAMÃO! Dê meia-volta</div>
     <div id="drift-status-badge" class="hidden">🔥 DRIFT!</div>
 
+    <!-- Comandante Amilton Live Co-Pilot Radio Subtitle Toast (Story Mode) -->
+    <div
+      id="amilton-radio-toast"
+      class="hidden"
+      style="position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:25;max-width:560px;width:calc(100% - 32px);padding:10px 16px;border-radius:14px;background:rgba(15,23,42,0.88);border:1.5px solid rgba(56,189,248,0.65);box-shadow:0 10px 30px rgba(0,0,0,0.45);color:#f8fafc;pointer-events:none;backdrop-filter:blur(8px);"
+    >
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
+        <span style="font-size:15px;">🏎️👀</span>
+        <strong style="color:#38bdf8;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;">Comandante Amilton • Copiloto</strong>
+      </div>
+      <div id="amilton-radio-text" style="font-size:14px;font-weight:600;line-height:1.35;"></div>
+    </div>
+
+    <!-- Comandante Amilton Pre-Race Interactive Story Briefing Overlay -->
+    <section
+      id="story-briefing-overlay"
+      class="hidden"
+      style="position:fixed;bottom:26px;left:50%;transform:translateX(-50%);z-index:35;max-width:680px;width:calc(100% - 32px);padding:18px 22px;border-radius:18px;background:rgba(15,23,42,0.92);border:2px solid rgba(250,204,21,0.75);box-shadow:0 16px 44px rgba(0,0,0,0.6);color:#f8fafc;backdrop-filter:blur(10px);"
+    >
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:22px;">🏎️👀</span>
+          <div>
+            <div id="story-speaker-name" style="font-weight:900;font-size:15px;color:#fde047;letter-spacing:0.04em;">COMANDANTE AMILTON</div>
+            <div id="story-speaker-role" style="font-size:11px;color:#94a3b8;font-weight:600;">Fase 1 • Vale Ensolarado</div>
+          </div>
+        </div>
+        <button
+          id="story-btn-skip"
+          type="button"
+          style="padding:5px 12px;border-radius:999px;border:1px solid rgba(148,163,184,0.4);background:rgba(30,41,59,0.8);color:#cbd5e1;font-size:12px;font-weight:700;cursor:pointer;"
+        >Pular ⏭</button>
+      </div>
+      <p id="story-dialogue-text" style="margin:0 0 14px;font-size:16px;line-height:1.45;font-weight:600;color:#f8fafc;"></p>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span id="story-step-indicator" style="font-size:12px;color:#94a3b8;font-weight:700;">1 / 3</span>
+        <button
+          id="story-btn-next"
+          type="button"
+          style="padding:9px 20px;border-radius:12px;border:none;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#ffffff;font-weight:900;font-size:14px;cursor:pointer;box-shadow:0 4px 16px rgba(245,158,11,0.4);"
+        >Próximo ▸</button>
+      </div>
+    </section>
+
     <!-- Split-Screen Divider & Player 2 HUD -->
     <div id="split-divider" class="hidden"></div>
     <div id="hud-p2-panel" class="hidden">
@@ -159,7 +203,27 @@
         </div>
 
         <div class="custom-row">
-          <span class="custom-label">👥 Modo de Jogo</span>
+          <span class="custom-label">🏆 Modo de Corrida</span>
+          <div id="gamemode-picker" class="seg-row seg-row-2">
+            <button type="button" class="seg-btn active" data-gamemode="story">📖 Modo História (Comandante Amilton)</button>
+            <button type="button" class="seg-btn" data-gamemode="arcade">🕹️ Arcade (Amigos / LAN / Bots)</button>
+          </div>
+        </div>
+
+        <div id="pilot-name-row" class="custom-row">
+          <span class="custom-label">🪖 Nome do Piloto</span>
+          <input
+            id="pilot-name-input"
+            type="text"
+            maxlength="20"
+            value="Lucas"
+            placeholder="Digite seu nome..."
+            style="width:100%;padding:8px 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.75);color:#f8fafc;font-weight:700;font-size:14px;outline:none;"
+          />
+        </div>
+
+        <div id="players-row" class="custom-row">
+          <span class="custom-label">👥 Jogadores (Local)</span>
           <div id="players-picker" class="seg-row seg-row-2">
             <button type="button" class="seg-btn active" data-players="1">👤 1 Jogador</button>
             <button type="button" class="seg-btn" data-players="2">👥 2 Jogadores (Tela Dividida)</button>
