@@ -739,7 +739,9 @@ export function createCarMesh(options = {}) {
       });
   }
 
-  function syncFromState(carState, active = true) {
+  let rivalEyeAccum = Math.random() * 0.1;
+
+  function syncFromState(carState, active = true, focusX = null, focusZ = null) {
     if (!active) {
       root.visible = false;
       return;
@@ -811,14 +813,35 @@ export function createCarMesh(options = {}) {
       }
     }
 
-    // Animate interactive Pixar windshield eyes (blinking, steering gaze, Nitro dilation, drift squint!)
+    // Animate interactive Pixar windshield eyes:
+    // Hero car updates at full 60Hz; distant rivals use distance/frequency LOD (~10Hz within 70m)
+    // to eliminate ~90% of redundant 512x256 Canvas2D GPU texture uploads in 12-car packs!
     const nowMs = typeof performance !== 'undefined' ? performance.now() : lastEyeTickMs + 16;
     const eyeDt = Math.min(0.06, Math.max(0.001, (nowMs - lastEyeTickMs) / 1000));
     lastEyeTickMs = nowMs;
-    const eyeState = eyesController.step(eyeDt, carState);
-    if (eyeState.needsRedraw) {
-      renderPixarEyesCanvas(eyesCanvas, currentBodyHex, eyeState, lidPalette);
-      eyesTex.needsUpdate = true;
+
+    let shouldUpdateEyes = true;
+    if (isRival) {
+      rivalEyeAccum += eyeDt;
+      if (rivalEyeAccum < 0.1) {
+        shouldUpdateEyes = false;
+      } else if (focusX !== null && focusZ !== null) {
+        const dx = carState.x - focusX;
+        const dz = carState.z - focusZ;
+        if (dx * dx + dz * dz > 70 * 70) {
+          shouldUpdateEyes = false;
+        }
+      }
+    }
+
+    if (shouldUpdateEyes) {
+      const stepDt = isRival ? Math.min(0.15, rivalEyeAccum) : eyeDt;
+      if (isRival) rivalEyeAccum = 0;
+      const eyeState = eyesController.step(stepDt, carState);
+      if (eyeState.needsRedraw) {
+        renderPixarEyesCanvas(eyesCanvas, currentBodyHex, eyeState, lidPalette);
+        eyesTex.needsUpdate = true;
+      }
     }
   }
 

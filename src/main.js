@@ -846,10 +846,7 @@ function renderLoop(now) {
         carMeshP2.root.visible = false;
       }
 
-      bots.forEach((b, i) => botMeshes[i].syncFromState(b));
-      carMesh.syncFromState(carState, true);
-      if (split) carMeshP2.syncFromState(carStateP2, true);
-      bots.forEach((b, i) => botMeshes[i].syncFromState(b));
+      bots.forEach((b, i) => botMeshes[i].syncFromState(b, true, carState.x, carState.z));
       updateWorld(frameDt, carState.x, carState.z);
       const { gear, rpm } = computeGearAndRpm(carState.speed, DEFAULT_CAR_CONFIG.maxSpeed);
       const audioEvents = audio.update({
