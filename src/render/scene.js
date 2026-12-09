@@ -65,8 +65,8 @@ export function createGameScene(canvas, track) {
   sunLight.shadow.mapSize.width = 2048;
   sunLight.shadow.mapSize.height = 2048;
   sunLight.shadow.camera.near = 10;
-  sunLight.shadow.camera.far = 280;
-  const d = 80;
+  sunLight.shadow.camera.far = 210;
+  const d = 56;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -194,11 +194,11 @@ export function createGameScene(canvas, track) {
     },
   );
 
-  // 7. Post-processing composer (active in ULTRA FORZA mode — high threshold keeps sky crisp!)
+  // 7. Post-processing composer (active in ULTRA FORZA mode — half-res Bloom for 4x faster GPU shading!)
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
     0.22,
     0.4,
     1.18,
@@ -315,12 +315,16 @@ export function createGameScene(canvas, track) {
       trackMesh.userData.setPbrEnabled(Boolean(preset.pbrRoad));
     }
 
-    // Ultra Forza Bloom post-processing (high threshold prevents snowy peak blowout!)
+    // Ultra Forza Bloom post-processing (high threshold prevents snowy peak blowout, half-res keeps FPS silky!)
     bloomEnabled = Boolean(preset.bloom);
     bloomPass.strength = Math.min(0.22, preset.bloomStrength ?? 0.2);
     bloomPass.threshold = 1.32;
-    composer.setPixelRatio(pr);
+    composer.setPixelRatio(Math.min(pr, 1.25));
     composer.setSize(window.innerWidth, window.innerHeight);
+    bloomPass.resolution.set(
+      Math.max(1, Math.floor(window.innerWidth * 0.5)),
+      Math.max(1, Math.floor(window.innerHeight * 0.5)),
+    );
   }
 
   function renderFrame(splitScreen = false) {
@@ -377,8 +381,12 @@ export function createGameScene(canvas, track) {
     const pr = Math.min(window.devicePixelRatio || 1, currentPixelRatioCap);
     renderer.setPixelRatio(pr);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    composer.setPixelRatio(pr);
+    composer.setPixelRatio(Math.min(pr, 1.25));
     composer.setSize(window.innerWidth, window.innerHeight);
+    bloomPass.resolution.set(
+      Math.max(1, Math.floor(window.innerWidth * 0.5)),
+      Math.max(1, Math.floor(window.innerHeight * 0.5)),
+    );
   }
   window.addEventListener('resize', handleResize);
 
