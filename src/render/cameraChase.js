@@ -22,6 +22,14 @@ export function createCameraChase(camera) {
     return mode;
   }
 
+  function setMode(nextMode) {
+    if (nextMode === 'CHASE' || nextMode === 'CLOSE' || nextMode === 'FRONT') {
+      mode = nextMode;
+      initialized = false;
+    }
+    return mode;
+  }
+
   function snap(carState) {
     initialized = false;
     update(carState, 1 / 60, 54);
@@ -141,5 +149,5 @@ export function createCameraChase(camera) {
     initialized = false;
   }
 
-  return { update, updateShowroomOrbit, snap, toggleMode };
+  return { update, updateShowroomOrbit, snap, toggleMode, setMode };
 }

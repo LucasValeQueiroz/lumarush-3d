@@ -35,6 +35,8 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     graphics: 'ultra',
     difficulty: 'kids',
     players: 2,
+    gameMode: 'arcade',
+    playerName: 'Marcelo',
     language: 'en',
     soundEnabled: false,
   };

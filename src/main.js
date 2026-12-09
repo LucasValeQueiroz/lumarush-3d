@@ -20,6 +20,11 @@ import {
   saveSettings,
 } from './core/settings.js';
 import { getStrings, getVoiceTracks } from './core/i18n.js';
+import {
+  createAmiltonRadio,
+  getStoryBriefing,
+  sanitizePilotName,
+} from './core/storyManager.js';
 import { createGameScene } from './render/scene.js';
 import { buildTrackMesh } from './render/trackMesh.js';
 import { createCarMesh } from './render/carMesh.js';
@@ -101,6 +106,18 @@ const uiBadgeEl = document.getElementById('ui-badge');
 const uiSubtitleEl = document.getElementById('ui-subtitle');
 const selectedCarNameEl = document.getElementById('selected-car-name');
 const selectedGraphicsLabelEl = document.getElementById('selected-graphics-label');
+const pilotNameRow = document.getElementById('pilot-name-row');
+const pilotNameInput = document.getElementById('pilot-name-input');
+const playersRow = document.getElementById('players-row');
+const storyBriefingOverlay = document.getElementById('story-briefing-overlay');
+const storySpeakerNameEl = document.getElementById('story-speaker-name');
+const storySpeakerRoleEl = document.getElementById('story-speaker-role');
+const storyDialogueTextEl = document.getElementById('story-dialogue-text');
+const storyStepIndicatorEl = document.getElementById('story-step-indicator');
+const storyBtnNext = document.getElementById('story-btn-next');
+const storyBtnSkip = document.getElementById('story-btn-skip');
+const amiltonRadioToast = document.getElementById('amilton-radio-toast');
+const amiltonRadioText = document.getElementById('amilton-radio-text');
 
 // Load persisted player customization & graphics settings
 let settings = loadSettings();
@@ -130,6 +147,13 @@ let prevBoostActive = false;
 let prevWallHit = false;
 const voiceIntro = createVoiceIntroPlayer();
 let introPlaying = false;
+let storyBriefingActive = false;
+let storyLines = [];
+let storyLineIndex = 0;
+let amiltonRadio = null;
+let amiltonRadioTimer = 0;
+let pendingLaunchCallout = false;
+let lastTakedownRivalName = null;
 
 const trackMesh = buildTrackMesh(track);
 scene.add(trackMesh);
@@ -284,6 +308,15 @@ function syncSettingsUI() {
   document.querySelectorAll('#car-color-picker .swatch').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.car === settings.carPreset);
   });
+  document.querySelectorAll('#gamemode-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.gamemode === settings.gameMode);
+  });
+  const isStory = settings.gameMode === 'story';
+  if (pilotNameRow) pilotNameRow.style.display = isStory ? '' : 'none';
+  if (playersRow) playersRow.style.display = isStory ? 'none' : '';
+  if (pilotNameInput && document.activeElement !== pilotNameInput) {
+    pilotNameInput.value = settings.playerName || 'Lucas';
+  }
   document.querySelectorAll('#players-picker .seg-btn').forEach((btn) => {
     btn.classList.toggle('active', Number(btn.dataset.players) === settings.players);
   });
@@ -310,6 +343,19 @@ voiceIntroOverlay?.addEventListener('click', () => {
   if (introPlaying) {
     voiceIntro.stop();
   }
+});
+
+document.getElementById('gamemode-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.gamemode) return;
+  const nextMode = btn.dataset.gamemode === 'arcade' ? 'arcade' : 'story';
+  const nextPlayers = nextMode === 'story' ? 1 : settings.players;
+  settings = saveSettings({ ...settings, gameMode: nextMode, players: nextPlayers });
+  syncSettingsUI();
+});
+
+pilotNameInput?.addEventListener('input', () => {
+  settings = saveSettings({ ...settings, playerName: sanitizePilotName(pilotNameInput.value) });
 });
 
 document.getElementById('car-color-picker').addEventListener('click', (e) => {
@@ -476,9 +522,74 @@ async function runVoiceIntro(fullIntro = true, startCountdownAfter = true) {
   }
 }
 
+function showAmiltonRadio(callout) {
+  if (!callout || !amiltonRadioToast || !amiltonRadioText) return;
+  amiltonRadioText.textContent = callout.text;
+  amiltonRadioToast.classList.remove('hidden');
+  amiltonRadioTimer = callout.durationSec ?? 3.2;
+}
+
+function renderStoryBriefingStep() {
+  const line = storyLines[storyLineIndex];
+  if (!line) return;
+  if (storySpeakerNameEl) storySpeakerNameEl.textContent = line.speaker.toUpperCase();
+  if (storySpeakerRoleEl) storySpeakerRoleEl.textContent = line.role;
+  if (storyDialogueTextEl) storyDialogueTextEl.textContent = line.text;
+  if (storyStepIndicatorEl) storyStepIndicatorEl.textContent = `${storyLineIndex + 1} / ${storyLines.length}`;
+  if (storyBtnNext) {
+    const isLast = storyLineIndex >= storyLines.length - 1;
+    storyBtnNext.textContent = isLast
+      ? settings.language === 'en'
+        ? '🏁 Start Race!'
+        : '🏁 Largar Agora!'
+      : settings.language === 'en'
+        ? 'Next ▸'
+        : 'Próximo ▸';
+  }
+}
+
+function finishStoryBriefing() {
+  storyBriefingActive = false;
+  storyBriefingOverlay?.classList.add('hidden');
+  cameraChase.setMode('CHASE');
+  cameraChase.snap(carState);
+  runVoiceIntro(false, true);
+}
+
+function openStoryBriefing() {
+  const pilot = sanitizePilotName(pilotNameInput?.value || settings.playerName);
+  settings = saveSettings({ ...settings, playerName: pilot });
+  storyLines = getStoryBriefing('phase1', pilot, settings.language);
+  storyLineIndex = 0;
+  storyBriefingActive = true;
+  // Frame the car's expressive animated Pixar eyes in Front 3/4 view while Comandante Amilton speaks!
+  cameraChase.setMode('FRONT');
+  cameraChase.snap(carState);
+  renderStoryBriefingStep();
+  storyBriefingOverlay?.classList.remove('hidden');
+}
+
+storyBtnNext?.addEventListener('click', () => {
+  if (!storyBriefingActive) return;
+  if (storyLineIndex + 1 < storyLines.length) {
+    storyLineIndex += 1;
+    renderStoryBriefingStep();
+  } else {
+    finishStoryBriefing();
+  }
+});
+
+storyBtnSkip?.addEventListener('click', () => {
+  if (storyBriefingActive) finishStoryBriefing();
+});
+
 function startNewRace(fullIntro = true, gridOverride = null) {
   audio.unlock();
-  const split = isSplitScreen();
+  const pilot = sanitizePilotName(pilotNameInput?.value || settings.playerName);
+  if (pilot !== settings.playerName) {
+    settings = saveSettings({ ...settings, playerName: pilot });
+  }
+  const split = settings.gameMode === 'arcade' && isSplitScreen();
   carState = createCarState(track, {
     startT: gridOverride?.startT,
     lateralOffset: gridOverride?.lateralOffset ?? (split ? -4.2 : 0),
@@ -486,10 +597,17 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   carStateP2 = createCarState(track, { lateralOffset: 4.2 });
   bots = createBotRacers(track);
 
+  amiltonRadio = settings.gameMode === 'story' ? createAmiltonRadio(pilot, settings.language) : null;
+  amiltonRadioTimer = 0;
+  amiltonRadioToast?.classList.add('hidden');
+  pendingLaunchCallout = settings.gameMode === 'story';
+  lastTakedownRivalName = null;
+
   carMesh.syncFromState(carState, true);
   carMeshP2.syncFromState(carStateP2, split);
   bots.forEach((b, i) => botMeshes[i].syncFromState(b, true));
 
+  cameraChase.setMode('CHASE');
   cameraChase.snap(carState);
   cameraChaseP2.snap(carStateP2);
   trackMesh.userData.setStartLights?.('idle');
@@ -509,7 +627,11 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   wrongWayBanner.classList.add('hidden');
   driftBadgeEl.classList.add('hidden');
 
-  runVoiceIntro(fullIntro, true);
+  if (settings.gameMode === 'story' && fullIntro && !gridOverride) {
+    openStoryBriefing();
+  } else {
+    runVoiceIntro(fullIntro, true);
+  }
 }
 
 function openSettingsPause() {
@@ -741,7 +863,28 @@ function renderLoop(now) {
         carState,
         allRivals,
         split ? carStateP2 : null,
+        settings.playerName,
       );
+
+      // Comandante Amilton Live Co-Pilot Radio (Story Mode)
+      if (amiltonRadioTimer > 0) {
+        amiltonRadioTimer = Math.max(0, amiltonRadioTimer - frameDt);
+        if (amiltonRadioTimer === 0) amiltonRadioToast?.classList.add('hidden');
+      }
+      if (amiltonRadio && !carState.finished) {
+        const justBoosted = Boolean(carState.boostActive) && !prevBoostActive;
+        const callout = amiltonRadio.evaluate(carState.totalTime, {
+          rank: playerRank,
+          lap: carState.lap,
+          totalLaps: carState.totalLaps,
+          justLaunched: pendingLaunchCallout,
+          justBoosted,
+          takedownName: lastTakedownRivalName,
+        });
+        pendingLaunchCallout = false;
+        lastTakedownRivalName = null;
+        if (callout) showAmiltonRadio(callout);
+      }
       const kmh = speedToKmh(carState.speed);
       posValueEl.textContent = `${playerRank}º / ${totalRacers}`;
       speedValueEl.textContent = String(kmh);
@@ -830,7 +973,9 @@ function renderLoop(now) {
   } else {
     carMesh.syncFromState(carState, true);
     updateWorld(frameDt, carState.x, carState.z);
-    if (!carState.finished) {
+    if (storyBriefingActive) {
+      cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+    } else if (!carState.finished) {
       cameraChase.updateShowroomOrbit(carState, frameDt);
     } else {
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);

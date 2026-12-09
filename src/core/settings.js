@@ -156,6 +156,8 @@ export const DEFAULT_SETTINGS = {
   graphics: 'medium',
   difficulty: 'normal',
   players: 1,
+  gameMode: 'story',
+  playerName: 'Lucas',
   language: 'pt',
   soundEnabled: true,
 };
@@ -168,11 +170,14 @@ export function normalizeSettings(raw = {}) {
   const difficulty =
     raw && DIFFICULTY_PRESETS[raw.difficulty] ? raw.difficulty : DEFAULT_SETTINGS.difficulty;
   const players = raw && Number(raw.players) === 2 ? 2 : 1;
+  const gameMode = raw && raw.gameMode === 'arcade' ? 'arcade' : 'story';
+  const rawName = raw && typeof raw.playerName === 'string' ? raw.playerName.trim().slice(0, 20) : '';
+  const playerName = rawName.length > 0 ? rawName : DEFAULT_SETTINGS.playerName;
   const language = raw && raw.language === 'en' ? 'en' : 'pt';
   const soundEnabled =
     raw && typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_SETTINGS.soundEnabled;
 
-  return { carPreset, graphics, difficulty, players, language, soundEnabled };
+  return { carPreset, graphics, difficulty, players, gameMode, playerName, language, soundEnabled };
 }
 
 export function loadSettings(storage = globalThis.localStorage) {

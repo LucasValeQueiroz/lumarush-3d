@@ -401,9 +401,9 @@ export function resolveCarCollisions(playerState, bots, track = null) {
 /**
  * Computes sorted standings (1st..N) including optional Player 2 in Split-Screen mode.
  */
-export function computeRaceStandings(playerState, bots, player2State = null) {
+export function computeRaceStandings(playerState, bots, player2State = null, playerName = 'Lucas') {
   const entries = [
-    { id: 'player', name: 'Lucas', isPlayer: true, distance: getRaceDistance(playerState), state: playerState },
+    { id: 'player', name: playerName || 'Lucas', isPlayer: true, distance: getRaceDistance(playerState), state: playerState },
     ...(player2State
       ? [{ id: 'player2', name: 'J2 (LUMAIRAM)', isPlayer2: true, distance: getRaceDistance(player2State), state: player2State }]
       : []),
