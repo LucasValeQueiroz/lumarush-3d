@@ -904,7 +904,9 @@ function renderLoop(now) {
         audio.playImpact(Math.max(0.35, carState.wallHitImpact || 0.6));
         gamepadManager.rumble(0, 0.9, 0.5, 170);
       }
-      if (carState.drifting || carState.onCurb) {
+      if (carState.offTrack && Math.abs(carState.speed) > 5) {
+        gamepadManager.rumble(0, 0.34, 0.56, 95);
+      } else if (carState.drifting || carState.onCurb) {
         gamepadManager.rumble(0, 0.16, 0.28, 95);
       }
       prevBoostActive = Boolean(carState.boostActive);

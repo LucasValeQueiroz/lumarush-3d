@@ -326,6 +326,39 @@ export function createCarEffects(scene) {
   }
   let debrisCursor = 0;
 
+  // 5c. 3D Off-Road Dirt Clods & Grass/Leaf Spray Pool (kicked up by all 4 tires on meadow grass!)
+  const CLOD_COUNT = 28;
+  const clodList = [];
+  const clodGeo = new THREE.TetrahedronGeometry(0.17, 0);
+  const dirtClodMat = new THREE.MeshStandardMaterial({ color: '#5c4033', roughness: 0.95 });
+  const grassClodMat = new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.85 });
+  for (let i = 0; i < CLOD_COUNT; i++) {
+    const mesh = new THREE.Mesh(clodGeo, i % 2 === 0 ? dirtClodMat : grassClodMat);
+    mesh.visible = false;
+    scene.add(mesh);
+    clodList.push({
+      mesh,
+      life: 0,
+      maxLife: 0.82,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+      rotVel: new THREE.Vector3(),
+    });
+  }
+  let clodCursor = 0;
+
+  function spawnOffroadClod(x, y, z, vx, vy, vz) {
+    const c = clodList[clodCursor];
+    clodCursor = (clodCursor + 1) % CLOD_COUNT;
+    c.life = c.maxLife * (0.75 + Math.random() * 0.45);
+    c.pos.set(x, y, z);
+    c.vel.set(vx, vy, vz);
+    c.rotVel.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
+    c.mesh.position.copy(c.pos);
+    c.mesh.scale.setScalar(0.75 + Math.random() * 0.65);
+    c.mesh.visible = true;
+  }
+
   let spawnAccum = 0;
   let skidAccum = 0;
   let flickerTime = 0;
@@ -508,6 +541,43 @@ export function createCarEffects(scene) {
         }
       }
 
+      // Off-road 4-wheel dirt clods, green grass spray & warm earthen dust plumes!
+      if (carState.offTrack && !carState.airborne && Math.abs(carState.speed) > 4.5) {
+        const wheelAnchors = [
+          { sx: -1.56, sz: -2.25 },
+          { sx: 1.56, sz: -2.25 },
+          { sx: -1.52, sz: 1.95 },
+          { sx: 1.52, sz: 1.95 },
+        ];
+        for (const w of wheelAnchors) {
+          const wx = carState.x + fx * w.sz + rx * w.sx;
+          const wy = carState.y + 0.16;
+          const wz = carState.z + fz * w.sz + rz * w.sx;
+          if (Math.random() < 0.72) {
+            spawnOffroadClod(
+              wx + (Math.random() - 0.5) * 0.25,
+              wy + 0.06,
+              wz + (Math.random() - 0.5) * 0.25,
+              -fx * (4.5 + Math.random() * 5.5) + rx * (Math.sign(w.sx) * (1.2 + Math.random() * 2.2)),
+              3.2 + Math.random() * 4.4,
+              -fz * (4.5 + Math.random() * 5.5) + rz * (Math.sign(w.sx) * (1.2 + Math.random() * 2.2)),
+            );
+          }
+          if (w.sz < 0 && Math.random() < 0.65) {
+            spawnSmoke(
+              wx,
+              wy + 0.12,
+              wz,
+              -fx * 3.5 + (Math.random() - 0.5) * 2.0,
+              1.1 + Math.random() * 1.1,
+              -fz * 3.5 + (Math.random() - 0.5) * 2.0,
+              1.1 + Math.random() * 0.45,
+              '#a89070',
+            );
+          }
+        }
+      }
+
       // Trailing Nitro plasma glow puffs from dual rear exhausts
       if (carState.boostActive) {
         for (const ex of [-0.78, 0.78]) {
@@ -525,6 +595,30 @@ export function createCarEffects(scene) {
             1.1 + Math.random() * 0.4,
           );
         }
+      }
+    }
+
+    // Integrate 3D off-road dirt clods & grass chunks
+    for (let i = 0; i < CLOD_COUNT; i++) {
+      const c = clodList[i];
+      if (c.life > 0) {
+        c.life -= dt;
+        c.vel.y -= 22.0 * dt;
+        c.pos.addScaledVector(c.vel, dt);
+        if (c.pos.y < -0.24) {
+          c.pos.y = -0.24;
+          c.vel.y = Math.abs(c.vel.y) * 0.25;
+          c.vel.x *= 0.65;
+          c.vel.z *= 0.65;
+        }
+        c.mesh.position.copy(c.pos);
+        c.mesh.rotation.x += c.rotVel.x * dt;
+        c.mesh.rotation.y += c.rotVel.y * dt;
+        c.mesh.rotation.z += c.rotVel.z * dt;
+        const fade = Math.min(1, c.life / 0.25);
+        c.mesh.scale.setScalar(Math.max(0.01, fade));
+      } else {
+        c.mesh.visible = false;
       }
     }
 
