@@ -231,6 +231,49 @@ export function createGameScene(canvas, track) {
   }));
   const rainDummy = new THREE.Object3D();
 
+  // 7c. Golden Sunset Atmospheric God-Ray Sun Disc & Diagonal Light Shafts (active in Sunset mode!)
+  const sunsetRaysGroup = new THREE.Group();
+  sunsetRaysGroup.visible = false;
+  const sunGlowCanvas = document.createElement('canvas');
+  sunGlowCanvas.width = 256;
+  sunGlowCanvas.height = 256;
+  const sgCtx = sunGlowCanvas.getContext('2d');
+  const sgGrad = sgCtx.createRadialGradient(128, 128, 4, 128, 128, 126);
+  sgGrad.addColorStop(0.0, 'rgba(255, 250, 220, 0.95)');
+  sgGrad.addColorStop(0.24, 'rgba(255, 190, 105, 0.62)');
+  sgGrad.addColorStop(0.55, 'rgba(255, 130, 60, 0.22)');
+  sgGrad.addColorStop(1.0, 'rgba(255, 110, 45, 0.0)');
+  sgCtx.fillStyle = sgGrad;
+  sgCtx.fillRect(0, 0, 256, 256);
+  const sunGlowTex = new THREE.CanvasTexture(sunGlowCanvas);
+  sunGlowTex.colorSpace = THREE.SRGBColorSpace;
+  const sunsetDisc = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: sunGlowTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  sunsetDisc.scale.set(175, 175, 1);
+  sunsetRaysGroup.add(sunsetDisc);
+
+  const shaftMat = new THREE.MeshBasicMaterial({
+    color: '#ffba73',
+    transparent: true,
+    opacity: 0.085,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (let i = 0; i < 3; i++) {
+    const shaft = new THREE.Mesh(new THREE.PlaneGeometry(52 + i * 24, 240), shaftMat);
+    shaft.position.set((i - 1) * 42, -55, 0);
+    shaft.rotation.z = -0.32 + i * 0.24;
+    sunsetRaysGroup.add(shaft);
+  }
+  scene.add(sunsetRaysGroup);
+
   function applyWeatherPreset(weather, trackMesh) {
     if (!weather) return;
     currentWeatherId = weather.id || 'sunny';
@@ -289,6 +332,7 @@ export function createGameScene(canvas, track) {
     }
 
     rainInst.visible = Boolean(weather.rain);
+    sunsetRaysGroup.visible = currentWeatherId === 'sunset';
     if (trackMesh && typeof trackMesh.userData.setRoadWetness === 'function') {
       trackMesh.userData.setRoadWetness(weather.wetness ?? 0);
     }
@@ -301,6 +345,10 @@ export function createGameScene(canvas, track) {
     skyDome.position.set(carX, 0, carZ);
     physicalSky.position.set(carX, 0, carZ);
     sunGroup.position.set(carX + 115, 112, carZ + 330);
+    if (sunsetRaysGroup.visible) {
+      sunsetRaysGroup.position.set(carX + 260, 44, carZ - 290);
+      sunsetRaysGroup.lookAt(carX, 12, carZ);
+    }
     grassField.update(dt, carX, carZ);
 
     // Follow player with dramatic golden-daylight directional shadow camera

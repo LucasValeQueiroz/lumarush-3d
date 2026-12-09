@@ -444,6 +444,21 @@ export class CarAudioEngine {
     this.crowdGain.connect(this.masterGain);
     crowdSrc.start();
 
+    // 11. Ambient Rainstorm & Wet Spray Hiss (active in Reflective Rain weather)
+    const rainSrc = ctx.createBufferSource();
+    rainSrc.buffer = this.noiseBuffer;
+    rainSrc.loop = true;
+    this.rainFilter = ctx.createBiquadFilter();
+    this.rainFilter.type = 'bandpass';
+    this.rainFilter.frequency.value = 1850;
+    this.rainFilter.Q.value = 0.7;
+    this.rainGain = ctx.createGain();
+    this.rainGain.gain.value = 0.0;
+    rainSrc.connect(this.rainFilter);
+    this.rainFilter.connect(this.rainGain);
+    this.rainGain.connect(this.masterGain);
+    rainSrc.start();
+
     this.initialized = true;
   }
 
@@ -545,6 +560,7 @@ export class CarAudioEngine {
       this.gravelGain.gain.setTargetAtTime(0, now, 0.06);
       this.bridgeGain.gain.setTargetAtTime(0, now, 0.08);
       this.crowdGain.gain.setTargetAtTime(0, now, 0.12);
+      this.rainGain.gain.setTargetAtTime(0, now, 0.12);
       return { gear, rpm, didShift, didBackfire };
     }
 
@@ -618,6 +634,7 @@ export class CarAudioEngine {
       surfaceType: telemetry.surfaceType || 'asphalt',
       onBridge: Boolean(telemetry.onBridge),
       nearGrandstand: Boolean(telemetry.nearGrandstand),
+      isRaining: Boolean(telemetry.isRaining),
     });
     this.curbOsc.frequency.setTargetAtTime(envLevels.curbFreq, now, 0.04);
     this.curbGain.gain.setTargetAtTime(envLevels.curbLevel, now, 0.04);
@@ -626,6 +643,8 @@ export class CarAudioEngine {
     this.bridgeFilter.frequency.setTargetAtTime(145 + speedRatio * 110, now, 0.09);
     this.bridgeGain.gain.setTargetAtTime(envLevels.bridgeLevel, now, 0.1);
     this.crowdGain.gain.setTargetAtTime(envLevels.crowdLevel, now, 0.22);
+    this.rainFilter.frequency.setTargetAtTime(1600 + speedRatio * 950, now, 0.15);
+    this.rainGain.gain.setTargetAtTime(envLevels.rainLevel, now, 0.18);
 
     return { gear, rpm, didShift, didBackfire };
   }
@@ -894,6 +913,7 @@ export function computeSurfaceAudioLevels({
   surfaceType = 'asphalt',
   onBridge = false,
   nearGrandstand = false,
+  isRaining = false,
 } = {}) {
   const s = Math.max(0, Math.min(1.25, Number(speedRatio) || 0));
   const curbLevel = surfaceType === 'curb' && s > 0.06 ? Math.min(0.24, 0.07 + s * 0.16) : 0;
@@ -901,7 +921,8 @@ export function computeSurfaceAudioLevels({
   const offRoadLevel = surfaceType === 'offroad' && s > 0.05 ? Math.min(0.32, 0.08 + s * 0.24) : 0;
   const bridgeLevel = onBridge && surfaceType !== 'air' && s > 0.1 ? Math.min(0.26, s * 0.22) : 0;
   const crowdLevel = nearGrandstand ? Math.min(0.14, 0.055 + s * 0.075) : 0;
-  return { curbLevel, curbFreq, offRoadLevel, bridgeLevel, crowdLevel };
+  const rainLevel = isRaining ? Math.min(0.2, 0.075 + s * 0.11) : 0;
+  return { curbLevel, curbFreq, offRoadLevel, bridgeLevel, crowdLevel, rainLevel };
 }
 
 export function createCarAudioEngine(options = {}) {

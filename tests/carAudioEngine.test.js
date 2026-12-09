@@ -61,6 +61,10 @@ test('computeSurfaceAudioLevels activates curb rumble, off-road gravel, bridge h
 
   const crowd = computeSurfaceAudioLevels({ speedRatio: 0.9, surfaceType: 'asphalt', nearGrandstand: true });
   assert.ok(crowd.crowdLevel > 0.08, 'passing main grandstand must fade in cheering crowd ambience');
+
+  const rain = computeSurfaceAudioLevels({ speedRatio: 0.8, surfaceType: 'asphalt', isRaining: true });
+  assert.ok(rain.rainLevel > 0.14, 'rainy weather must emit ambient rainstorm & wet spray hiss');
+  assert.equal(crowd.rainLevel, 0, 'dry weather must keep rain audio silent');
 });
 
 test('computeSurfaceAudioLevels silences ground layers while airborne or stopped', () => {
