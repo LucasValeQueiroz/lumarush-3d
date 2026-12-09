@@ -556,15 +556,26 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     const impactLatNow = Math.max(0, vLatNow * wallSign);
 
     const jumpedOverBarrier = state.airborne && state.y > roadSurfaceY + 1.35;
-    // Guardrail only breaks on truly extreme high-speed angled crashes (>= 195 KM/H / 54 m/s)
+
+    // Check if this exact guardrail section was already smashed open earlier in the race!
+    const breaches = Array.isArray(track.brokenGuardrails) ? track.brokenGuardrails : [];
+    const alreadyBreached = breaches.some((b) => {
+      if (b.wallSign !== wallSign) return false;
+      const dt = Math.abs(b.t - proj.t);
+      return Math.min(dt, 1 - dt) < 0.0045;
+    });
+
+    // Guardrail only breaks on truly high-speed angled crashes (>= 180 KM/H / 50 m/s)
     // so normal racing scrapes keep clean immersion!
     const smashedGuardrail =
-      !state.airborne && Math.abs(state.speed) >= 54 && impactLatNow >= 12.5;
+      !alreadyBreached && !state.airborne && Math.abs(state.speed) >= 50 && impactLatNow >= 11.0;
 
-    if (jumpedOverBarrier || smashedGuardrail) {
+    if (jumpedOverBarrier || alreadyBreached || smashedGuardrail) {
       state.offTrack = true;
       state.offTrackTimer = 0;
       if (smashedGuardrail) {
+        if (!Array.isArray(track.brokenGuardrails)) track.brokenGuardrails = [];
+        track.brokenGuardrails.push({ t: proj.t, wallSign });
         state.justBrokeGuardrail = {
           x: proj.x + proj.rx * wallSign * wallHalfSpan,
           y: roadSurfaceY + 0.6,
@@ -575,10 +586,10 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
           vz: state.vz,
           wallSign,
         };
-        state.vx *= 0.72;
-        state.vz *= 0.72;
+        state.vx *= 0.76;
+        state.vz *= 0.76;
         state.speed = Math.hypot(state.vx, state.vz);
-        state.wallHitImpact = 0.92;
+        state.wallHitImpact = 1.0;
       }
     } else {
       state.wallHit = true;

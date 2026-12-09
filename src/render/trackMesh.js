@@ -378,11 +378,15 @@ function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
   reflInst.instanceMatrix.needsUpdate = true;
   railGroup.add(postsInst, reflInst);
 
-  // Snapshot original geometry & instance transforms for Burnout/BeamNG-style fracture + clean race reset
+  // Snapshot original geometry, triangle indices & instance transforms for clean zero-stretch Burnout/BeamNG tear + reset
   const origRailPos = new Float32Array(railPos);
+  const origRailIdx = new Uint32Array(railIdx);
   const origPlinthPos = new Float32Array(plinthPos);
+  const origPlinthIdx = new Uint32Array(plinthIdx);
+  const railTrisPerSeg = (stride - 1) * 6;
+  const plinthTrisPerSeg = 6;
   const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
-  const brokenRings = new Set();
+  const brokenSegments = new Set();
 
   function circularSampleDist(a, b) {
     const d = Math.abs(a - b);
@@ -390,9 +394,10 @@ function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
   }
 
   /**
-   * Physically tears open a real ~10m breach in the 3D Armco steel rail, curls/twists
-   * the surviving torn steel edges outward, chips the concrete plinth, knocks out
-   * the exact InstancedMesh I-beam posts & reflectors 1:1, and bends edge posts outward!
+   * Physically tears open a clean ~10m breach in the 3D Armco steel rail by degenerating
+   * the breached segment triangles (ZERO stretched triangles to ground!), curling & twisting
+   * the newly-severed free steel ends outward, breaking the concrete plinth cleanly,
+   * knocking out inner InstancedMesh I-beam posts & reflectors 1:1, and bending edge posts!
    */
   function shatterAt(wx, wz, hitVx = 0, hitVz = 0) {
     let centerIdx = 0;
@@ -411,80 +416,87 @@ function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
     }
 
     const railAttr = railGeo.attributes.position;
-    const plinthAttr = plinthGeo.attributes.position;
-    const breachHalf = 2; // 5 rings (~10m) cleanly torn open for the 1.70x car
-    const peelOuter = 4;  // ±3..±4 rings curl & twist outward like torn galvanized steel
+    const railIdxAttr = railGeo.index;
+    const plinthIdxAttr = plinthGeo.index;
+    const breachSegHalf = 2; // 4 segments (~8.5-10m) cleanly severed open in mid-air!
 
     const velMag = Math.hypot(hitVx, hitVz) || 1;
     const carryDirX = hitVx / velMag;
     const carryDirZ = hitVz / velMag;
 
-    const applyRingDeform = (ringIndex, absOff, signedOff) => {
+    // 1. Degenerate (zero out) triangle indices of the severed rail & concrete plinth segments
+    //    so the Armco steel rail snaps cleanly in mid-air with ZERO stretched wall artifacts!
+    for (let segOff = -breachSegHalf; segOff < breachSegHalf; segOff++) {
+      const segIdx = (centerIdx + segOff + n) % n;
+      brokenSegments.add(segIdx);
+
+      const rStart = segIdx * railTrisPerSeg;
+      for (let k = 0; k < railTrisPerSeg; k++) {
+        railIdxAttr.array[rStart + k] = 0;
+      }
+      const pStart = segIdx * plinthTrisPerSeg;
+      for (let k = 0; k < plinthTrisPerSeg; k++) {
+        plinthIdxAttr.array[pStart + k] = 0;
+      }
+    }
+
+    // 2. Peel, bend & jagged-twist the two newly-severed free steel rail ends outward!
+    const applyFreeEndPeel = (ringIndex, peelFactor, endSign) => {
       const s = samples[ringIndex % n];
       const outX = s.rx * sideSign;
       const outZ = s.rz * sideSign;
       const railBase = ringIndex * stride;
 
-      if (absOff <= breachHalf) {
-        brokenRings.add(ringIndex % n);
-        // Collapse breached steel rail smoothly below ground/curb so a crisp physical gap opens
-        for (let p = 0; p < stride; p++) {
-          const vi = railBase + p;
-          const ox = origRailPos[vi * 3];
-          const oz = origRailPos[vi * 3 + 2];
-          railAttr.setXYZ(vi, ox + outX * 0.55, s.y - 0.24, oz + outZ * 0.55);
-        }
-        // Chip & lower the top vertex of the concrete foundation plinth inside the breach
-        const pTopIdx = ringIndex * 2 + 1;
-        plinthAttr.setY(pTopIdx, s.y + 0.02);
-      } else if (!brokenRings.has(ringIndex % n)) {
-        // Surviving torn Armco steel rail ends: peel outward + buckle twist along crash vector!
-        const peelFactor = absOff === breachHalf + 1 ? 1.0 : 0.38;
-        for (let p = 0; p < stride; p++) {
-          const vi = railBase + p;
-          const ox = origRailPos[vi * 3];
-          const oy = origRailPos[vi * 3 + 1];
-          const oz = origRailPos[vi * 3 + 2];
-          const hFrac = p / (stride - 1); // top edge curls wider than bottom
-          const outPush = (0.85 + hFrac * 0.65) * peelFactor;
-          const buckleY = Math.sin(p * 1.15 + signedOff * 0.9) * 0.14 * peelFactor + hFrac * 0.12 * peelFactor;
-          const carryPull = 0.28 * peelFactor;
-          railAttr.setXYZ(
-            vi,
-            ox + outX * outPush + carryDirX * carryPull,
-            oy + buckleY,
-            oz + outZ * outPush + carryDirZ * carryPull,
-          );
-        }
+      for (let p = 0; p < stride; p++) {
+        const vi = railBase + p;
+        const ox = origRailPos[vi * 3];
+        const oy = origRailPos[vi * 3 + 1];
+        const oz = origRailPos[vi * 3 + 2];
+        const hFrac = p / (stride - 1); // top lip flares wider than bottom
+        const outPush = (1.15 + hFrac * 0.72) * peelFactor;
+        const jaggedTwistY =
+          (Math.sin(p * 1.45 + endSign * 1.2) * 0.16 + (hFrac - 0.35) * 0.22) * peelFactor;
+        const carryPull = 0.42 * peelFactor;
+        railAttr.setXYZ(
+          vi,
+          ox + outX * outPush + carryDirX * carryPull,
+          oy + jaggedTwistY,
+          oz + outZ * outPush + carryDirZ * carryPull,
+        );
       }
     };
 
-    for (let offset = -peelOuter; offset <= peelOuter; offset++) {
-      const ringIdx = (centerIdx + offset + n) % n;
-      const absOff = Math.abs(offset);
-      applyRingDeform(ringIdx, absOff, offset);
+    const edgeDefs = [
+      { off: -breachSegHalf, factor: 1.0, sign: -1 },
+      { off: -breachSegHalf - 1, factor: 0.44, sign: -1 },
+      { off: breachSegHalf, factor: 1.0, sign: 1 },
+      { off: breachSegHalf + 1, factor: 0.44, sign: 1 },
+    ];
+    for (const edge of edgeDefs) {
+      const ringIdx = (centerIdx + edge.off + n) % n;
+      applyFreeEndPeel(ringIdx, edge.factor, edge.sign);
       if (ringIdx === 0) {
-        applyRingDeform(n, absOff, offset);
+        applyFreeEndPeel(n, edge.factor, edge.sign);
       }
     }
 
+    railIdxAttr.needsUpdate = true;
+    plinthIdxAttr.needsUpdate = true;
     railAttr.needsUpdate = true;
     railGeo.computeVertexNormals();
-    plinthAttr.needsUpdate = true;
-    plinthGeo.computeVertexNormals();
 
-    // 1:1 Knockout of InstancedMesh steel I-beam posts inside breach + bent edge posts!
+    // 3. 1:1 Knockout of InstancedMesh steel I-beam posts inside breach + bent surviving edge posts!
     for (let i = 0; i < postSampleIndices.length; i++) {
       const dist = circularSampleDist(postSampleIndices[i], centerIdx);
-      if (dist <= breachHalf) {
+      if (dist <= breachSegHalf) {
         postsInst.setMatrixAt(i, zeroMat);
-      } else if (dist === breachHalf + 1) {
+      } else if (dist === breachSegHalf + 1) {
         const s = samples[postSampleIndices[i]];
         const yaw = Math.atan2(s.tx, s.tz);
-        const px = s.x + s.rx * (lateralOffset + sideSign * 0.42);
-        const pz = s.z + s.rz * (lateralOffset + sideSign * 0.42);
-        dummy.position.set(px, s.y + 0.36, pz);
-        dummy.rotation.set(0, yaw, -sideSign * 0.48); // visibly bent outward ~27.5 deg!
+        const px = s.x + s.rx * (lateralOffset + sideSign * 0.46);
+        const pz = s.z + s.rz * (lateralOffset + sideSign * 0.46);
+        dummy.position.set(px, s.y + 0.34, pz);
+        dummy.rotation.set(0, yaw, -sideSign * 0.52); // visibly bent outward ~30 deg!
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         postsInst.setMatrixAt(i, dummy.matrix);
@@ -492,10 +504,10 @@ function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
     }
     postsInst.instanceMatrix.needsUpdate = true;
 
-    // 1:1 Knockout of safety reflectors inside breach so flying reflector shards replace them!
+    // 4. 1:1 Knockout of safety reflectors inside breach so flying reflector shards replace them!
     for (let i = 0; i < reflSampleIndices.length; i++) {
       const dist = circularSampleDist(reflSampleIndices[i], centerIdx);
-      if (dist <= breachHalf + 1) {
+      if (dist <= breachSegHalf + 1) {
         reflInst.setMatrixAt(i, zeroMat);
       }
     }
@@ -503,16 +515,21 @@ function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
   }
 
   function reset() {
-    if (brokenRings.size === 0) return;
-    brokenRings.clear();
+    if (brokenSegments.size === 0) return;
+    brokenSegments.clear();
+
     const railAttr = railGeo.attributes.position;
     railAttr.array.set(origRailPos);
     railAttr.needsUpdate = true;
+    railGeo.index.array.set(origRailIdx);
+    railGeo.index.needsUpdate = true;
     railGeo.computeVertexNormals();
 
     const plinthAttr = plinthGeo.attributes.position;
     plinthAttr.array.set(origPlinthPos);
     plinthAttr.needsUpdate = true;
+    plinthGeo.index.array.set(origPlinthIdx);
+    plinthGeo.index.needsUpdate = true;
     plinthGeo.computeVertexNormals();
 
     for (let i = 0; i < origPostMatrices.length; i++) {
