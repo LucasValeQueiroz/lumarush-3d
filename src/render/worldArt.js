@@ -6,6 +6,7 @@ import {
   createRockTexture,
 } from './foliageTextures.js';
 import { buildEzTreeForest } from './ezTreeFlora.js';
+import { buildProGrandstand, buildRealisticWindmill } from './valleyLandmarks.js';
 
 /**
  * Rich Pixar / Forza Horizon-inspired procedural world art for Sunny Valley:
@@ -867,7 +868,7 @@ export function addPixarVegetation(scene, detailGroup, track) {
 }
 
 export function addValleyLandmarks(scene, detailGroup, track) {
-  const animated = { windmillBlades: null, birds: [] };
+  const animated = { windmillBlades: null, updateCrowd: null, birds: [] };
 
   // 1. Reflective Turquoise Valley Lake in the central meadow (verified clear of track)
   const lakeCenter = { x: 96, z: 32 };
@@ -901,100 +902,26 @@ export function addValleyLandmarks(scene, detailGroup, track) {
     scene.add(lakeGroup);
   }
 
-  // 2. Festive LUMAIRAM Race Grandstands near Start/Finish straight
-  const startS = track.samples[4];
-  const standDist = track.halfWidth + 11.5;
+  // 2. Pro F1 / Forza Main Grandstand with ~130 Animated Cheering Spectators & Waving Flags
+  const startS = track.samples[2];
+  const standDist = track.halfWidth + 12.8;
   const sx = startS.x - startS.rx * standDist;
   const sz = startS.z - startS.rz * standDist;
-  if (!isNearTrack(track, sx, sz, track.halfWidth + 7.0)) {
-    const stand = new THREE.Group();
-    const concreteMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.7 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.4 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.35 });
-
-    for (let row = 0; row < 4; row++) {
-      const tier = new THREE.Mesh(new THREE.BoxGeometry(22, 0.9, 2.2), concreteMat);
-      tier.position.set(0, 0.5 + row * 0.9, -row * 1.6);
-      tier.castShadow = true;
-      tier.receiveShadow = true;
-      stand.add(tier);
-    }
-
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(23, 0.45, 7.6), roofMat);
-    roof.position.set(0, 7.2, -2.5);
-    roof.rotation.x = 0.12;
-    roof.castShadow = true;
-    stand.add(roof);
-
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(23.2, 0.45, 0.4), trimMat);
-    trim.position.set(0, 6.9, 1.25);
-    stand.add(trim);
-
-    const poleGeo = new THREE.CylinderGeometry(0.18, 0.22, 7.2, 8);
-    for (const px of [-10, 0, 10]) {
-      const pole = new THREE.Mesh(poleGeo, concreteMat);
-      pole.position.set(px, 3.6, -5.6);
-      stand.add(pole);
-    }
-
-    // Cheerful colorful festival crowd dots
-    const crowdColors = ['#ff5c77', '#38bdf8', '#fde047', '#4ade80', '#c084fc'];
-    const headGeo = new THREE.SphereGeometry(0.35, 8, 8);
-    for (let c = 0; c < 28; c++) {
-      const row = c % 4;
-      const col = (c * 2.3) % 19 - 9.5;
-      const fan = new THREE.Mesh(
-        headGeo,
-        new THREE.MeshStandardMaterial({ color: crowdColors[c % crowdColors.length], roughness: 0.5 }),
-      );
-      fan.position.set(col, 1.25 + row * 0.9, -row * 1.6);
-      stand.add(fan);
-    }
-
-    stand.position.set(sx, startS.y - 0.2, sz);
+  if (!isNearTrack(track, sx, sz, track.halfWidth + 7.5)) {
+    const { group: stand, update: updateCrowd } = buildProGrandstand();
+    stand.position.set(sx, startS.y - 0.15, sz);
     stand.rotation.y = Math.atan2(startS.tx, startS.tz) - Math.PI / 2;
     detailGroup.add(stand);
+    animated.updateCrowd = updateCrowd;
   }
 
-  // 3. Charming Pixar Windmill spinning on a scenic hillside
-  const millPos = { x: -46, z: 128 };
+  // 3. Authentic Dutch/Alpine Stone & Timber Windmill with Lattice Canvas Sails facing the straight
+  const millPos = { x: -38, z: 126 };
   if (!isNearTrack(track, millPos.x, millPos.z, track.halfWidth + 16)) {
-    const windmill = new THREE.Group();
-    const tower = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.2, 3.6, 13, 14),
-      new THREE.MeshStandardMaterial({ color: '#fff7ed', roughness: 0.8 }),
-    );
-    tower.position.y = 6.5;
-    tower.castShadow = true;
-
-    const dome = new THREE.Mesh(
-      new THREE.ConeGeometry(2.7, 3.4, 14),
-      new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.5 }),
-    );
-    dome.position.y = 14.6;
-    dome.castShadow = true;
-
-    const bladesGroup = new THREE.Group();
-    bladesGroup.position.set(0, 11.4, 2.55);
-    const bladeMat = new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.6 });
-    const hub = new THREE.Mesh(
-      new THREE.SphereGeometry(0.65, 10, 10),
-      new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.7 }),
-    );
-    bladesGroup.add(hub);
-
-    for (let b = 0; b < 4; b++) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 7.6, 0.16), bladeMat);
-      arm.position.y = 4.0;
-      const pivot = new THREE.Group();
-      pivot.rotation.z = (b * Math.PI) / 2;
-      pivot.add(arm);
-      bladesGroup.add(pivot);
-    }
-
-    windmill.add(tower, dome, bladesGroup);
-    windmill.position.set(millPos.x, -0.3, millPos.z);
-    windmill.rotation.y = 0.6;
+    const { group: windmill, bladesGroup } = buildRealisticWindmill();
+    windmill.position.set(millPos.x, -0.35, millPos.z);
+    // Face the spinning lattice sails directly toward cars accelerating down the main straight!
+    windmill.rotation.y = 2.48;
     detailGroup.add(windmill);
     animated.windmillBlades = bladesGroup;
   }

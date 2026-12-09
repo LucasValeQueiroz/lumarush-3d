@@ -237,9 +237,12 @@ export function createGameScene(canvas, track) {
     // Festival hot-air balloons bobbing, swaying & firing periodic propane burner flames
     festivalBalloons.update(elapsed, dt);
 
-    // Spinning windmill blades, soaring valley birds, butterflies & koi
+    // Spinning windmill blades, cheering stadium crowd + flags, soaring valley birds, butterflies & koi
     if (landmarks.windmillBlades) {
-      landmarks.windmillBlades.rotation.z -= dt * 0.85;
+      landmarks.windmillBlades.rotation.z -= dt * 0.72;
+    }
+    if (landmarks.updateCrowd) {
+      landmarks.updateCrowd(elapsed);
     }
     fauna.update(elapsed);
     for (const bird of landmarks.birds) {
