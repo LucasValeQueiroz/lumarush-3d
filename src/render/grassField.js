@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GROUND_Y, isNearTrack } from './worldArt.js';
+import { GROUND_Y, getTerrainHeight, isNearTrack } from './worldArt.js';
 
 /**
  * AAA Multi-Species Undergrowth & Meadow Ecosystem (inspired by Ghost of Tsushima /
@@ -428,7 +428,7 @@ export function createGrassField(scene, track) {
       const fz = patch.z + Math.sin(a) * r;
       if (isNearTrack(track, fx, fz, clearance)) continue;
 
-      dummy.position.set(fx, GROUND_Y - 0.03, fz);
+      dummy.position.set(fx, getTerrainHeight(fx, fz, track) - 0.03, fz);
       dummy.rotation.set((rand() - 0.5) * 0.18, rand() * Math.PI * 2, (rand() - 0.5) * 0.18);
       const sc = 0.85 + rand() * 0.75;
       dummy.scale.set(sc, sc * (0.85 + rand() * 0.45), sc);
@@ -453,7 +453,7 @@ export function createGrassField(scene, track) {
     const gz = s.z + s.rz * side * dist + (rand() - 0.5) * 3.6;
     if (isNearTrack(track, gx, gz, clearance)) continue;
 
-    dummy.position.set(gx, GROUND_Y - 0.04, gz);
+    dummy.position.set(gx, getTerrainHeight(gx, gz, track) - 0.04, gz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
     const sc = 0.8 + rand() * 0.95;
     dummy.scale.set(sc * 1.32, sc * (0.7 + rand() * 0.58), sc * 1.32);
@@ -476,7 +476,7 @@ export function createGrassField(scene, track) {
     const fz = s.z + s.rz * side * dist + (rand() - 0.5) * 4.5;
     if (isNearTrack(track, fx, fz, clearance + 0.4)) continue;
 
-    dummy.position.set(fx, GROUND_Y - 0.02, fz);
+    dummy.position.set(fx, getTerrainHeight(fx, fz, track) - 0.02, fz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
     const sc = 0.85 + rand() * 0.8;
     dummy.scale.set(sc, sc * (0.8 + rand() * 0.4), sc);
@@ -497,7 +497,7 @@ export function createGrassField(scene, track) {
     const wz = s.z + s.rz * side * dist + (rand() - 0.5) * 3.2;
     if (isNearTrack(track, wx, wz, clearance + 0.2)) continue;
 
-    dummy.position.set(wx, GROUND_Y - 0.03, wz);
+    dummy.position.set(wx, getTerrainHeight(wx, wz, track) - 0.03, wz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
     const sc = 0.85 + rand() * 0.65;
     dummy.scale.set(sc, sc * (0.9 + rand() * 0.35), sc);
@@ -518,7 +518,7 @@ export function createGrassField(scene, track) {
     const bz = s.z + s.rz * side * dist + (rand() - 0.5) * 5.0;
     if (isNearTrack(track, bx, bz, clearance + 2.2)) continue;
 
-    dummy.position.set(bx, GROUND_Y - 0.06, bz);
+    dummy.position.set(bx, getTerrainHeight(bx, bz, track) - 0.06, bz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
     const sc = 0.9 + rand() * 1.15;
     dummy.scale.set(sc * 1.15, sc * (0.75 + rand() * 0.45), sc * 1.15);

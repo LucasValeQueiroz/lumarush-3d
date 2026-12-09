@@ -35,8 +35,8 @@ export function createGameScene(canvas, track) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#2d8cf0');
-  // Crisp azure aerial perspective starting far behind the track (zero milky haze!)
-  scene.fog = new THREE.Fog('#9cd8ff', 250, 880);
+  // Crisp azure aerial perspective starting far behind the expanded alpine valley
+  scene.fog = new THREE.Fog('#9cd8ff', 380, 1280);
 
   const camera = new THREE.PerspectiveCamera(
     64,
@@ -98,10 +98,10 @@ export function createGameScene(canvas, track) {
   sunGroup.position.set(220, 185, 240);
   scene.add(sunGroup);
 
-  // 2. Textured meadow valley ground
+  // 2. Textured meadow valley ground covering the expanded open-world alpine basin
   const meadowTex = createMeadowTexture();
-  meadowTex.repeat.set(75, 75);
-  const groundGeo = new THREE.PlaneGeometry(1600, 1600);
+  meadowTex.repeat.set(115, 115);
+  const groundGeo = new THREE.PlaneGeometry(2600, 2600);
   const groundMat = new THREE.MeshStandardMaterial({
     map: meadowTex,
     roughness: 0.92,
@@ -109,7 +109,7 @@ export function createGameScene(canvas, track) {
   });
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.35;
+  ground.position.set(185, -0.35, 5);
   ground.receiveShadow = true;
   scene.add(ground);
 

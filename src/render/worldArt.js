@@ -181,19 +181,62 @@ function createAlpineDetailTexture() {
  * Foothills surrounding Sunny Valley (single draw call, slope-aware realistic
  * snow/granite/forest coloring + rock strata detail & normal maps).
  */
-export function addAlpineRangeAndHills(scene, track) {
-  const centerX = 112;
-  const centerZ = 18;
+const ALPINE_CENTER_X = 185;
+const ALPINE_CENTER_Z = 5;
+const ALPINE_R_INNER = 375;
+const ALPINE_R_OUTER = 940;
 
-  // High-resolution continuous 360° dual-zone Swiss Alps range (single draw call):
-  // - Closer alpine ridge (v = 0.04..0.44): rich ridged crags, lush foothills vegetation
-  //   climbing into moss/scree -> stratified granite -> organic snow-dusted peaks
-  // - Distant towering massif (v = 0.38..1.0): grand glacial summits with progressive
-  //   aerial perspective & detail falloff for cinematic horizon depth.
+/**
+ * Shared deterministic terrain heightfield for Sunny Valley & the surrounding
+ * 360° Swiss Alps range. Used by the mountain mesh, @dgreenheck/ez-tree forest,
+ * undergrowth grass/ferns/flowers, and living fauna so ZERO props ever clip
+ * into mountain slopes or float above hills!
+ */
+export function getTerrainHeight(wx, wz, track = null) {
+  const dist = Math.hypot(wx - ALPINE_CENTER_X, wz - ALPINE_CENTER_Z);
+  if (dist <= ALPINE_R_INNER) {
+    return GROUND_Y;
+  }
+
+  const v = Math.min(1, (dist - ALPINE_R_INNER) / (ALPINE_R_OUTER - ALPINE_R_INNER));
+  if (track && v < 0.18 && isNearTrack(track, wx, wz, track.halfWidth + 32)) {
+    return GROUND_Y;
+  }
+
+  const innerRamp = Math.min(1, v / 0.1);
+  const outerFade = v > 0.88 ? Math.max(0, 1 - (v - 0.88) / 0.12) : 1;
+
+  const nearRidgeEnv =
+    v < 0.52 ? Math.pow(Math.sin(Math.min(1, v / 0.52) * Math.PI), 1.15) * 112 : 0;
+  const farAlpineEnv =
+    v > 0.30
+      ? Math.pow(Math.sin(Math.min(1, (v - 0.30) / 0.68) * Math.PI), 1.06) * 238
+      : 0;
+  const nearDetailWeight = Math.max(0.18, 1 - Math.max(0, (v - 0.22) / 0.62));
+
+  const warpX = fbm2D(wx * 0.0038 + 2.7, wz * 0.0038 - 1.9, 3) * 76;
+  const warpZ = fbm2D(wx * 0.0038 - 3.8, wz * 0.0038 + 2.4, 3) * 76;
+  const sx = (wx + warpX) * 0.005;
+  const sz = (wz + warpZ) * 0.005;
+
+  const ridgePrimary = ridgedMultifractal2D(sx, sz, 5);
+  const ridgeSecondary = ridgedMultifractal2D(sx * 1.95 + 7.2, sz * 1.95 - 4.1, 4);
+  const microCrag = ridgedMultifractal2D(sx * 3.6 - 2.3, sz * 3.6 + 5.7, 3) * 0.16 * nearDetailWeight;
+
+  const nearMask = 0.42 + 0.58 * fbm2D(wx * 0.0056 - 4.1, wz * 0.0056 + 3.3, 3);
+  const farMask = 0.48 + 0.52 * fbm2D(wx * 0.0026 + 9.4, wz * 0.0026 - 5.3, 3);
+
+  const nearRidge = Math.min(0.95, Math.pow(ridgePrimary, 1.12) * 0.72 + ridgeSecondary * 0.32 + microCrag);
+  const farRidge = Math.min(0.92, Math.pow(ridgePrimary, 1.18) * 0.8 + ridgeSecondary * 0.25 + microCrag * 0.4);
+
+  const nearH = nearRidge * nearRidgeEnv * nearMask;
+  const farH = farRidge * farAlpineEnv * farMask;
+  return GROUND_Y + Math.max(nearH, farH * 0.94 + nearH * 0.25) * innerRamp * outerFade;
+}
+
+export function addAlpineRangeAndHills(scene, track) {
   const segTheta = 288;
   const segRad = 60;
-  const rInner = 205;
-  const rOuter = 645;
 
   const vertCount = (segRad + 1) * (segTheta + 1);
   const positions = new Float32Array(vertCount * 3);
@@ -202,61 +245,22 @@ export function addAlpineRangeAndHills(scene, track) {
   const indices = [];
 
   for (let ir = 0; ir <= segRad; ir++) {
-    const v = ir / segRad; // 0 = valley floor edge, 1 = outer horizon skirt
-    const radius = rInner + v * (rOuter - rInner);
-
-    const innerRamp = Math.min(1, v / 0.09);
-    const outerFade = v > 0.88 ? Math.max(0, 1 - (v - 0.88) / 0.12) : 1;
-
-    // Closer sculptural alpine ridge (peaks 65-95m with full vegetation -> rock -> snow transition!)
-    const nearRidgeEnv =
-      v < 0.52 ? Math.pow(Math.sin(Math.min(1, v / 0.52) * Math.PI), 1.15) * 96 : 0;
-    // Distant towering Swiss Alps massif behind the closer ridge (170-210m glacial peaks)
-    const farAlpineEnv =
-      v > 0.32
-        ? Math.pow(Math.sin(Math.min(1, (v - 0.32) / 0.66) * Math.PI), 1.06) * 204
-        : 0;
-    // Progressive detail attenuation with distance: sharp crags up close, softer silhouettes far away
-    const nearDetailWeight = Math.max(0.18, 1 - Math.max(0, (v - 0.22) / 0.62));
+    const v = ir / segRad;
+    const radius = ALPINE_R_INNER + v * (ALPINE_R_OUTER - ALPINE_R_INNER);
 
     for (let it = 0; it <= segTheta; it++) {
       const u = it / segTheta;
       const theta = u * Math.PI * 2;
-      const wx = centerX + Math.cos(theta) * radius;
-      const wz = centerZ + Math.sin(theta) * radius;
-
-      // Strong domain-warping creates sweeping alpine couloirs, saddles & natural ridges
-      const warpX = fbm2D(wx * 0.0044 + 2.7, wz * 0.0044 - 1.9, 3) * 64;
-      const warpZ = fbm2D(wx * 0.0044 - 3.8, wz * 0.0044 + 2.4, 3) * 64;
-      const sx = (wx + warpX) * 0.0058;
-      const sz = (wz + warpZ) * 0.0058;
-
-      // Shared ridged-multifractal alpine crag logic for BOTH near and distant peaks
-      const ridgePrimary = ridgedMultifractal2D(sx, sz, 5);
-      const ridgeSecondary = ridgedMultifractal2D(sx * 1.95 + 7.2, sz * 1.95 - 4.1, 4);
-      // High-frequency cliff/gully crags concentrated on the closer mountains, fading with distance
-      const microCrag = ridgedMultifractal2D(sx * 3.6 - 2.3, sz * 3.6 + 5.7, 3) * 0.16 * nearDetailWeight;
-
-      const nearMask = 0.42 + 0.58 * fbm2D(wx * 0.0062 - 4.1, wz * 0.0062 + 3.3, 3);
-      const farMask = 0.48 + 0.52 * fbm2D(wx * 0.0029 + 9.4, wz * 0.0029 - 5.3, 3);
-
-      const nearRidge = Math.min(0.95, Math.pow(ridgePrimary, 1.12) * 0.72 + ridgeSecondary * 0.32 + microCrag);
-      const farRidge = Math.min(0.92, Math.pow(ridgePrimary, 1.18) * 0.8 + ridgeSecondary * 0.25 + microCrag * 0.4);
-
-      const nearH = nearRidge * nearRidgeEnv * nearMask;
-      const farH = farRidge * farAlpineEnv * farMask;
-      let y = GROUND_Y + Math.max(nearH, farH * 0.94 + nearH * 0.25) * innerRamp * outerFade;
-
-      if (v < 0.2 && isNearTrack(track, wx, wz, track.halfWidth + 28)) {
-        y = GROUND_Y;
-      }
+      const wx = ALPINE_CENTER_X + Math.cos(theta) * radius;
+      const wz = ALPINE_CENTER_Z + Math.sin(theta) * radius;
+      const y = getTerrainHeight(wx, wz, track);
 
       const idx = ir * (segTheta + 1) + it;
       positions[idx * 3] = wx;
       positions[idx * 3 + 1] = y;
       positions[idx * 3 + 2] = wz;
-      uvs[idx * 2] = u * 34;
-      uvs[idx * 2 + 1] = v * 14;
+      uvs[idx * 2] = u * 40;
+      uvs[idx * 2 + 1] = v * 16;
       radFrac[idx] = v;
     }
   }
@@ -741,35 +745,38 @@ export function addPixarVegetation(scene, detailGroup, track) {
         tree.add(sub2);
       }
 
-      // Always plant firmly in the meadow ground (never float beside elevated track hills!)
-      tree.position.set(tx, GROUND_Y - 0.12, tz);
+      // Always plant firmly on the exact 3D terrain heightfield (follows hills & foothills!)
+      const treeGroundY = getTerrainHeight(tx, tz, track);
+      tree.position.set(tx, treeGroundY - 0.14, tz);
       tree.scale.setScalar(scale);
       tree.rotation.y = rotY;
       proceduralTreesGroup.add(tree);
 
       ezPlacements.push({
         x: tx,
-        y: GROUND_Y - 0.08,
+        y: treeGroundY - 0.1,
         z: tz,
         scale,
         rotY,
         species: ezSpecies,
       });
 
-      // Add a lush second & third deep-forest woodland layer behind the roadside trees
-      // (zero extra draw calls thanks to GPU InstancedMesh!)
+      // Add a lush second & third deep-forest woodland layer conforming to the terrain heightfield
       const deepDist1 = dist + 14 + (hash % 7) * 3.2;
       const dx1 = s.x + s.rx * side * deepDist1 + s.tx * ((hash % 5) - 2) * 3.5;
       const dz1 = s.z + s.rz * side * deepDist1 + s.tz * ((hash % 5) - 2) * 3.5;
       if (!isNearTrack(track, dx1, dz1, track.halfWidth + 14)) {
-        ezPlacements.push({
-          x: dx1,
-          y: GROUND_Y - 0.1,
-          z: dz1,
-          scale: scale * (1.06 + (hash % 4) * 0.1),
-          rotY: rotY + 2.1,
-          species: hash % 3 === 0 ? 'pine' : hash % 3 === 1 ? 'oak' : 'ash',
-        });
+        const y1 = getTerrainHeight(dx1, dz1, track);
+        if (y1 - GROUND_Y < 32) {
+          ezPlacements.push({
+            x: dx1,
+            y: y1 - 0.12,
+            z: dz1,
+            scale: scale * (1.06 + (hash % 4) * 0.1),
+            rotY: rotY + 2.1,
+            species: hash % 3 === 0 ? 'pine' : hash % 3 === 1 ? 'oak' : 'ash',
+          });
+        }
       }
 
       if (i % 12 === 0) {
@@ -777,16 +784,41 @@ export function addPixarVegetation(scene, detailGroup, track) {
         const dx2 = s.x + s.rx * side * deepDist2;
         const dz2 = s.z + s.rz * side * deepDist2;
         if (!isNearTrack(track, dx2, dz2, track.halfWidth + 22)) {
-          ezPlacements.push({
-            x: dx2,
-            y: GROUND_Y - 0.1,
-            z: dz2,
-            scale: 1.15 + (hash % 5) * 0.12,
-            rotY: rotY + 4.0,
-            species: hash % 2 === 0 ? 'pine' : 'oak',
-          });
+          const y2 = getTerrainHeight(dx2, dz2, track);
+          if (y2 - GROUND_Y < 34) {
+            ezPlacements.push({
+              x: dx2,
+              y: y2 - 0.12,
+              z: dz2,
+              scale: 1.15 + (hash % 5) * 0.12,
+              rotY: rotY + 4.0,
+              species: hash % 2 === 0 ? 'pine' : 'oak',
+            });
+          }
         }
       }
+    }
+  }
+
+  // 1b. Alpine Foothill Conifer Forest climbing naturally up the lower mountain slopes!
+  for (let k = 0; k < 150; k++) {
+    const theta = (k / 150) * Math.PI * 2 + (k % 5) * 0.03;
+    const rad = ALPINE_R_INNER + 14 + ((k * 37) % 105);
+    const fx = ALPINE_CENTER_X + Math.cos(theta) * rad;
+    const fz = ALPINE_CENTER_Z + Math.sin(theta) * rad;
+    if (isNearTrack(track, fx, fz, track.halfWidth + 24)) continue;
+    const fy = getTerrainHeight(fx, fz, track);
+    const elev = fy - GROUND_Y;
+    // Plant conifers & oaks only in the green treeline zone (never on sheer snow peaks!)
+    if (elev >= 1.5 && elev <= 30) {
+      ezPlacements.push({
+        x: fx,
+        y: fy - 0.25,
+        z: fz,
+        scale: 1.05 + (k % 5) * 0.14,
+        rotY: k * 1.7,
+        species: k % 4 === 0 ? 'oak' : 'pine',
+      });
     }
   }
 

@@ -62,7 +62,7 @@ export function speedToKmh(speed) {
 export function createCarState(track, options = {}) {
   // Default grid slot (P12 center) sits cleanly BEFORE the start/finish line (t = 0)
   // behind all 11 friends so the full 12-car grid faces the F1 gantry & start lights.
-  const startT = options.startT ?? 0.944;
+  const startT = options.startT ?? 0.969;
   const lateralOffset = options.lateralOffset ?? 0;
   const startFrame = sampleTrackAt(track, startT);
 
