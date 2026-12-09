@@ -899,39 +899,197 @@ export function addPixarVegetation(scene, detailGroup, track) {
   }
 }
 
-export function addValleyLandmarks(scene, detailGroup, track) {
-  const animated = { windmillBlades: null, updateCrowd: null, birds: [] };
+function createWaterRippleNormalMap(size = 256) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  const twoPi = Math.PI * 2;
 
-  // 1. Reflective Turquoise Valley Lake in the central meadow (verified clear of track)
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * twoPi;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * twoPi;
+      // Seamless multi-directional periodic wave height derivatives (dx, dy)
+      const dx =
+        Math.cos(u * 3 + v * 2) * 0.42 +
+        Math.cos(u * 5 - v * 4) * 0.28 +
+        Math.cos(u * 9 + v * 7) * 0.16 +
+        Math.cos(u * 2 - v * 6) * 0.22;
+      const dy =
+        Math.cos(v * 3 + u * 2) * 0.42 -
+        Math.cos(u * 5 - v * 4) * 0.24 +
+        Math.cos(u * 7 - v * 11) * 0.16 +
+        Math.cos(v * 5 + u * 1) * 0.2;
+
+      const nx = -dx * 0.55;
+      const ny = -dy * 0.55;
+      const nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round(((nx * invLen) * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round(((ny * invLen) * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round(((nz * invLen) * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(9, 7);
+  return tex;
+}
+
+function createAlpineLakeDepthTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(256, 256, 20, 256, 256, 254);
+  g.addColorStop(0.0, '#075985');   // Deep glacial sapphire center
+  g.addColorStop(0.45, '#0284c7');  // Rich alpine cerulean
+  g.addColorStop(0.76, '#06b6d4');  // Vibrant turquoise mid-shelf
+  g.addColorStop(0.92, '#38e8f5');  // Crystal shallow glacial edge
+  g.addColorStop(1.0, '#e0f7fa');   // Sunlit shoreline foam rim
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function addValleyLandmarks(scene, detailGroup, track) {
+  const animated = { windmillBlades: null, updateCrowd: null, updateLake: null, birds: [] };
+
+  // 1. PBR Animated Reflective Turquoise Alpine Lake with Dual-Scrolling Ripples,
+  //    Fresnel HDRI Clearcoat Reflections, Breathing Shoreline Foam, Granite Boulders & Reeds!
   const lakeCenter = { x: 96, z: 32 };
   if (!isNearTrack(track, lakeCenter.x, lakeCenter.z, track.halfWidth + 28)) {
     const lakeGroup = new THREE.Group();
 
     const shore = new THREE.Mesh(
-      new THREE.CylinderGeometry(36, 39, 0.25, 32),
-      new THREE.MeshStandardMaterial({ color: '#e9d5a1', roughness: 0.92 }),
+      new THREE.CylinderGeometry(36.5, 40.5, 0.26, 40),
+      new THREE.MeshStandardMaterial({ color: '#d9c598', roughness: 0.94, metalness: 0.02 }),
     );
     shore.scale.set(1.35, 1, 0.82);
-    shore.position.y = -0.3;
+    shore.position.y = -0.32;
+    shore.receiveShadow = true;
 
-    const water = new THREE.Mesh(
-      new THREE.CylinderGeometry(33, 33, 0.28, 32),
-      new THREE.MeshPhysicalMaterial({
-        color: '#0ea5e9',
-        roughness: 0.08,
-        metalness: 0.15,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05,
-        transparent: true,
-        opacity: 0.92,
-      }),
-    );
+    const waterNormalA = createWaterRippleNormalMap(256);
+    const waterNormalB = waterNormalA.clone();
+    waterNormalB.needsUpdate = true;
+    waterNormalB.repeat.set(14, 11);
+
+    const depthTex = createAlpineLakeDepthTexture();
+
+    // Primary PBR glacial turquoise water surface with HDRI sky/Alps Fresnel reflection
+    const waterGeo = new THREE.CircleGeometry(33.6, 48);
+    waterGeo.rotateX(-Math.PI / 2);
+    const waterMat = new THREE.MeshPhysicalMaterial({
+      map: depthTex,
+      normalMap: waterNormalA,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.06,
+      metalness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.85,
+      transparent: true,
+      opacity: 0.93,
+    });
+    const water = new THREE.Mesh(waterGeo, waterMat);
     water.scale.set(1.35, 1, 0.82);
-    water.position.y = -0.24;
+    water.position.y = -0.14;
+    water.receiveShadow = true;
 
-    lakeGroup.add(shore, water);
+    // Counter-scrolling secondary micro-ripple shimmer layer (eliminates wave tiling repetition!)
+    const shimmerGeo = new THREE.CircleGeometry(33.0, 40);
+    shimmerGeo.rotateX(-Math.PI / 2);
+    const shimmerMat = new THREE.MeshPhysicalMaterial({
+      color: '#bae6fd',
+      normalMap: waterNormalB,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughness: 0.04,
+      metalness: 0.22,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 2.1,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    const waterShimmer = new THREE.Mesh(shimmerGeo, shimmerMat);
+    waterShimmer.scale.set(1.35, 1, 0.82);
+    waterShimmer.position.y = -0.125;
+
+    // Breathing shoreline foam ring lapping gently against the sandy pebble shore
+    const foamGeo = new THREE.RingGeometry(31.2, 33.9, 48);
+    foamGeo.rotateX(-Math.PI / 2);
+    const foamMat = new THREE.MeshBasicMaterial({
+      color: '#f0fdff',
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    const shorelineFoam = new THREE.Mesh(foamGeo, foamMat);
+    shorelineFoam.scale.set(1.35, 1, 0.82);
+    shorelineFoam.position.y = -0.12;
+
+    // Natural shoreline granite boulders + lakeside cattail reeds (GPU-instanced!)
+    const rockGeo = new THREE.DodecahedronGeometry(1.0, 1);
+    const rockMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.88, metalness: 0.05 });
+    const rockCount = 26;
+    const rocksInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < rockCount; i++) {
+      const ang = (i / rockCount) * Math.PI * 2 + Math.sin(i * 3.7) * 0.14;
+      const rad = 33.8 + (i % 3) * 1.4;
+      dummy.position.set(Math.cos(ang) * rad * 1.35, -0.22 + (i % 2) * 0.18, Math.sin(ang) * rad * 0.82);
+      dummy.rotation.set(i * 0.7, i * 1.3, i * 0.5);
+      const sx = 1.1 + (i % 4) * 0.55;
+      const sy = 0.55 + (i % 3) * 0.28;
+      const sz = 0.9 + ((i + 1) % 3) * 0.45;
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      rocksInst.setMatrixAt(i, dummy.matrix);
+    }
+    rocksInst.instanceMatrix.needsUpdate = true;
+
+    const reedCount = 44;
+    const reedGeo = new THREE.CylinderGeometry(0.035, 0.06, 2.2, 5);
+    reedGeo.translate(0, 1.1, 0);
+    const reedMat = new THREE.MeshStandardMaterial({ color: '#3f7d20', roughness: 0.85 });
+    const reedsInst = new THREE.InstancedMesh(reedGeo, reedMat, reedCount);
+    for (let i = 0; i < reedCount; i++) {
+      const ang = (i / reedCount) * Math.PI * 2 + Math.cos(i * 2.3) * 0.09;
+      const rad = 33.2 + (i % 4) * 0.75;
+      dummy.position.set(Math.cos(ang) * rad * 1.35, -0.35, Math.sin(ang) * rad * 0.82);
+      dummy.rotation.set(Math.sin(i * 1.9) * 0.14, i * 0.8, Math.cos(i * 2.1) * 0.14);
+      dummy.scale.set(1, 0.75 + (i % 4) * 0.22, 1);
+      dummy.updateMatrix();
+      reedsInst.setMatrixAt(i, dummy.matrix);
+    }
+    reedsInst.instanceMatrix.needsUpdate = true;
+
+    lakeGroup.add(shore, water, waterShimmer, shorelineFoam, rocksInst, reedsInst);
     lakeGroup.position.set(lakeCenter.x, 0, lakeCenter.z);
     scene.add(lakeGroup);
+
+    animated.updateLake = (elapsed, dt) => {
+      waterNormalA.offset.x = (waterNormalA.offset.x + dt * 0.045) % 1;
+      waterNormalA.offset.y = (waterNormalA.offset.y + dt * 0.028) % 1;
+      waterNormalB.offset.x = (waterNormalB.offset.x - dt * 0.032 + 1) % 1;
+      waterNormalB.offset.y = (waterNormalB.offset.y + dt * 0.041) % 1;
+
+      const wave = Math.sin(elapsed * 1.65);
+      shorelineFoam.scale.set(1.35 * (1 + wave * 0.012), 1, 0.82 * (1 + wave * 0.012));
+      foamMat.opacity = 0.34 + (wave * 0.5 + 0.5) * 0.26;
+    };
   }
 
   // 2. Pro F1 / Forza Main Grandstand with ~130 Animated Cheering Spectators & Waving Flags
