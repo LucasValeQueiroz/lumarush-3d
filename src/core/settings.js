@@ -199,9 +199,33 @@ export const WEATHER_PRESETS = {
   },
 };
 
+export const RESOLUTION_PRESETS = {
+  75: {
+    id: '75',
+    label: '75% (Leve)',
+    scale: 0.75,
+  },
+  100: {
+    id: '100',
+    label: '100% (Nativo + MSAA 4x)',
+    scale: 1.0,
+  },
+  150: {
+    id: '150',
+    label: '150% (Super HD + MSAA 4x)',
+    scale: 1.5,
+  },
+  200: {
+    id: '200',
+    label: '200% (4K Crisp + MSAA 4x)',
+    scale: 2.0,
+  },
+};
+
 export const DEFAULT_SETTINGS = {
   carPreset: 'titanium',
   graphics: 'medium',
+  resolutionScale: '100',
   difficulty: 'normal',
   weather: 'sunny',
   players: 1,
@@ -216,6 +240,8 @@ const STORAGE_KEY = 'lumarush3d_settings_v1';
 export function normalizeSettings(raw = {}) {
   const carPreset = raw && CAR_PRESETS[raw.carPreset] ? raw.carPreset : DEFAULT_SETTINGS.carPreset;
   const graphics = raw && GRAPHICS_PRESETS[raw.graphics] ? raw.graphics : DEFAULT_SETTINGS.graphics;
+  const rawRes = raw && raw.resolutionScale != null ? String(raw.resolutionScale) : '';
+  const resolutionScale = RESOLUTION_PRESETS[rawRes] ? rawRes : DEFAULT_SETTINGS.resolutionScale;
   const difficulty =
     raw && DIFFICULTY_PRESETS[raw.difficulty] ? raw.difficulty : DEFAULT_SETTINGS.difficulty;
   const weather = raw && WEATHER_PRESETS[raw.weather] ? raw.weather : DEFAULT_SETTINGS.weather;
@@ -227,7 +253,18 @@ export function normalizeSettings(raw = {}) {
   const soundEnabled =
     raw && typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_SETTINGS.soundEnabled;
 
-  return { carPreset, graphics, difficulty, weather, players, gameMode, playerName, language, soundEnabled };
+  return {
+    carPreset,
+    graphics,
+    resolutionScale,
+    difficulty,
+    weather,
+    players,
+    gameMode,
+    playerName,
+    language,
+    soundEnabled,
+  };
 }
 
 export function loadSettings(storage = globalThis.localStorage) {

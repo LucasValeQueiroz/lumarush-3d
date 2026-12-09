@@ -194,8 +194,16 @@ export function createGameScene(canvas, track) {
     },
   );
 
-  // 7. Post-processing composer (active in ULTRA FORZA mode — half-res Bloom for 4x faster GPU shading!)
-  const composer = new EffectComposer(renderer);
+  // 7. Post-processing composer (WebGL2 Hardware 4x MSAA render target eliminates jagged Ultra edges!)
+  const composerRenderTarget = new THREE.WebGLRenderTarget(
+    Math.max(1, window.innerWidth),
+    Math.max(1, window.innerHeight),
+    {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    },
+  );
+  const composer = new EffectComposer(renderer, composerRenderTarget);
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
@@ -411,10 +419,20 @@ export function createGameScene(canvas, track) {
   }
 
   let currentPixelRatioCap = 2.0;
+  let currentResolutionScale = 1.0;
 
-  function applyGraphicsPreset(preset, trackMesh = null) {
+  function computeEffectivePixelRatio() {
+    const baseDpr = Math.min(window.devicePixelRatio || 1, Math.max(1.0, currentPixelRatioCap));
+    if (currentPixelRatioCap < 1.0 && currentResolutionScale === 1.0) {
+      return currentPixelRatioCap;
+    }
+    return Math.min(2.5, Math.max(0.5, baseDpr * currentResolutionScale));
+  }
+
+  function applyGraphicsPreset(preset, trackMesh = null, resolutionScale = 1.0) {
     currentPixelRatioCap = preset.pixelRatioCap ?? 1.25;
-    const pr = Math.min(window.devicePixelRatio || 1, currentPixelRatioCap);
+    currentResolutionScale = Number.isFinite(resolutionScale) ? resolutionScale : 1.0;
+    const pr = computeEffectivePixelRatio();
     renderer.setPixelRatio(pr);
     renderer.setSize(window.innerWidth, window.innerHeight);
 
@@ -463,11 +481,11 @@ export function createGameScene(canvas, track) {
       trackMesh.userData.setPbrEnabled(Boolean(preset.pbrRoad));
     }
 
-    // Ultra Forza Bloom post-processing (high threshold prevents snowy peak blowout, half-res keeps FPS silky!)
+    // Ultra Forza Bloom post-processing (high threshold prevents snowy peak blowout, full MSAA resolution!)
     bloomEnabled = Boolean(preset.bloom);
     bloomPass.strength = Math.min(0.22, preset.bloomStrength ?? 0.2);
     bloomPass.threshold = 1.32;
-    composer.setPixelRatio(Math.min(pr, 1.25));
+    composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
     bloomPass.resolution.set(
       Math.max(1, Math.floor(window.innerWidth * 0.5)),
@@ -526,10 +544,10 @@ export function createGameScene(canvas, track) {
     camera.updateProjectionMatrix();
     cameraP2.aspect = (window.innerWidth * 0.5) / window.innerHeight;
     cameraP2.updateProjectionMatrix();
-    const pr = Math.min(window.devicePixelRatio || 1, currentPixelRatioCap);
+    const pr = computeEffectivePixelRatio();
     renderer.setPixelRatio(pr);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    composer.setPixelRatio(Math.min(pr, 1.25));
+    composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
     bloomPass.resolution.set(
       Math.max(1, Math.floor(window.innerWidth * 0.5)),

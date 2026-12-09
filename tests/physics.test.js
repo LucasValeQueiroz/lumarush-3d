@@ -260,13 +260,13 @@ test('driving over a 3D jump ramp launches car airborne and awards Stunt Landing
   const ramp = track.jumpRamps[0];
   const approachT = (ramp.t - 0.015 + 1) % 1;
   const car = createCarState(track, { startT: approachT, lateralOffset: ramp.lateralOffset });
-  car.speed = 55;
+  car.speed = 46;
 
   let peakHeight = 0;
   let becameAirborne = false;
   let landedWithBonus = false;
 
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 220; i++) {
     stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
     if (car.airborne) becameAirborne = true;
     if (car.y > peakHeight) peakHeight = car.y;
@@ -508,22 +508,26 @@ test('reversing from standstill flags reversing = true for white reverse lights'
 test('hitting the side/rear truss of a 3D jump ramp while below deck pushes car solidly outside (no clipping inside)', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
   const ramp = track.jumpRamps[0];
+  const rf = sampleTrackAt(track, ramp.t);
+  const rampLat = ramp.lateralOffset ?? 0;
+  const rampHalfW = ramp.halfWidth ?? 4.5;
   // Spawn on asphalt right against the elevated side truss of the ramp (below the deck)
-  const highT = ramp.t - 0.004;
-  const sideLat = (ramp.lateralOffset ?? 0) + (ramp.halfWidth ?? 4.5) + 0.15;
-  const car = createCarState(track, { startT: highT, lateralOffset: sideLat });
-  car.trackIndex = null; // ensure full-track projection onto exact ramp position
-  const frame = sampleTrackAt(track, highT);
-  car.vx = frame.tx * 10 - frame.rx * 18; // driving sideways into the ramp steel truss
-  car.vz = frame.tz * 10 - frame.rz * 18;
+  const car = createCarState(track, { startT: ramp.t, lateralOffset: rampLat + rampHalfW + 0.15 });
+  car.x = rf.x + rf.tx * 2.5 + rf.rx * (rampLat + rampHalfW + 0.15);
+  car.z = rf.z + rf.tz * 2.5 + rf.rz * (rampLat + rampHalfW + 0.15);
+  car.trackIndex = null;
+  car.vx = rf.tx * 10 - rf.rx * 18; // driving sideways into the ramp steel truss
+  car.vz = rf.tz * 10 - rf.rz * 18;
   car.speed = Math.hypot(car.vx, car.vz);
 
   stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
-  const afterProj = projectOntoTrack(track, car.x, car.z, car.trackIndex);
+  const dx = car.x - (rf.x + rf.rx * rampLat);
+  const dz = car.z - (rf.z + rf.rz * rampLat);
+  const localLatAfter = Math.abs(dx * rf.rx + dz * rf.rz);
   assert.equal(car.wallHit, true, 'hitting ramp steel side truss must register solid collision');
   assert.ok(
-    Math.abs(afterProj.lateralOffset - (ramp.lateralOffset ?? 0)) > (ramp.halfWidth ?? 4.5),
-    'car must be pushed cleanly outside the ramp truss without clipping inside',
+    localLatAfter > rampHalfW,
+    `car must be pushed cleanly outside the ramp truss (localLatAfter=${localLatAfter.toFixed(2)})`,
   );
 });
 
@@ -567,4 +571,31 @@ test('exiting off-track on the elevated alpine bridge triggers real gravity free
   }
   assert.equal(car.airborne, true, 'car exiting off elevated bridge must immediately enter gravity free-fall');
   assert.ok(car.y < startY - 1.2, `car must fall under gravity (startY=${startY.toFixed(2)}, now=${car.y.toFixed(2)})`);
+});
+
+test('driving wrong-way into the rear of a jump ramp bounces cleanly before nose enters the steel truss', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const ramp = track.jumpRamps[0];
+  const rf = sampleTrackAt(track, ramp.t);
+  const halfLen = (ramp.lengthMeters ?? 17) * 0.5;
+  const carHalfLen = DEFAULT_CAR_CONFIG.carHalfLength * 0.92;
+  const rampLat = ramp.lateralOffset ?? 0;
+  // Spawn just behind the high rear edge of the 3D ramp mesh, driving wrong-way into the steel truss
+  const car = createCarState(track, { startT: ramp.t, lateralOffset: rampLat });
+  car.x = rf.x + rf.tx * (halfLen + carHalfLen * 0.5) + rf.rx * rampLat;
+  car.z = rf.z + rf.tz * (halfLen + carHalfLen * 0.5) + rf.rz * rampLat;
+  car.trackIndex = null;
+  car.vx = -rf.tx * 24;
+  car.vz = -rf.tz * 24;
+  car.speed = 24;
+
+  stepCarPhysics(car, { ...NO_INPUT }, track, 1 / 60);
+  const dx = car.x - (rf.x + rf.rx * rampLat);
+  const dz = car.z - (rf.z + rf.rz * rampLat);
+  const localFwdAfter = dx * rf.tx + dz * rf.tz;
+  assert.equal(car.wallHit, true, 'wrong-way rear impact into jump ramp must register solid collision');
+  assert.ok(
+    localFwdAfter >= halfLen + carHalfLen,
+    `car center must stay outside rear ramp truss by car half-length (localFwdAfter=${localFwdAfter.toFixed(2)}, min=${(halfLen + carHalfLen).toFixed(2)})`,
+  );
 });

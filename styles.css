@@ -546,11 +546,13 @@ body,
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(460px, 92vw);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   background: rgba(15, 23, 42, 0.86);
   border: 3px solid rgba(251, 191, 36, 0.75);
   backdrop-filter: blur(14px);
   border-radius: 28px;
-  padding: 30px 28px;
+  padding: 22px 24px;
   text-align: center;
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.55);
   z-index: 20;
