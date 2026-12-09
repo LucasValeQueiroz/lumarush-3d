@@ -318,6 +318,7 @@ test('high-speed Nitro smash into guardrail triggers breakable guardrail debris 
 
   stepCarPhysics(car, { ...NO_INPUT, forward: true, right: true }, track, 1 / 60);
   assert.ok(car.justBrokeGuardrail, 'high-speed Nitro smash should shatter guardrail');
+  assert.equal(car.justBrokeGuardrail.wallSign, 1, 'smashing right guardrail must report wallSign = +1');
   assert.equal(car.offTrack, true, 'smashing through guardrail should let car exit off-track');
 });
 

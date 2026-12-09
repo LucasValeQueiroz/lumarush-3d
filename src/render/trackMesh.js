@@ -94,7 +94,23 @@ export function buildTrackMesh(track) {
 
   const leftGuardrail = buildArmcoGuardrailSystem(samples, -(track.halfWidth + 1.38), -1, armcoMat);
   const rightGuardrail = buildArmcoGuardrailSystem(samples, track.halfWidth + 1.38, 1, armcoMat);
-  group.add(leftGuardrail, rightGuardrail);
+  group.add(leftGuardrail.group, rightGuardrail.group);
+
+  group.userData.shatterGuardrailAt = (hit) => {
+    if (!hit) return;
+    if (hit.wallSign < 0) {
+      leftGuardrail.shatterAt(hit.x, hit.z, hit.vx, hit.vz);
+    } else if (hit.wallSign > 0) {
+      rightGuardrail.shatterAt(hit.x, hit.z, hit.vx, hit.vz);
+    } else {
+      leftGuardrail.shatterAt(hit.x, hit.z, hit.vx, hit.vz);
+      rightGuardrail.shatterAt(hit.x, hit.z, hit.vx, hit.vz);
+    }
+  };
+  group.userData.resetGuardrails = () => {
+    leftGuardrail.reset();
+    rightGuardrail.reset();
+  };
 
   // 4. Start / Finish checkered strip & LUMAIRAM arch with animated F1 5-pod start lights
   const startSample = samples[0];
@@ -326,6 +342,10 @@ function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
   const reflInst = new THREE.InstancedMesh(reflGeo, reflMat, reflCount);
 
   const dummy = new THREE.Object3D();
+  const postSampleIndices = [];
+  const origPostMatrices = [];
+  const reflSampleIndices = [];
+  const origReflMatrices = [];
   let pIdx = 0;
   let rIdx = 0;
   for (let i = 0; i < n && pIdx < postCount; i += postStep) {
@@ -339,6 +359,8 @@ function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     postsInst.setMatrixAt(pIdx, dummy.matrix);
+    postSampleIndices.push(i);
+    origPostMatrices.push(dummy.matrix.clone());
 
     if (pIdx % 2 === 0 && rIdx < reflCount) {
       const rx = s.x + s.rx * (lateralOffset - sideSign * 0.04);
@@ -346,6 +368,8 @@ function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
       dummy.position.set(rx, s.y + 1.07, rz);
       dummy.updateMatrix();
       reflInst.setMatrixAt(rIdx, dummy.matrix);
+      reflSampleIndices.push(i);
+      origReflMatrices.push(dummy.matrix.clone());
       rIdx++;
     }
     pIdx++;
@@ -354,7 +378,155 @@ function buildArmcoGuardrailSystem(samples, lateralOffset, sideSign, armcoMat) {
   reflInst.instanceMatrix.needsUpdate = true;
   railGroup.add(postsInst, reflInst);
 
-  return railGroup;
+  // Snapshot original geometry & instance transforms for Burnout/BeamNG-style fracture + clean race reset
+  const origRailPos = new Float32Array(railPos);
+  const origPlinthPos = new Float32Array(plinthPos);
+  const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+  const brokenRings = new Set();
+
+  function circularSampleDist(a, b) {
+    const d = Math.abs(a - b);
+    return Math.min(d, n - d);
+  }
+
+  /**
+   * Physically tears open a real ~10m breach in the 3D Armco steel rail, curls/twists
+   * the surviving torn steel edges outward, chips the concrete plinth, knocks out
+   * the exact InstancedMesh I-beam posts & reflectors 1:1, and bends edge posts outward!
+   */
+  function shatterAt(wx, wz, hitVx = 0, hitVz = 0) {
+    let centerIdx = 0;
+    let bestD2 = Infinity;
+    for (let i = 0; i < n; i++) {
+      const s = samples[i];
+      const gx = s.x + s.rx * lateralOffset;
+      const gz = s.z + s.rz * lateralOffset;
+      const dx = gx - wx;
+      const dz = gz - wz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        centerIdx = i;
+      }
+    }
+
+    const railAttr = railGeo.attributes.position;
+    const plinthAttr = plinthGeo.attributes.position;
+    const breachHalf = 2; // 5 rings (~10m) cleanly torn open for the 1.70x car
+    const peelOuter = 4;  // ±3..±4 rings curl & twist outward like torn galvanized steel
+
+    const velMag = Math.hypot(hitVx, hitVz) || 1;
+    const carryDirX = hitVx / velMag;
+    const carryDirZ = hitVz / velMag;
+
+    const applyRingDeform = (ringIndex, absOff, signedOff) => {
+      const s = samples[ringIndex % n];
+      const outX = s.rx * sideSign;
+      const outZ = s.rz * sideSign;
+      const railBase = ringIndex * stride;
+
+      if (absOff <= breachHalf) {
+        brokenRings.add(ringIndex % n);
+        // Collapse breached steel rail smoothly below ground/curb so a crisp physical gap opens
+        for (let p = 0; p < stride; p++) {
+          const vi = railBase + p;
+          const ox = origRailPos[vi * 3];
+          const oz = origRailPos[vi * 3 + 2];
+          railAttr.setXYZ(vi, ox + outX * 0.55, s.y - 0.24, oz + outZ * 0.55);
+        }
+        // Chip & lower the top vertex of the concrete foundation plinth inside the breach
+        const pTopIdx = ringIndex * 2 + 1;
+        plinthAttr.setY(pTopIdx, s.y + 0.02);
+      } else if (!brokenRings.has(ringIndex % n)) {
+        // Surviving torn Armco steel rail ends: peel outward + buckle twist along crash vector!
+        const peelFactor = absOff === breachHalf + 1 ? 1.0 : 0.38;
+        for (let p = 0; p < stride; p++) {
+          const vi = railBase + p;
+          const ox = origRailPos[vi * 3];
+          const oy = origRailPos[vi * 3 + 1];
+          const oz = origRailPos[vi * 3 + 2];
+          const hFrac = p / (stride - 1); // top edge curls wider than bottom
+          const outPush = (0.85 + hFrac * 0.65) * peelFactor;
+          const buckleY = Math.sin(p * 1.15 + signedOff * 0.9) * 0.14 * peelFactor + hFrac * 0.12 * peelFactor;
+          const carryPull = 0.28 * peelFactor;
+          railAttr.setXYZ(
+            vi,
+            ox + outX * outPush + carryDirX * carryPull,
+            oy + buckleY,
+            oz + outZ * outPush + carryDirZ * carryPull,
+          );
+        }
+      }
+    };
+
+    for (let offset = -peelOuter; offset <= peelOuter; offset++) {
+      const ringIdx = (centerIdx + offset + n) % n;
+      const absOff = Math.abs(offset);
+      applyRingDeform(ringIdx, absOff, offset);
+      if (ringIdx === 0) {
+        applyRingDeform(n, absOff, offset);
+      }
+    }
+
+    railAttr.needsUpdate = true;
+    railGeo.computeVertexNormals();
+    plinthAttr.needsUpdate = true;
+    plinthGeo.computeVertexNormals();
+
+    // 1:1 Knockout of InstancedMesh steel I-beam posts inside breach + bent edge posts!
+    for (let i = 0; i < postSampleIndices.length; i++) {
+      const dist = circularSampleDist(postSampleIndices[i], centerIdx);
+      if (dist <= breachHalf) {
+        postsInst.setMatrixAt(i, zeroMat);
+      } else if (dist === breachHalf + 1) {
+        const s = samples[postSampleIndices[i]];
+        const yaw = Math.atan2(s.tx, s.tz);
+        const px = s.x + s.rx * (lateralOffset + sideSign * 0.42);
+        const pz = s.z + s.rz * (lateralOffset + sideSign * 0.42);
+        dummy.position.set(px, s.y + 0.36, pz);
+        dummy.rotation.set(0, yaw, -sideSign * 0.48); // visibly bent outward ~27.5 deg!
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        postsInst.setMatrixAt(i, dummy.matrix);
+      }
+    }
+    postsInst.instanceMatrix.needsUpdate = true;
+
+    // 1:1 Knockout of safety reflectors inside breach so flying reflector shards replace them!
+    for (let i = 0; i < reflSampleIndices.length; i++) {
+      const dist = circularSampleDist(reflSampleIndices[i], centerIdx);
+      if (dist <= breachHalf + 1) {
+        reflInst.setMatrixAt(i, zeroMat);
+      }
+    }
+    reflInst.instanceMatrix.needsUpdate = true;
+  }
+
+  function reset() {
+    if (brokenRings.size === 0) return;
+    brokenRings.clear();
+    const railAttr = railGeo.attributes.position;
+    railAttr.array.set(origRailPos);
+    railAttr.needsUpdate = true;
+    railGeo.computeVertexNormals();
+
+    const plinthAttr = plinthGeo.attributes.position;
+    plinthAttr.array.set(origPlinthPos);
+    plinthAttr.needsUpdate = true;
+    plinthGeo.computeVertexNormals();
+
+    for (let i = 0; i < origPostMatrices.length; i++) {
+      postsInst.setMatrixAt(i, origPostMatrices[i]);
+    }
+    postsInst.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < origReflMatrices.length; i++) {
+      reflInst.setMatrixAt(i, origReflMatrices[i]);
+    }
+    reflInst.instanceMatrix.needsUpdate = true;
+  }
+
+  return { group: railGroup, shatterAt, reset };
 }
 
 function createArmcoSteelTexture() {
