@@ -108,8 +108,9 @@ export function buildTrackMesh(track) {
   // 6. Glowing Asphalt-style Boost Pads on the road surface
   const boostPadTextures = addBoostPads(group, track);
 
-  // 7. Sculpted 3D Radical Stunt Jump Ramps with glowing launch chevrons & LED beacons
-  addJumpRamps(group, track);
+  // 7. Sculpted AAA Parabolic Truss Stunt Jump Ramps with animated neon chevrons & Danger-Sign arch
+  const rampDeckTex = addJumpRamps(group, track);
+  if (rampDeckTex) boostPadTextures.push(rampDeckTex);
 
   // 8. Monumental Alpine Cable-Stayed / Suspension Bridge spanning the elevated mountain pass
   addAlpineSuspensionBridge(group, track);
@@ -1132,21 +1133,27 @@ function createJumpRampDeckTexture() {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  // High-grip carbon-slate stunt ramp deck
-  ctx.fillStyle = '#111827';
+  // Brushed dark carbon-steel diamond-plate stunt deck
+  ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, 0, 256, 512);
 
-  // Hazard yellow/red side edge rails
+  // Subtle steel cross-rib grip lines
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
+  for (let y = 0; y < 512; y += 16) {
+    ctx.fillRect(20, y, 216, 2);
+  }
+
+  // Hazard crimson/gold side edge warning strips
   for (let y = 0; y < 512; y += 32) {
     ctx.fillStyle = (y / 32) % 2 === 0 ? '#facc15' : '#dc2626';
     ctx.fillRect(0, y, 18, 32);
     ctx.fillRect(238, y, 18, 32);
   }
 
-  // Glowing forward launch chevrons (pointing toward y = 0 / launch lip!)
+  // Bright animated cyan/amber launch chevrons pointing forward toward launch lip!
   for (let i = 0; i < 4; i++) {
-    const y = 36 + i * 116;
-    ctx.fillStyle = i === 0 ? '#38bdf8' : '#f59e0b';
+    const y = 30 + i * 128;
+    ctx.fillStyle = i % 2 === 0 ? '#38bdf8' : '#f59e0b';
     ctx.beginPath();
     ctx.moveTo(128, y);
     ctx.lineTo(212, y + 66);
@@ -1159,38 +1166,91 @@ function createJumpRampDeckTexture() {
   }
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
 }
 
+function createStuntArchBannerTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 512, 96);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(0, 0, 512, 10);
+  ctx.fillRect(0, 86, 512, 10);
+
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '900 40px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('⚡ SALTO RADICAL ⚡', 256, 50);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
- * Builds sculpted 3D steel-and-asphalt radical stunt jump ramps along the circuit
- * with forward launch chevrons, side truss girders, and glowing LED lip beacons.
+ * Builds AAA Forza Horizon / Trackmania parabolic steel-truss stunt jump ramps
+ * (smooth y = h * u^1.65 kicker curve, scrolling neon launch chevrons, open
+ * galvanized steel X-truss sides, glowing LED guide rails, and overhead stunt arch).
  */
 function addJumpRamps(group, track) {
-  if (!Array.isArray(track.jumpRamps) || track.jumpRamps.length === 0) return;
+  if (!Array.isArray(track.jumpRamps) || track.jumpRamps.length === 0) return null;
 
   const deckTex = createJumpRampDeckTexture();
   const deckMat = new THREE.MeshStandardMaterial({
     map: deckTex,
     emissive: '#ffffff',
     emissiveMap: deckTex,
-    emissiveIntensity: 0.9,
-    roughness: 0.4,
-    metalness: 0.2,
+    emissiveIntensity: 0.92,
+    roughness: 0.36,
+    metalness: 0.25,
     side: THREE.DoubleSide,
   });
   const steelMat = new THREE.MeshStandardMaterial({
-    color: '#475569',
-    metalness: 0.78,
-    roughness: 0.36,
+    color: '#94a3b8',
+    metalness: 0.82,
+    roughness: 0.3,
+  });
+  const darkFrameMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    metalness: 0.65,
+    roughness: 0.42,
+  });
+  const neonCyanMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0ea5e9',
+    emissiveIntensity: 2.6,
   });
   const beaconMat = new THREE.MeshStandardMaterial({
-    color: '#facc15',
+    color: '#fde047',
     emissive: '#f59e0b',
-    emissiveIntensity: 2.8,
+    emissiveIntensity: 3.2,
   });
+  const archBannerMat = new THREE.MeshStandardMaterial({
+    map: createStuntArchBannerTexture(),
+    emissive: '#ffffff',
+    emissiveMap: createStuntArchBannerTexture(),
+    emissiveIntensity: 0.45,
+    roughness: 0.35,
+  });
+
+  function addStrut(parent, p1, p2, radius, mat) {
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const len = dir.length();
+    if (len < 0.05) return;
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 6), mat);
+    cyl.position.copy(p1).add(p2).multiplyScalar(0.5);
+    cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    parent.add(cyl);
+  }
 
   for (const ramp of track.jumpRamps) {
     const idx = Math.floor(ramp.t * track.samples.length) % track.samples.length;
@@ -1200,81 +1260,116 @@ function addJumpRamps(group, track) {
     const h = ramp.height ?? 3.0;
     const hw = w * 0.5;
     const hl = len * 0.5;
+    const segs = 12;
 
     const rampGroup = new THREE.Group();
+    const curveY = (u) => 0.04 + h * Math.pow(u, 1.65);
 
-    // 1. Sloped top launch deck (z = -hl entry at y = 0 -> z = +hl launch lip at y = h)
-    const slopeLen = Math.hypot(len, h);
-    const slopeAngle = Math.atan2(h, len);
-    const deckGeo = new THREE.PlaneGeometry(w, slopeLen);
-    // Align UV v=1 (top of canvas = forward chevron tip!) to +Z launch lip
-    deckGeo.rotateX(-Math.PI / 2 - slopeAngle);
-    deckGeo.rotateY(Math.PI);
-    // Wait: let's build explicit 4-vertex quad so UV & normal are 100% exact!
+    // 1. Smooth 12-segment parabolic launch deck (upward +Y winding!)
+    const pos = [];
+    const uvs = [];
+    const indices = [];
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const z = -hl + u * len;
+      const y = curveY(u);
+      pos.push(-hw, y, z, hw, y, z);
+      uvs.push(0, u, 1, u);
+      if (i < segs) {
+        const b = i * 2;
+        indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+      }
+    }
     const topGeo = new THREE.BufferGeometry();
-    topGeo.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(
-        [
-          -hw, 0.04, -hl,
-          hw, 0.04, -hl,
-          hw, h, hl,
-          -hw, h, hl,
-        ],
-        3,
-      ),
-    );
-    // Upward-facing (+Y) winding so the glowing launch chevrons shine cleanly toward approaching drivers!
-    topGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-    topGeo.setIndex([0, 2, 1, 0, 3, 2]);
+    topGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    topGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    topGeo.setIndex(indices);
     topGeo.computeVertexNormals();
     const deckMesh = new THREE.Mesh(topGeo, deckMat);
     deckMesh.castShadow = true;
     deckMesh.receiveShadow = true;
     rampGroup.add(deckMesh);
 
-    // 2. Left & Right solid steel wedge side walls + rear vertical wall
-    const sidePos = [
-      // Left side (-hw)
-      -hw, 0, -hl, -hw, h, hl, -hw, 0, hl,
-      // Right side (+hw)
-      hw, 0, -hl, hw, 0, hl, hw, h, hl,
-      // Front drop face (+hl)
-      -hw, 0, hl, -hw, h, hl, hw, h, hl,
-      -hw, 0, hl, hw, h, hl, hw, 0, hl,
-    ];
-    const sideGeo = new THREE.BufferGeometry();
-    sideGeo.setAttribute('position', new THREE.Float32BufferAttribute(sidePos, 3));
-    sideGeo.computeVertexNormals();
-    const sideMesh = new THREE.Mesh(sideGeo, steelMat);
-    sideMesh.castShadow = true;
-    sideMesh.receiveShadow = true;
-    rampGroup.add(sideMesh);
+    // 2. Open galvanized steel X-truss support structure + glowing curved neon guide rails on BOTH sides!
+    const trussBays = 5;
+    for (const side of [-1, 1]) {
+      const sx = side * (hw - 0.14);
+      // Curved top chord & glowing LED neon guide rail along the parabolic curve
+      for (let i = 0; i < segs; i++) {
+        const u0 = i / segs;
+        const u1 = (i + 1) / segs;
+        const p0 = new THREE.Vector3(sx, curveY(u0) + 0.14, -hl + u0 * len);
+        const p1 = new THREE.Vector3(sx, curveY(u1) + 0.14, -hl + u1 * len);
+        addStrut(rampGroup, p0, p1, 0.11, darkFrameMat);
 
-    // 3. Raised safety side rails + twin glowing LED launch lip beacons
-    for (const sx of [-hw + 0.14, hw - 0.14]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, slopeLen), steelMat);
-      rail.position.set(sx, h * 0.5 + 0.18, 0);
-      rail.rotation.x = -slopeAngle;
-      rampGroup.add(rail);
+        const led0 = new THREE.Vector3(sx - side * 0.1, curveY(u0) + 0.24, -hl + u0 * len);
+        const led1 = new THREE.Vector3(sx - side * 0.1, curveY(u1) + 0.24, -hl + u1 * len);
+        addStrut(rampGroup, led0, led1, 0.055, neonCyanMat);
+      }
 
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.95, 0.32), steelMat);
-      pylon.position.set(sx, h + 0.45, hl - 0.25);
-      rampGroup.add(pylon);
+      // Open steel truss vertical columns + diagonal X-bracing bays
+      for (let b = 1; b <= trussBays; b++) {
+        const uPrev = (b - 1) / trussBays;
+        const uCurr = b / trussBays;
+        const zPrev = -hl + uPrev * len;
+        const zCurr = -hl + uCurr * len;
+        const yPrev = curveY(uPrev);
+        const yCurr = curveY(uCurr);
 
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), beaconMat);
-      beacon.position.set(sx, h + 1.02, hl - 0.25);
+        const botCurr = new THREE.Vector3(sx, 0, zCurr);
+        const topCurr = new THREE.Vector3(sx, yCurr, zCurr);
+        const botPrev = new THREE.Vector3(sx, 0, zPrev);
+        const topPrev = new THREE.Vector3(sx, yPrev, zPrev);
+
+        addStrut(rampGroup, botCurr, topCurr, 0.12, steelMat);
+        addStrut(rampGroup, botPrev, topCurr, 0.075, steelMat);
+        if (b > 1) {
+          addStrut(rampGroup, topPrev, botCurr, 0.075, steelMat);
+        }
+      }
+      // Bottom horizontal steel base runner
+      addStrut(rampGroup, new THREE.Vector3(sx, 0.08, -hl), new THREE.Vector3(sx, 0.08, hl), 0.12, darkFrameMat);
+    }
+
+    // Cross-bracing steel beams across the rear launch lip
+    addStrut(rampGroup, new THREE.Vector3(-hw, h * 0.5, hl), new THREE.Vector3(hw, h * 0.5, hl), 0.12, steelMat);
+    addStrut(rampGroup, new THREE.Vector3(-hw, 0.12, hl), new THREE.Vector3(hw, h, hl), 0.09, steelMat);
+    addStrut(rampGroup, new THREE.Vector3(hw, 0.12, hl), new THREE.Vector3(-hw, h, hl), 0.09, steelMat);
+
+    // 3. Forza Danger-Sign Overhead Stunt Arch + Twin Glowing LED Lip Beacons!
+    const archZ = hl - 0.3;
+    const archH = h + 4.8;
+    for (const side of [-1, 1]) {
+      const px = side * (hw + 0.15);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, archH, 0.32), darkFrameMat);
+      pillar.position.set(px, archH * 0.5, archZ);
+      rampGroup.add(pillar);
+
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), beaconMat);
+      beacon.position.set(px, archH + 0.25, archZ);
       rampGroup.add(beacon);
     }
+    const header = new THREE.Mesh(new THREE.BoxGeometry(w + 0.7, 1.05, 0.28), [
+      darkFrameMat,
+      darkFrameMat,
+      darkFrameMat,
+      darkFrameMat,
+      archBannerMat,
+      archBannerMat,
+    ]);
+    header.position.set(0, archH - 0.45, archZ);
+    rampGroup.add(header);
 
     rampGroup.position.set(
       s.x + s.rx * (ramp.lateralOffset ?? 0),
-      s.y + 0.05,
+      s.y + 0.04,
       s.z + s.rz * (ramp.lateralOffset ?? 0),
     );
     rampGroup.rotation.y = Math.atan2(s.tx, s.tz);
     group.add(rampGroup);
   }
+
+  return deckTex;
 }
 
 /**

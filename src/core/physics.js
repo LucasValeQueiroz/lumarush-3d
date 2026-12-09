@@ -420,10 +420,12 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       const inWidth = Math.abs(proj.lateralOffset - (ramp.lateralOffset ?? 0)) <= (ramp.halfWidth ?? 4.5);
       if (inWidth && dtRamp >= -halfSpanT && dtRamp <= halfSpanT) {
         const rampFrac = clamp((dtRamp + halfSpanT) / (halfSpanT * 2), 0, 1);
-        activeRampHeight = (ramp.height ?? 3.0) * rampFrac;
+        // Smooth parabolic kicker curve (y = h * u^1.65) for seamless asphalt entry & crisp launch lip!
+        activeRampHeight = (ramp.height ?? 3.0) * Math.pow(rampFrac, 1.65);
         state.onRamp = true;
+        state.rampSlopePitch = -clamp(0.06 + rampFrac * 0.24, 0.06, 0.30);
         // Launch into ballistic flight off the upper lip when carrying racing speed!
-        if (rampFrac >= 0.78 && Math.abs(state.speed) > 16) {
+        if (rampFrac >= 0.72 && Math.abs(state.speed) > 16) {
           const speedScale = clamp(Math.abs(state.speed) / config.maxSpeed, 0.58, 1.25);
           state.airborne = true;
           state.airTime = 0;
@@ -578,7 +580,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   const targetPitch = state.airborne
     ? clamp(-state.vy * 0.022, -0.28, 0.24)
     : state.onRamp
-      ? -0.22
+      ? (state.rampSlopePitch ?? -0.22)
       : state.braking
         ? 0.055
         : state.boostActive
