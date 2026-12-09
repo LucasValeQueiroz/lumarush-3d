@@ -6,37 +6,37 @@
 export const CAR_PRESETS = {
   titanium: {
     id: 'titanium',
-    name: 'Prata Titânio GT',
+    name: 'Luma701 Prata Titânio',
     primaryColor: '#9ca3af',
     accentColor: '#facc15',
   },
   cobalt: {
     id: 'cobalt',
-    name: 'Relâmpago Azul',
+    name: 'Luma701 Relâmpago Azul',
     primaryColor: '#2563eb',
     accentColor: '#fbbf24',
   },
   coral: {
     id: 'coral',
-    name: 'Estrela Coral',
+    name: 'Luma701 Estrela Coral',
     primaryColor: '#ff5c77',
     accentColor: '#fef08a',
   },
   emerald: {
     id: 'emerald',
-    name: 'Turbo Esmeralda',
+    name: 'Luma701 Turbo Esmeralda',
     primaryColor: '#10b981',
     accentColor: '#facc15',
   },
   sunburst: {
     id: 'sunburst',
-    name: 'Raio Dourado',
+    name: 'Luma701 Raio Dourado',
     primaryColor: '#f59e0b',
     accentColor: '#1d4ed8',
   },
   violet: {
     id: 'violet',
-    name: 'Cometa Roxo',
+    name: 'Luma701 Cometa Roxo',
     primaryColor: '#8b5cf6',
     accentColor: '#38bdf8',
   },

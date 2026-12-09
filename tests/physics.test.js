@@ -547,3 +547,24 @@ test('off-track car below an elevated viaduct is blocked by retaining wall (cann
     'off-track car must stay outside elevated viaduct wall',
   );
 });
+
+test('exiting off-track on the elevated alpine bridge triggers real gravity free-fall (never drives in mid-air)', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const bridgeSample = track.samples.find((s) => s.y > 10);
+  assert.ok(bridgeSample, 'Sunny Valley must have an elevated bridge >10m high');
+  const car = createCarState(track, { startT: bridgeSample.t, lateralOffset: track.halfWidth + 5.0 });
+  car.offTrack = true;
+  car.airborne = false;
+  car.y = bridgeSample.y;
+  car.vy = 0;
+  car.vx = bridgeSample.tx * 25;
+  car.vz = bridgeSample.tz * 25;
+  car.speed = 25;
+
+  const startY = car.y;
+  for (let i = 0; i < 20; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  assert.equal(car.airborne, true, 'car exiting off elevated bridge must immediately enter gravity free-fall');
+  assert.ok(car.y < startY - 1.2, `car must fall under gravity (startY=${startY.toFixed(2)}, now=${car.y.toFixed(2)})`);
+});

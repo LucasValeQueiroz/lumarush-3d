@@ -603,24 +603,33 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     }
   }
 
+  const offTrackGroundY = -0.29;
+  const groundSupportY = state.offTrack ? offTrackGroundY : roadSurfaceY + activeRampHeight;
+
+  // Driving off an elevated bridge/viaduct while offTrack triggers true gravity free-fall!
+  if (state.offTrack && !state.airborne && state.y > offTrackGroundY + 0.55) {
+    state.airborne = true;
+    state.airTime = 0;
+  }
+
   if (state.airborne) {
     if (!launchedThisStep) {
       state.vy -= 30.0 * safeDt; // Crisp arcade-Forza gravity
       state.y += state.vy * safeDt;
       state.airTime += safeDt;
     }
-    if (state.y <= roadSurfaceY && state.vy <= 0) {
+    if (state.y <= groundSupportY && state.vy <= 0) {
       const landingImpact = Math.abs(state.vy);
-      state.y = roadSurfaceY;
+      state.y = groundSupportY;
       state.vy = 0;
       state.airborne = false;
       state.lastJumpAirTime = state.airTime;
       // Inject real vertical landing impulse into spring-damper suspension!
       state.suspensionVel -= clamp(landingImpact * 0.38, 1.0, 6.4);
-      if (landingImpact >= 9.0) {
+      if (landingImpact >= 9.0 && !state.offTrack) {
         state.bottomOutSparks = Math.max(state.bottomOutSparks || 0, 0.32);
       }
-      if (state.airTime >= 0.4) {
+      if (state.airTime >= 0.4 && !state.offTrack) {
         state.justLandedJump = true;
         // Stunt Landing Nitro Bonus!
         state.boostTimer = Math.max(state.boostTimer || 0, 1.15);
@@ -629,9 +638,8 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       }
       state.airTime = 0;
     }
-  } else {
-    const targetGroundY = roadSurfaceY + activeRampHeight;
-    state.y += (targetGroundY - state.y) * Math.min(1, 22 * safeDt);
+  } else if (!state.offTrack) {
+    state.y += (groundSupportY - state.y) * Math.min(1, 22 * safeDt);
   }
 
   const curbLimit = track.halfWidth - config.carHalfWidth * 0.65;
@@ -681,7 +689,6 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   state.justBrokeGuardrail = null;
   state.justAutoRestored = false;
 
-  const offTrackGroundY = -0.29;
   if (state.offTrack) {
     // Free off-road driving in the open alpine valley with grass rolling drag,
     // uneven suspension bounce & auto-restore countdown!
