@@ -669,10 +669,12 @@ export function createCarMesh(options = {}) {
 
     if (carState.wrecked) {
       root.rotation.y = carState.heading + (carState.wreckSpinY || 0);
+      bodyGroup.position.y = 0;
       bodyGroup.rotation.x = carState.wreckSpinX || 0;
       bodyGroup.rotation.z = carState.wreckSpinZ || 0;
     } else {
       root.rotation.y = carState.heading + (carState.driftAngle || 0);
+      bodyGroup.position.y = carState.suspensionOffset || 0;
       bodyGroup.rotation.z = carState.chassisRoll;
       bodyGroup.rotation.x = carState.chassisPitch;
     }

@@ -890,8 +890,10 @@ function renderLoop(now) {
         takedownBannerTimer = 1.6;
       }
       if (carState.justLandedJump) {
+        audio.playImpact(0.58);
         audio.playMiniTurbo();
-        gamepadManager.rumble(0, 0.75, 0.65, 210);
+        cameraChase.triggerImpactPunch(0.52);
+        gamepadManager.rumble(0, 0.8, 0.7, 230);
         takedownBanner.textContent = `🚀 SALTO RADICAL! ${carState.lastJumpAirTime.toFixed(1)}s NO AR • +NITRO!`;
         takedownBanner.classList.remove('hidden');
         takedownBannerTimer = 1.8;
