@@ -4,6 +4,7 @@ import {
   CAR_PRESETS,
   GRAPHICS_PRESETS,
   DIFFICULTY_PRESETS,
+  WEATHER_PRESETS,
   DEFAULT_SETTINGS,
   normalizeSettings,
   loadSettings,
@@ -34,6 +35,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     carPreset: 'coral',
     graphics: 'ultra',
     difficulty: 'kids',
+    weather: 'rain',
     players: 2,
     gameMode: 'arcade',
     playerName: 'Marcelo',
@@ -48,6 +50,10 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
   assert.ok(CAR_PRESETS[loaded.carPreset]);
   assert.ok(GRAPHICS_PRESETS[loaded.graphics]);
   assert.ok(DIFFICULTY_PRESETS[loaded.difficulty]);
+  assert.ok(WEATHER_PRESETS[loaded.weather]);
+  assert.ok(WEATHER_PRESETS.rain.gripFactor < WEATHER_PRESETS.sunny.gripFactor);
+  assert.equal(WEATHER_PRESETS.rain.rain, true);
+  assert.equal(WEATHER_PRESETS.sunset.rain, false);
 });
 
 test('graphics presets scale monotonically from potato ("Tá Liso") up to ultra Forza', () => {

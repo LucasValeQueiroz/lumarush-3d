@@ -483,10 +483,11 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   vForward = oldVx * fx + oldVz * fz;
   vLateral = oldVx * rx + oldVz * rz;
 
-  // Choose lateral grip based on surface (off-road grass vs asphalt) & drift state
+  // Choose lateral grip based on surface (off-road grass vs asphalt), weather wetness & drift state
+  const gripMult = config.weatherGripFactor ?? 1.0;
   let lateralGrip = state.offTrack && !state.airborne
-    ? config.offRoadLateralGrip
-    : config.normalLateralGrip;
+    ? config.offRoadLateralGrip * gripMult
+    : config.normalLateralGrip * gripMult;
   if (handbrake && vForward >= config.driftMinSpeed * 0.7) {
     lateralGrip = config.handbrakeLateralGrip;
   } else if (state.drifting) {
