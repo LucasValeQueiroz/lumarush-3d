@@ -10,12 +10,16 @@ import {
   computeRaceStandings,
 } from '../src/core/ai.js';
 
-test('createBotRacers spawns 3 distinct rivals ahead on the starting grid', () => {
+test('createBotRacers spawns 11 named friend rivals ahead on the starting grid (12-car grid)', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
   const bots = createBotRacers(track);
   const player = createCarState(track);
 
-  assert.equal(bots.length, 3);
+  assert.equal(bots.length, 11);
+  const names = bots.map((b) => b.name);
+  for (const expected of ['Marcelo', 'Igor', 'Vitor', 'Bernardo', 'Isac', 'Breno', 'Davi', 'João', 'Arthur', 'Henrique', 'Túlio']) {
+    assert.ok(names.includes(expected), `roster should include ${expected}`);
+  }
   assert.ok(player.progress > 0.9 && player.crossedStart === false, 'player must start before the start/finish line');
   for (const bot of bots) {
     assert.ok(bot.progress > player.progress && bot.progress < 1.0, 'bots should line up ahead of player but still before the start/finish line');
@@ -25,10 +29,10 @@ test('createBotRacers spawns 3 distinct rivals ahead on the starting grid', () =
 
   // Crossing the start/finish line at launch must mark crossedStart=true without prematurely incrementing lap
   for (let i = 0; i < 100; i++) {
-    stepBotRacer(bots[2], player, track, 1 / 60, 'normal');
+    stepBotRacer(bots[0], player, track, 1 / 60, 'normal');
   }
-  assert.equal(bots[2].crossedStart, true, 'lead bot should cross start/finish line cleanly on launch');
-  assert.equal(bots[2].lap, 1, 'crossing start line at launch must stay on lap 1');
+  assert.equal(bots[0].crossedStart, true, 'lead bot should cross start/finish line cleanly on launch');
+  assert.equal(bots[0].lap, 1, 'crossing start line at launch must stay on lap 1');
 });
 
 test('stepBotRacer advances rivals along track and respects difficulty presets', () => {
@@ -52,9 +56,9 @@ test('computeRaceStandings ranks player accurately against bots', () => {
   const player = createCarState(track);
   const bots = createBotRacers(track);
 
-  // At start line, player is behind all 3 bots (4th)
+  // At start line, player (Lucas) is behind all 11 friends (12th)
   let standings = computeRaceStandings(player, bots);
-  assert.equal(standings.playerRank, 4);
+  assert.equal(standings.playerRank, 12);
 
   // Advance player to lap 2 -> should be 1st
   player.lap = 2;
@@ -122,7 +126,7 @@ test('2-player Split-Screen standings and P1 vs P2 elastic bump work cleanly', (
   p2.progress = 0.3;
   const standings = computeRaceStandings(p1, bots, p2);
   assert.equal(standings.player2Rank, 1);
-  assert.equal(standings.entries.length, 5);
+  assert.equal(standings.entries.length, 13);
 
   p1.x = p2.x + 0.4;
   p1.z = p2.z;

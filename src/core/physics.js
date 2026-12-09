@@ -60,9 +60,9 @@ export function speedToKmh(speed) {
 }
 
 export function createCarState(track, options = {}) {
-  // Default grid slot sits cleanly BEFORE the start/finish line (t = 0) so the
-  // player lines up behind rivals facing the F1 start gantry & checkered line.
-  const startT = options.startT ?? 0.96;
+  // Default grid slot (P12 center) sits cleanly BEFORE the start/finish line (t = 0)
+  // behind all 11 friends so the full 12-car grid faces the F1 gantry & start lights.
+  const startT = options.startT ?? 0.944;
   const lateralOffset = options.lateralOffset ?? 0;
   const startFrame = sampleTrackAt(track, startT);
 

@@ -17,6 +17,8 @@ export const CAR_VISUAL_SCALE = 1.70;
 export function createCarMesh(options = {}) {
   const primaryColor = options.primaryColor ?? '#9ca3af';
   const accentColor = options.accentColor ?? '#facc15';
+  const driverName = options.driverName ?? null;
+  const isRival = Boolean(options.isRival);
 
   const root = new THREE.Group();
   root.scale.setScalar(CAR_VISUAL_SCALE);
@@ -96,6 +98,13 @@ export function createCarMesh(options = {}) {
   aoPlane.position.set(0, 0.025, 0);
   root.add(aoPlane);
 
+  // Floating motorsport driver nameplate above rival cars (friends grid!)
+  if (driverName) {
+    const badgeSprite = createDriverNameSprite(driverName, primaryColor);
+    badgeSprite.position.set(0, 2.32, 0);
+    root.add(badgeSprite);
+  }
+
   // 1. Sculpted multi-station parametric lofted GT Coupe body shell
   const bodyGeo = buildLoftedGtBodyGeometry();
   const sculptedBody = new THREE.Mesh(bodyGeo, paintMat);
@@ -116,8 +125,8 @@ export function createCarMesh(options = {}) {
 
   // 2. Curved wrap-around Pixar Windshield with live animated expressive eyes
   const eyesCanvas = document.createElement('canvas');
-  eyesCanvas.width = 512;
-  eyesCanvas.height = 192;
+  eyesCanvas.width = isRival ? 256 : 512;
+  eyesCanvas.height = isRival ? 96 : 192;
   let currentBodyHex = primaryColor;
   const computeLidPalette = (hex) => {
     const base = new THREE.Color(hex);
@@ -1241,6 +1250,50 @@ function createLumairamCrestTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function createDriverNameSprite(name, accentHex = '#38bdf8') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 72;
+  const ctx = canvas.getContext('2d');
+
+  // Sleek translucent motorsport pill
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+  ctx.beginPath();
+  ctx.roundRect(8, 10, 240, 52, 26);
+  ctx.fill();
+
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(8, 10, 240, 52, 26);
+  ctx.stroke();
+
+  // Team color indicator dot
+  ctx.fillStyle = accentHex;
+  ctx.beginPath();
+  ctx.arc(36, 36, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp bold driver name
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 28px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, 140, 37);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.35, 0.66, 1);
+  return sprite;
 }
 
 function createContactShadowTexture() {
