@@ -129,6 +129,20 @@ export function createLanServer(options = {}) {
     }
   }
 
+  function broadcastAll(obj) {
+    const frame = encodeWsText(JSON.stringify(obj));
+    for (const client of clients.values()) {
+      if (!client.socket.destroyed) {
+        client.socket.write(frame);
+      }
+    }
+  }
+
+  function broadcastLobbyUpdate() {
+    const players = Array.from(clients.keys()).map((pid, idx) => ({ id: pid, slot: idx }));
+    broadcastAll({ type: 'lobby_update', count: players.length, players });
+  }
+
   const server = http.createServer((req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
 
@@ -207,6 +221,7 @@ export function createLanServer(options = {}) {
       }
     }
     socket.write(encodeWsText(JSON.stringify({ type: 'welcome', id, peers: existingPeers })));
+    broadcastLobbyUpdate();
 
     let recvBuf = Buffer.alloc(0);
     socket.on('data', (chunk) => {
@@ -226,6 +241,22 @@ export function createLanServer(options = {}) {
               const entry = clients.get(id);
               if (entry) entry.state = parsed;
               broadcast(id, { ...parsed, type: 'peer_state', id });
+            } else if (parsed && parsed.type === 'lobby_start') {
+              // Build staggered pre-line starting grid for every connected LAN player
+              const ids = Array.from(clients.keys());
+              const grid = {};
+              ids.forEach((pid, idx) => {
+                grid[pid] = {
+                  startT: Math.min(0.992, 0.956 + idx * 0.008),
+                  lateralOffset: ids.length === 1 ? 0 : idx % 2 === 0 ? -4.5 : 4.5,
+                };
+              });
+              broadcastAll({
+                type: 'race_start',
+                initiatedBy: id,
+                startAt: Date.now() + 250,
+                grid,
+              });
             }
           } catch {
             // Ignore malformed JSON frames
@@ -237,6 +268,7 @@ export function createLanServer(options = {}) {
     const cleanup = () => {
       if (clients.delete(id)) {
         broadcast(id, { type: 'peer_leave', id });
+        broadcastLobbyUpdate();
       }
     };
     socket.on('close', cleanup);

@@ -8,6 +8,7 @@ export function createLanClient(callbacks = {}) {
   const onStatus = callbacks.onStatus ?? (() => {});
   const onPeerState = callbacks.onPeerState ?? (() => {});
   const onPeerLeave = callbacks.onPeerLeave ?? (() => {});
+  const onRaceStart = callbacks.onRaceStart ?? (() => {});
 
   let ws = null;
   let connected = false;
@@ -54,6 +55,11 @@ export function createLanClient(callbacks = {}) {
             peerIds.delete(msg.id);
             onPeerLeave(msg.id);
             onStatus({ connected: true, lanInfo, peerCount: peerIds.size });
+          } else if (msg.type === 'lobby_update' && typeof msg.count === 'number') {
+            onStatus({ connected: true, lanInfo, peerCount: Math.max(0, msg.count - 1) });
+          } else if (msg.type === 'race_start') {
+            const myGrid = (msg.grid && myId && msg.grid[myId]) || null;
+            onRaceStart({ ...msg, myId, myGrid });
           }
         } catch {
           // Ignore invalid peer packets
@@ -87,11 +93,22 @@ export function createLanClient(callbacks = {}) {
         chassisRoll: Math.round(carState.chassisRoll * 100) / 100,
         braking: Boolean(carState.braking),
         boostActive: Boolean(carState.boostActive),
+        lap: carState.lap ?? 1,
+        progress: Math.round((carState.progress ?? 0) * 10000) / 10000,
+        crossedStart: Boolean(carState.crossedStart),
+        finished: Boolean(carState.finished),
+        finishTime: carState.finishTime ?? null,
         carPreset,
       }),
     );
   }
 
+  function requestLanRaceStart() {
+    if (!connected || !ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: 'lobby_start' }));
+    return true;
+  }
+
   init();
-  return { sendState, isConnected: () => connected };
+  return { sendState, requestLanRaceStart, isConnected: () => connected, getMyId: () => myId };
 }
