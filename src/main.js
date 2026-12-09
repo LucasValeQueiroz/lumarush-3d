@@ -831,6 +831,13 @@ function renderLoop(now) {
         carFx.triggerBackfire(carState);
       }
 
+      if (carState.justLandedJump) {
+        audio.playMiniTurbo();
+        gamepadManager.rumble(0, 0.75, 0.65, 210);
+        takedownBanner.textContent = `🚀 SALTO RADICAL! ${carState.lastJumpAirTime.toFixed(1)}s NO AR • +NITRO!`;
+        takedownBanner.classList.remove('hidden');
+        takedownBannerTimer = 1.8;
+      }
       if (carState.boostActive && !prevBoostActive) {
         audio.playMiniTurbo();
         gamepadManager.rumble(0, 0.55, 0.85, 220);
@@ -879,6 +886,7 @@ function renderLoop(now) {
           totalLaps: carState.totalLaps,
           justLaunched: pendingLaunchCallout,
           justBoosted,
+          justLandedJump: Boolean(carState.justLandedJump),
           takedownName: lastTakedownRivalName,
         });
         pendingLaunchCallout = false;

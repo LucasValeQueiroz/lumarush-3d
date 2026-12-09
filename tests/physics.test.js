@@ -253,3 +253,29 @@ test('hitting the right barrier ricochets the car back toward the center instead
     `car should rebound cleanly without flinging too far (hit=${hitOffset.toFixed(2)}, after=${afterOffset.toFixed(2)}, dist=${reboundDist.toFixed(2)})`,
   );
 });
+
+test('driving over a 3D jump ramp launches car airborne and awards Stunt Landing Nitro', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const ramp = track.jumpRamps[0];
+  const approachT = (ramp.t - 0.015 + 1) % 1;
+  const car = createCarState(track, { startT: approachT, lateralOffset: ramp.lateralOffset });
+  car.speed = 55;
+
+  let peakHeight = 0;
+  let becameAirborne = false;
+  let landedWithBonus = false;
+
+  for (let i = 0; i < 160; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+    if (car.airborne) becameAirborne = true;
+    if (car.y > peakHeight) peakHeight = car.y;
+    if (car.justLandedJump && car.boostActive) {
+      landedWithBonus = true;
+      break;
+    }
+  }
+
+  assert.equal(becameAirborne, true, 'car should launch airborne off the jump ramp lip');
+  assert.ok(peakHeight > 4.0, `car should soar above ramp crest (>4m), got ${peakHeight.toFixed(2)}m`);
+  assert.equal(landedWithBonus, true, 'landing a big jump should award Stunt Landing Nitro');
+});

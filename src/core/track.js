@@ -12,22 +12,27 @@ export const SUNNY_VALLEY_TRACK = {
   laps: 3,
   samplesPerSegment: 30,
   boostPads: [
-    { t: 0.085, lateralOffset: -6.5, length: 0.015, halfWidth: 3.0 },
-    { t: 0.42, lateralOffset: 0, length: 0.015, halfWidth: 3.0 },
-    { t: 0.78, lateralOffset: 6.5, length: 0.015, halfWidth: 3.0 },
+    { t: 0.048, lateralOffset: -6.5, length: 0.014, halfWidth: 3.0 },
+    { t: 0.36, lateralOffset: 0, length: 0.014, halfWidth: 3.0 },
+    { t: 0.72, lateralOffset: 6.5, length: 0.014, halfWidth: 3.0 },
+  ],
+  jumpRamps: [
+    { t: 0.072, lateralOffset: 0, lengthMeters: 17, halfWidth: 4.5, height: 3.0, launchVy: 16.5 },
+    { t: 0.44, lateralOffset: -2.2, lengthMeters: 18, halfWidth: 4.5, height: 3.3, launchVy: 17.5 },
+    { t: 0.81, lateralOffset: 2.0, lengthMeters: 17, halfWidth: 4.5, height: 3.1, launchVy: 16.8 },
   ],
   controlPoints: [
     { x: 0, y: 0, z: 0 },
-    { x: 0, y: 0, z: 98 },
-    { x: 38, y: 2.2, z: 178 },
-    { x: 124, y: 4.0, z: 204 },
-    { x: 208, y: 2.5, z: 158 },
-    { x: 232, y: 0.5, z: 72 },
-    { x: 184, y: 0, z: -12 },
-    { x: 202, y: 1.8, z: -102 },
-    { x: 140, y: 3.0, z: -168 },
-    { x: 50, y: 1.2, z: -150 },
-    { x: 4, y: 0, z: -86 },
+    { x: 0, y: 0, z: 108 },
+    { x: 40, y: 2.4, z: 188 },
+    { x: 132, y: 4.6, z: 214 },
+    { x: 224, y: 3.2, z: 166 },
+    { x: 268, y: 5.4, z: 74 },
+    { x: 204, y: 1.0, z: -8 },
+    { x: 242, y: 4.2, z: -112 },
+    { x: 156, y: 3.4, z: -182 },
+    { x: 54, y: 1.4, z: -158 },
+    { x: 4, y: 0, z: -92 },
   ],
 };
 
@@ -138,6 +143,7 @@ export function createTrack(definition = SUNNY_VALLEY_TRACK) {
     totalLength,
     samples,
     boostPads: Array.isArray(definition.boostPads) ? definition.boostPads : [],
+    jumpRamps: Array.isArray(definition.jumpRamps) ? definition.jumpRamps : [],
   };
 }
 
