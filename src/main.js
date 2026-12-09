@@ -615,6 +615,9 @@ function renderLoop(now) {
         audio.playCountdownBeep(true);
         setTimeout(() => countdownBanner.classList.add('hidden'), 550);
       }
+      carMesh.syncFromState(carState, true);
+      if (split) carMeshP2.syncFromState(carStateP2, true);
+      bots.forEach((b, i) => botMeshes[i].syncFromState(b));
       updateWorld(frameDt, carState.x, carState.z);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       if (split) cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
@@ -672,6 +675,9 @@ function renderLoop(now) {
         carMeshP2.root.visible = false;
       }
 
+      bots.forEach((b, i) => botMeshes[i].syncFromState(b));
+      carMesh.syncFromState(carState, true);
+      if (split) carMeshP2.syncFromState(carStateP2, true);
       bots.forEach((b, i) => botMeshes[i].syncFromState(b));
       updateWorld(frameDt, carState.x, carState.z);
       const { gear, rpm } = computeGearAndRpm(carState.speed, DEFAULT_CAR_CONFIG.maxSpeed);
@@ -802,6 +808,7 @@ function renderLoop(now) {
       }
     }
   } else {
+    carMesh.syncFromState(carState, true);
     updateWorld(frameDt, carState.x, carState.z);
     if (!carState.finished) {
       cameraChase.updateShowroomOrbit(carState, frameDt);
