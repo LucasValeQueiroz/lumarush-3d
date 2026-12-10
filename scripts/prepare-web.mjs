@@ -14,7 +14,7 @@ const FILES_TO_COPY = [
   'sw.js',
 ];
 
-const DIRS_TO_COPY = ['src', 'assets'];
+const DIRS_TO_COPY = ['src', 'assets', 'vendor'];
 
 function copyDirFiltered(src, dest, excludeRelPaths = new Set()) {
   fs.mkdirSync(dest, { recursive: true });

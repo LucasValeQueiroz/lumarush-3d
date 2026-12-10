@@ -10,7 +10,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
  */
 
 const MODEL_URL = './assets/models/gt911-draco.glb';
-const DRACO_DECODER_PATH = 'https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/';
+const DRACO_DECODER_PATH = './vendor/three/addons/libs/draco/gltf/';
 
 let cachedTemplatePromise = null;
 
