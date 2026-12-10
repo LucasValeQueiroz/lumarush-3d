@@ -724,6 +724,41 @@ export function createCarMesh(options = {}) {
   }
   bodyGroup.add(headlightGroup);
 
+  // Real Three.js Dynamic Environment-Interacting Lights (Hero car only — zero FPS cost on 11 AI rivals!):
+  // 1) Dual Front SpotLights casting real light pools onto asphalt, guardrails, signs, trees & rivals
+  // 2) Rear PointLight projecting red brake glow or crisp white reverse glow onto wet asphalt behind the car
+  // 3) Front & Rear Amber PointLights splashing real turn-signal/hazard glow onto curbs & barriers
+  const envSpotLights = [];
+  let envRearLight = null;
+  let envFrontBlinkerLight = null;
+  let envRearBlinkerLight = null;
+  if (!isRival) {
+    for (const hx of [-0.66, 0.66]) {
+      const spot = new THREE.SpotLight('#e0f2fe', 0, 76, 0.45, 0.58, 1.45);
+      spot.position.set(hx, 0.72, 1.98);
+      spot.castShadow = false;
+      // Keep visible = true & drive intensity = 0 when off to avoid mid-race Three.js shader recompiles!
+      const target = new THREE.Object3D();
+      target.position.set(hx * 1.45, -0.9, 24);
+      bodyGroup.add(target);
+      spot.target = target;
+      bodyGroup.add(spot);
+      envSpotLights.push({ spot, target, hx });
+    }
+
+    envRearLight = new THREE.PointLight('#ff142c', 0, 18, 1.55);
+    envRearLight.position.set(0, 0.86, -2.55);
+    bodyGroup.add(envRearLight);
+
+    envFrontBlinkerLight = new THREE.PointLight('#ff9500', 0, 13, 1.6);
+    envFrontBlinkerLight.position.set(0, 0.65, 2.35);
+    bodyGroup.add(envFrontBlinkerLight);
+
+    envRearBlinkerLight = new THREE.PointLight('#ff9500', 0, 13, 1.6);
+    envRearBlinkerLight.position.set(0, 0.78, -2.45);
+    bodyGroup.add(envRearBlinkerLight);
+  }
+
   let glbLightZones = null;
   let glbTailMaterials = [];
   let glbFrontLightMaterials = [];
@@ -734,7 +769,7 @@ export function createCarMesh(options = {}) {
   let lastHeadlightColor = '#e0f2fe';
   let lastLightSnap = null;
 
-  function applyLightState(snap, colorHex = lastHeadlightColor) {
+  function applyLightState(snap, colorHex = lastHeadlightColor, envRig = null) {
     if (!snap) return;
     lastLightSnap = snap;
     const hlLevel = snap.headlightLevel ?? 0;
@@ -748,6 +783,45 @@ export function createCarMesh(options = {}) {
       const scaleXY = hlLevel >= 2 ? 1.15 : 1.0;
       for (const b of headlightBeams) {
         b.scale.set(scaleXY, scaleXY, scaleZ);
+      }
+    }
+
+    // Drive real Three.js environment-interacting SpotLights & PointLights (intensity = 0 when off -> zero shader stutter!)
+    if (envRig) {
+      const hl = envRig.headlights;
+      const hlOn = Boolean(hl && hl.active);
+      for (const { spot, target, hx } of envSpotLights) {
+        spot.intensity = hlOn ? hl.intensity : 0;
+        if (hlOn) {
+          spot.color.set(hl.color);
+          spot.distance = hl.distance;
+          spot.angle = hl.angle;
+          spot.penumbra = hl.penumbra;
+          target.position.set(hx * 1.45, hl.targetY, hl.targetZ);
+        }
+      }
+      if (envRearLight) {
+        const rr = envRig.rear;
+        const rrOn = Boolean(rr && rr.active);
+        envRearLight.intensity = rrOn ? rr.intensity : 0;
+        if (rrOn) {
+          envRearLight.color.set(rr.color);
+          envRearLight.distance = rr.distance;
+        }
+      }
+      if (envFrontBlinkerLight && envRearBlinkerLight) {
+        const bl = envRig.blinker;
+        const blOn = Boolean(bl && bl.active);
+        envFrontBlinkerLight.intensity = blOn ? bl.intensity : 0;
+        envRearBlinkerLight.intensity = blOn ? bl.intensity : 0;
+        if (blOn) {
+          envFrontBlinkerLight.color.set(bl.color);
+          envFrontBlinkerLight.distance = bl.distance;
+          envFrontBlinkerLight.position.x = bl.offsetX;
+          envRearBlinkerLight.color.set(bl.color);
+          envRearBlinkerLight.distance = bl.distance;
+          envRearBlinkerLight.position.x = bl.offsetX;
+        }
       }
     }
 
