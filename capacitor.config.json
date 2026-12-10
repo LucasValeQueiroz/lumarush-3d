@@ -1,0 +1,13 @@
+{
+  "appId": "com.lumairam.lumarush3d",
+  "appName": "LumaRush 3D",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0f172a",
+    "webContentsDebuggingEnabled": false
+  }
+}
