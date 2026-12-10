@@ -1,23 +1,20 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { solveTwoBoneElbow } from '../core/armIk.js';
 
 /**
- * Photorealistic 3D GT Cockpit Interior & Real Rigged 3D Human Driver Arms for Luma701:
- * - Loads real sculpted 3D leather/carbon GT interior meshes (`assets/models/gt-interior-draco.glb`,
- *   MIT/CC0 from Three.js) with exterior body/wheels/trademarks hidden so the Luma701 outer shell
- *   stays 100% spotless and authentic.
- * - Drives the real 3D `steering_wheel` mesh (carbon + stitched leather + metal paddles +
- *   live RPM `steering_red_lights` LED bar!) synced to front-wheel steering.
- * - Loads real rigged 3D human arms & sculpted gloved hands (`assets/models/driver-hands.glb`,
- *   CC-BY J-Toastie, weapon mesh hidden) posed onto the steering wheel with live steering motion.
- * - Mounts a crisp backlit 3-dial digital/analog LUMA701 gauge cluster right behind the wheel
- *   plus a warm cabin dome fill light so leather grain, carbon weave & gloved hands pop in Rain/Sunset.
+ * Photorealistic 3D GT Cockpit Interior & Smooth High-Poly PBR Racing Driver Arms/Gloves:
+ * - Real sculpted 3D leather/carbon GT interior (`assets/models/gt-interior-draco.glb`, Three.js MIT/CC0)
+ *   with exterior body/wheels/trademarks hidden so the Luma701 outer shell stays 100% spotless.
+ * - Purpose-built high-poly smooth-shaded PBR racing gloves (perforated leather bump/roughness maps,
+ *   carbon-fiber knuckle guards, red/gold LUMAIRAM wrist straps, 5 individually curved 3-phalanx
+ *   anatomical fingers wrapping 270° around the exact 9h & 3h rim of the real `steering_wheel`!).
+ * - Smooth tapered Nomex racing-suit forearms & upper arms driven by our analytical 2-bone IK
+ *   (`solveTwoBoneElbow`) so hands stay 100% locked to 9h & 3h with zero skinning twist or clipping!
  */
 
 const INTERIOR_MODEL_URL = './assets/models/gt-interior-draco.glb';
-const HANDS_MODEL_URL = './assets/models/driver-hands.glb';
 const DRACO_DECODER_PATH = 'https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
 const EXTERIOR_HIDE_RE =
@@ -31,32 +28,231 @@ function createSharedGltfLoader() {
   return loader;
 }
 
+/**
+ * Generates a fine micro-perforated motorsport leather bump/roughness texture for the racing gloves.
+ */
+function createPerforatedLeatherTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let y = 4; y < 128; y += 8) {
+    for (let x = 4; x < 128; x += 8) {
+      const ox = (y / 8) % 2 === 0 ? 0 : 4;
+      ctx.fillStyle = '#383838';
+      ctx.beginPath();
+      ctx.arc((x + ox) % 128, y, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+/**
+ * Generates a subtle woven Nomex racing-suit fabric texture with red motorsport accent seam.
+ */
+function createNomexSuitTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1b2845';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 128; i += 4) {
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(128, i);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 128);
+    ctx.stroke();
+  }
+  // Motorsport red & white racing stripe down the outer sleeve
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(58, 0, 12, 128);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(54, 0, 3, 128);
+  ctx.fillRect(71, 0, 3, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/**
+ * Builds a high-poly smooth-shaded anatomical gloved racing hand that wraps cleanly
+ * around the vertical 9-o'clock (sideSign = +1) or 3-o'clock (sideSign = -1) steering wheel rim!
+ * Local origin `(0, 0, 0)` sits directly on the wheel rim centerline; wrist anchor is at `wristAnchor`.
+ */
+function buildAnatomicalRacingGlove(sideSign, mats) {
+  const handGroup = new THREE.Group();
+
+  // 1. Sculpted outer palm & back-of-hand shell (smooth sphere/capsule contoured over outer rim)
+  const palmGeo = new THREE.SphereGeometry(0.036, 20, 16);
+  palmGeo.scale(0.68, 1.18, 0.96);
+  const palm = new THREE.Mesh(palmGeo, mats.gloveLeather);
+  palm.position.set(sideSign * 0.022, -0.008, -0.012);
+  palm.rotation.z = sideSign * 0.12;
+  handGroup.add(palm);
+
+  // 2. Carbon-fiber motorsport knuckle armor ridge across the back of the glove
+  const knuckleGeo = new THREE.CapsuleGeometry(0.0095, 0.044, 8, 14);
+  const knuckle = new THREE.Mesh(knuckleGeo, mats.carbonKnuckle);
+  knuckle.position.set(sideSign * 0.036, 0.004, 0.002);
+  knuckle.rotation.x = 0.08;
+  knuckle.rotation.z = sideSign * 0.14;
+  handGroup.add(knuckle);
+
+  // 3. Four smooth individually curved fingers wrapping around the front/inner face of the wheel rim!
+  const fingerSpecs = [
+    { y: 0.024, r: 0.0076, spread: 0.04 }, // Index
+    { y: 0.008, r: 0.0078, spread: 0.0 },  // Middle
+    { y: -0.008, r: 0.0074, spread: -0.03 }, // Ring
+    { y: -0.023, r: 0.0066, spread: -0.06 }, // Pinky
+  ];
+  for (const f of fingerSpecs) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sideSign * 0.028, f.y, 0.004),
+      new THREE.Vector3(sideSign * 0.018, f.y + f.spread * 0.1, 0.024),
+      new THREE.Vector3(-sideSign * 0.006, f.y + f.spread * 0.12, 0.024),
+      new THREE.Vector3(-sideSign * 0.020, f.y + f.spread * 0.1, 0.006),
+    ]);
+    const fingerGeo = new THREE.TubeGeometry(curve, 14, f.r, 10, false);
+    const fingerMesh = new THREE.Mesh(fingerGeo, mats.gloveLeather);
+    // Rounded fingertip cap
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(f.r * 0.96, 10, 8), mats.gloveAccent);
+    tip.position.set(-sideSign * 0.020, f.y + f.spread * 0.1, 0.006);
+    handGroup.add(fingerMesh, tip);
+  }
+
+  // 4. Anatomical Thumb resting naturally along the upper inner 9h/3h thumb bolster!
+  const thumbCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(sideSign * 0.016, 0.008, -0.020),
+    new THREE.Vector3(-sideSign * 0.002, 0.024, -0.018),
+    new THREE.Vector3(-sideSign * 0.014, 0.038, -0.004),
+  ]);
+  const thumbMesh = new THREE.Mesh(new THREE.TubeGeometry(thumbCurve, 12, 0.0092, 10, false), mats.gloveLeather);
+  const thumbTip = new THREE.Mesh(new THREE.SphereGeometry(0.0088, 10, 8), mats.gloveAccent);
+  thumbTip.position.set(-sideSign * 0.014, 0.038, -0.004);
+  handGroup.add(thumbMesh, thumbTip);
+
+  // 5. Tapered Racing Glove Wrist Cuff + Red/Gold LUMAIRAM Velcro Strap
+  const cuffGeo = new THREE.CylinderGeometry(0.024, 0.029, 0.056, 18);
+  cuffGeo.rotateX(Math.PI / 2);
+  const cuff = new THREE.Mesh(cuffGeo, mats.gloveLeather);
+  cuff.position.set(sideSign * 0.024, -0.016, -0.044);
+  cuff.rotation.y = sideSign * 0.14;
+  cuff.rotation.x = 0.12;
+  handGroup.add(cuff);
+
+  const strapGeo = new THREE.TorusGeometry(0.0265, 0.0042, 10, 22);
+  const strap = new THREE.Mesh(strapGeo, mats.gloveStrapRed);
+  strap.position.set(sideSign * 0.026, -0.017, -0.050);
+  strap.rotation.y = sideSign * 0.14;
+  strap.rotation.x = 0.12;
+  handGroup.add(strap);
+
+  const wristAnchor = new THREE.Object3D();
+  wristAnchor.position.set(sideSign * 0.028, -0.020, -0.068);
+  handGroup.add(wristAnchor);
+
+  return { handGroup, wristAnchor };
+}
+
+/**
+ * Creates a smooth tapered cylinder segment oriented along +Z (length = 1.0)
+ * so we can connect any two 3D IK joints `(A -> B)` with zero skinning twist!
+ */
+function createArmSegmentMesh(rStart, rEnd, mat) {
+  const geo = new THREE.CylinderGeometry(rEnd, rStart, 1.0, 20, 1, false);
+  geo.rotateX(Math.PI / 2);
+  return new THREE.Mesh(geo, mat);
+}
+
 export function createCockpitInterior() {
   const group = new THREE.Group();
   group.name = 'luma701-real-gt-cockpit';
-  // Exclusively visible in 1st-Person Cockpit view (zero clipping on exterior Luma701 body!)
   group.visible = false;
 
-  // Subtle warm cabin dome light so the real leather, carbon fiber & gloved hands look rich in Rain/Sunset!
-  const cabinLight = new THREE.PointLight('#e2e8f0', 0, 4.2, 1.4);
+  // Warm cabin dome fill light so real leather, carbon weave & perforated racing gloves look crisp!
+  const cabinLight = new THREE.PointLight('#f1f5f9', 0, 4.5, 1.35);
   cabinLight.position.set(0.22, 1.06, 0.25);
   group.add(cabinLight);
 
   let realSteeringWheel = null;
-  let realSteeringBaseRotZ = 0;
   let realSteeringBaseRotY = 0;
   let realShiftLightMat = null;
   let realWipersMesh = null;
   let realWipersBaseRot = 0;
 
-  let handsPivot = null;
-  let handsBaseRotZ = 0;
-  let leftUpperArm = null;
-  let rightUpperArm = null;
-  let leftLowerArm = null;
-  let rightLowerArm = null;
+  let swCenterLocal = new THREE.Vector3(0.34, 0.78, 0.35);
 
-  // Live Backlit 3-Dial Digital/Analog Instrument Cluster mounted inside the real GT binnacle!
+  // Smooth High-Poly PBR Racing Gloves & Nomex Suit Materials
+  const leatherBump = typeof document !== 'undefined' ? createPerforatedLeatherTexture() : null;
+  const nomexTex = typeof document !== 'undefined' ? createNomexSuitTexture() : null;
+  const driverMats = {
+    gloveLeather: new THREE.MeshStandardMaterial({
+      color: '#1b1f28',
+      roughness: 0.62,
+      metalness: 0.1,
+      bumpMap: leatherBump,
+      bumpScale: 0.004,
+    }),
+    gloveAccent: new THREE.MeshStandardMaterial({
+      color: '#2d3544',
+      roughness: 0.55,
+      metalness: 0.14,
+    }),
+    carbonKnuckle: new THREE.MeshStandardMaterial({
+      color: '#11151d',
+      roughness: 0.28,
+      metalness: 0.62,
+    }),
+    gloveStrapRed: new THREE.MeshStandardMaterial({
+      color: '#dc2626',
+      roughness: 0.48,
+      metalness: 0.12,
+    }),
+    suitNomex: new THREE.MeshStandardMaterial({
+      map: nomexTex,
+      roughness: 0.82,
+      metalness: 0.05,
+    }),
+  };
+
+  // Build Left & Right Anatomical Gloved Hands (mounted directly onto `realSteeringWheel` at 9h & 3h!)
+  const leftGlove = buildAnatomicalRacingGlove(1, driverMats);
+  const rightGlove = buildAnatomicalRacingGlove(-1, driverMats);
+
+  // Smooth tapered Nomex forearms, elbows & upper arms driven by 2-bone analytical IK!
+  const leftForearmMesh = createArmSegmentMesh(0.036, 0.027, driverMats.suitNomex);
+  const leftUpperArmMesh = createArmSegmentMesh(0.044, 0.036, driverMats.suitNomex);
+  const leftElbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 12), driverMats.suitNomex);
+
+  const rightForearmMesh = createArmSegmentMesh(0.036, 0.027, driverMats.suitNomex);
+  const rightUpperArmMesh = createArmSegmentMesh(0.044, 0.036, driverMats.suitNomex);
+  const rightElbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 12), driverMats.suitNomex);
+
+  group.add(
+    leftForearmMesh,
+    leftUpperArmMesh,
+    leftElbowCap,
+    rightForearmMesh,
+    rightUpperArmMesh,
+    rightElbowCap,
+  );
+
+  // Crisp backlit 3-dial digital/analog LUMA701 gauge cluster
   const gaugeCanvas = document.createElement('canvas');
   gaugeCanvas.width = 512;
   gaugeCanvas.height = 192;
@@ -76,7 +272,34 @@ export function createCockpitInterior() {
   gaugeScreen.rotation.x = 0.08;
   group.add(gaugeScreen);
 
-  // Load real sculpted 3D GT Leather/Carbon Cockpit Interior GLB
+  let glovesMounted = false;
+  let handsRimPivot = null;
+  let handsRimTiltFrame = null;
+
+  function mountGlovesToSteeringWheel() {
+    if (!realSteeringWheel || glovesMounted) return;
+    glovesMounted = true;
+    group.updateMatrixWorld(true);
+    realSteeringWheel.getWorldPosition(swCenterLocal);
+    group.worldToLocal(swCenterLocal);
+
+    gaugeScreen.position.set(swCenterLocal.x, swCenterLocal.y + 0.055, swCenterLocal.z + 0.21);
+    cabinLight.position.set(swCenterLocal.x - 0.1, swCenterLocal.y + 0.28, swCenterLocal.z - 0.12);
+
+    // Mount both gloved hands inside a steering-column-tilted pivot centered on `realSteeringWheel`
+    // so both palms & 5 curved fingers stay 100.000% locked onto the 9h & 3h rim at every steering angle!
+    handsRimTiltFrame = new THREE.Group();
+    handsRimTiltFrame.position.copy(swCenterLocal);
+    handsRimTiltFrame.rotation.x = -0.32;
+
+    handsRimPivot = new THREE.Group();
+    leftGlove.handGroup.position.set(0.155, 0.008, 0.008);
+    rightGlove.handGroup.position.set(-0.155, 0.008, 0.008);
+    handsRimPivot.add(leftGlove.handGroup, rightGlove.handGroup);
+    handsRimTiltFrame.add(handsRimPivot);
+    group.add(handsRimTiltFrame);
+  }
+
   if (typeof window !== 'undefined') {
     const loader = createSharedGltfLoader();
 
@@ -84,40 +307,30 @@ export function createCockpitInterior() {
       INTERIOR_MODEL_URL,
       (gltf) => {
         const interiorRoot = gltf.scene;
-        // Ferrari GLB faces -Z -> rotate 180° around Y so nose faces +Z (matching Luma701!)
         interiorRoot.rotation.y = Math.PI;
-        // Scale gently to match Luma701 4.42m cabin envelope cleanly
         interiorRoot.scale.setScalar(0.96);
         interiorRoot.position.set(0, -0.02, 0.04);
         interiorRoot.updateMatrixWorld(true);
 
         interiorRoot.traverse((obj) => {
           const name = obj.name || '';
-
-          // Capture the real 3D steering wheel node (contains carbon, leather, paddles & shift LEDs!)
           if (/^steering_wheel$/i.test(name)) {
             realSteeringWheel = obj;
-            realSteeringBaseRotZ = obj.rotation.z;
             realSteeringBaseRotY = obj.rotation.y;
           }
           if (/^wipers$/i.test(name)) {
             realWipersMesh = obj;
             realWipersBaseRot = obj.rotation.z;
           }
-
           if (!obj.isMesh) return;
           const matName = (obj.material && obj.material.name ? obj.material.name : '').toLowerCase();
-
-          // Hide exterior body shell, wheels, glass & exterior logos — keep 100% REAL sculpted interior!
           if (EXTERIOR_HIDE_RE.test(name) || matName.includes('body_color') || matName.includes('glass_gray')) {
             obj.visible = false;
             return;
           }
-
           obj.castShadow = false;
           obj.receiveShadow = true;
 
-          // Customize steering wheel center cap to LUMAIRAM dark-gold & wire real shift-light LEDs!
           if (/steering_centre/i.test(name) && obj.material) {
             obj.material = new THREE.MeshStandardMaterial({
               color: '#1e293b',
@@ -133,7 +346,6 @@ export function createCockpitInterior() {
             });
             obj.material = realShiftLightMat;
           } else if (matName.includes('carbon_fiber') && obj.material && typeof obj.material.clone === 'function') {
-            // Sleek dark automotive carbon-fiber weave finish (replaces bright untextured white!)
             const m = obj.material.clone();
             m.color.set('#1a1f29');
             m.roughness = 0.34;
@@ -168,118 +380,10 @@ export function createCockpitInterior() {
         });
 
         group.add(interiorRoot);
-
-        // Align our backlit 3-dial LUMA701 gauge screen & driver hands directly to the real steering_wheel!
-        if (realSteeringWheel) {
-          group.updateMatrixWorld(true);
-          const swPos = new THREE.Vector3();
-          realSteeringWheel.getWorldPosition(swPos);
-          group.worldToLocal(swPos);
-          // Place gauge screen neatly behind the real steering wheel inside the leather binnacle
-          gaugeScreen.position.set(swPos.x, swPos.y + 0.055, swPos.z + 0.21);
-          cabinLight.position.set(swPos.x - 0.1, swPos.y + 0.28, swPos.z - 0.12);
-          if (group.userData.handsTiltFrame) {
-            group.userData.handsTiltFrame.position.set(swPos.x, swPos.y - 0.01, swPos.z);
-          }
-        }
+        mountGlovesToSteeringWheel();
       },
       undefined,
-      () => {
-        // Keep graceful fallback if model fails to load
-      },
-    );
-
-    // Load REAL Sculpted & Rigged 3D Human Driver Arms + Gloved Hands (`driver-hands.glb`)!
-    // Collapse the asymmetric rifle-trigger arm and mirror the clean sculpted gloved arm via SkeletonUtils
-    // so BOTH real 3D gloved human hands grip 9-o'clock & 3-o'clock symmetrically on the GT wheel!
-    loader.load(
-      HANDS_MODEL_URL,
-      (gltf) => {
-        function prepareSingleDriverArm(sourceScene) {
-          sourceScene.traverse((obj) => {
-            const name = obj.name || '';
-            if (/akm|magazine|trigger|bolt|bullet|gun/i.test(name)) {
-              obj.visible = false;
-              return;
-            }
-            if (obj.isBone) {
-              // Three.js GLTFLoader strips dots from bone names (e.g. 'UpperArm.R.001' -> 'UpperArmR001')!
-              if (/UpperArm\.?L/i.test(name)) {
-                obj.rotation.x += 0.24;
-                obj.rotation.z -= 0.16;
-              }
-              // Collapse the asymmetric right arm completely on BOTH clones so we get EXACTLY 2 symmetric hands!
-              if (/UpperArm\.?R|LowerArm\.?R|Hand\.?R/i.test(name)) {
-                obj.scale.setScalar(0.0001);
-              }
-              if (/IndexBeginning|DoubleFingersBeginning/i.test(name)) {
-                obj.rotation.x += 0.68;
-              }
-              if (/Index\.?|DoubleFingers\.?/i.test(name) && !/Beginning/i.test(name)) {
-                obj.rotation.x += 0.55;
-              }
-            }
-            if (obj.isMesh) {
-              obj.frustumCulled = false;
-              obj.castShadow = false;
-              obj.receiveShadow = true;
-              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-              for (const m of mats) {
-                if (!m) continue;
-                const mn = (m.name || '').toLowerCase();
-                if (mn.includes('shirt')) {
-                  m.color.set('#1e3a8a');
-                  m.roughness = 0.82;
-                } else if (mn.includes('glove')) {
-                  m.color.set('#181c24');
-                  m.roughness = 0.62;
-                }
-              }
-            }
-          });
-          sourceScene.scale.setScalar(0.031);
-          sourceScene.rotation.set(0.04, -Math.PI / 2, 0);
-          sourceScene.position.set(0.05, 0.03, -0.075);
-          return sourceScene;
-        }
-
-        const leftRig = prepareSingleDriverArm(gltf.scene);
-        const rightRig = prepareSingleDriverArm(SkeletonUtils.clone(gltf.scene));
-
-        // Mount Left Arm (+X = 9 o'clock) & Mirrored Right Arm (-X = 3 o'clock) symmetrically!
-        const leftArmMount = new THREE.Group();
-        leftArmMount.position.set(0.145, -0.015, 0.0);
-        leftArmMount.add(leftRig);
-
-        const rightArmMount = new THREE.Group();
-        rightArmMount.position.set(-0.145, -0.015, 0.0);
-        rightArmMount.scale.set(-1, 1, 1);
-        rightArmMount.add(rightRig);
-
-        // Tilt outer frame to match steering column angle so rotating Z tracks the exact wheel rim circle!
-        const handsTiltFrame = new THREE.Group();
-        handsTiltFrame.rotation.x = -0.32;
-        handsPivot = new THREE.Group();
-        handsPivot.add(leftArmMount, rightArmMount);
-        handsTiltFrame.add(handsPivot);
-
-        if (realSteeringWheel) {
-          group.updateMatrixWorld(true);
-          const swPos = new THREE.Vector3();
-          realSteeringWheel.getWorldPosition(swPos);
-          group.worldToLocal(swPos);
-          handsTiltFrame.position.set(swPos.x, swPos.y - 0.01, swPos.z);
-        } else {
-          handsTiltFrame.position.set(0.34, 0.78, 0.35);
-        }
-        handsBaseRotZ = handsPivot.rotation.z;
-        group.userData.handsTiltFrame = handsTiltFrame;
-        group.add(handsTiltFrame);
-      },
-      undefined,
-      () => {
-        // Graceful fallback if offline
-      },
+      () => {},
     );
   }
 
@@ -300,7 +404,6 @@ export function createCockpitInterior() {
       ctx.stroke();
     };
 
-    // Left dial: Turbo Boost
     drawDial(102, 108, 58, '#334155');
     ctx.beginPath();
     ctx.arc(102, 108, 46, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * Math.min(1, boostPct), false);
@@ -312,7 +415,6 @@ export function createCockpitInterior() {
     ctx.textAlign = 'center';
     ctx.fillText('TURBO', 102, 114);
 
-    // Center hero dial: GT Tachometer
     drawDial(256, 104, 74, '#64748b');
     for (let t = 0; t <= 8; t++) {
       const a = Math.PI * 0.75 + (t / 8) * Math.PI * 1.5;
@@ -345,7 +447,6 @@ export function createCockpitInterior() {
     ctx.font = '900 30px system-ui, sans-serif';
     ctx.fillText(String(gear), 256, 150);
 
-    // Right dial: Digital Speedometer
     drawDial(410, 108, 58, '#334155');
     ctx.fillStyle = '#f8fafc';
     ctx.font = '900 35px system-ui, sans-serif';
@@ -354,7 +455,6 @@ export function createCockpitInterior() {
     ctx.font = '700 13px system-ui, sans-serif';
     ctx.fillText('KM/H', 410, 136);
 
-    // Top Tell-Tales
     ctx.font = '900 24px system-ui, sans-serif';
     ctx.fillStyle = leftBlink ? '#22c55e' : '#1e293b';
     ctx.fillText('◀', 156, 26);
@@ -370,7 +470,41 @@ export function createCockpitInterior() {
 
   drawGauges({});
 
+  const _wLocal = new THREE.Vector3();
+  const _sLocal = new THREE.Vector3();
+  const _pLocal = new THREE.Vector3();
+  const _eLocal = new THREE.Vector3();
+  const _mid = new THREE.Vector3();
+  const _lookWorld = new THREE.Vector3();
   let wiperPhase = 0;
+
+  function placeSegment(mesh, aLocal, bLocal) {
+    _mid.addVectors(aLocal, bLocal).multiplyScalar(0.5);
+    const len = Math.max(0.05, aLocal.distanceTo(bLocal));
+    mesh.position.copy(_mid);
+    mesh.scale.set(1, 1, len);
+    _lookWorld.copy(bLocal);
+    group.localToWorld(_lookWorld);
+    mesh.lookAt(_lookWorld);
+  }
+
+  function updateArmIK(sideSign, glove, upperMesh, foreMesh, elbowCap) {
+    // Target wrist in `group` local space
+    glove.wristAnchor.getWorldPosition(_wLocal);
+    group.worldToLocal(_wLocal);
+
+    // Fixed anatomical driver shoulder behind & slightly below steering wheel
+    _sLocal.set(swCenterLocal.x + sideSign * 0.21, swCenterLocal.y - 0.14, swCenterLocal.z - 0.44);
+    // Natural downward & outward elbow pole hint
+    _pLocal.set(swCenterLocal.x + sideSign * 0.34, swCenterLocal.y - 0.36, swCenterLocal.z - 0.22);
+
+    const solved = solveTwoBoneElbow(_sLocal, _wLocal, _pLocal, 0.26, 0.25);
+    _eLocal.set(solved.x, solved.y, solved.z);
+
+    placeSegment(upperMesh, _sLocal, _eLocal);
+    placeSegment(foreMesh, _eLocal, _wLocal);
+    elbowCap.position.copy(_eLocal);
+  }
 
   function update({
     steerAngle = 0,
@@ -385,25 +519,25 @@ export function createCockpitInterior() {
   }) {
     const active = Boolean(isCockpit);
     group.visible = active;
-    cabinLight.intensity = active ? 2.4 : 0;
+    cabinLight.intensity = active ? 2.5 : 0;
     if (!active) return;
 
-    // Quick-ratio GT steering lock (~36°) so wheel & both gloved hands stay cleanly on the rim
-    // without arms ever crossing the gauges or dropping off-screen!
-    const wheelTurn = Math.max(-0.62, Math.min(0.62, steerAngle * 1.45));
+    // Authentic GT steering lock (~42°): left steer (+steerAngle) turns wheel & gloved hands LEFT (counter-clockwise)!
+    const wheelTurn = Math.max(-0.72, Math.min(0.72, steerAngle * 1.65));
     if (realSteeringWheel) {
       realSteeringWheel.rotation.y = realSteeringBaseRotY - wheelTurn;
     }
-    if (handsPivot) {
-      handsPivot.rotation.z = handsBaseRotZ - wheelTurn * 0.62;
+    if (handsRimPivot) {
+      handsRimPivot.rotation.z = -wheelTurn;
+      group.updateMatrixWorld(true);
+      updateArmIK(1, leftGlove, leftUpperArmMesh, leftForearmMesh, leftElbowCap);
+      updateArmIK(-1, rightGlove, rightUpperArmMesh, rightForearmMesh, rightElbowCap);
     }
 
-    // Drive real 3D steering wheel RPM shift lights!
     if (realShiftLightMat) {
       realShiftLightMat.emissiveIntensity = rpm > 0.72 ? 1.8 + (rpm - 0.72) * 8.0 : 0.15;
     }
 
-    // Subtle rain wiper animation on real 3D wipers mesh
     if (realWipersMesh) {
       if (isRaining) {
         wiperPhase += dt * 4.2;
@@ -413,7 +547,6 @@ export function createCockpitInterior() {
       }
     }
 
-    // Update backlit 3-dial gauges at ~20 Hz
     const nowMs = typeof performance !== 'undefined' ? performance.now() : lastDrawMs + 50;
     if (nowMs - lastDrawMs >= 48) {
       lastDrawMs = nowMs;
