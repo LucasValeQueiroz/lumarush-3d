@@ -724,6 +724,7 @@ export function createCarMesh(options = {}) {
   }
   bodyGroup.add(headlightGroup);
 
+  let glbLightZones = null;
   let glbTailMaterials = [];
   let glbFrontLightMaterials = [];
   let glbWheelSpins = [];
@@ -731,11 +732,120 @@ export function createCarMesh(options = {}) {
   let glbSetAccent = null;
   let lastHeadlightOpacity = 0;
   let lastHeadlightColor = '#e0f2fe';
+  let lastLightSnap = null;
+
+  function applyLightState(snap, colorHex = lastHeadlightColor) {
+    if (!snap) return;
+    lastLightSnap = snap;
+    const hlLevel = snap.headlightLevel ?? 0;
+    const active = hlLevel > 0;
+    headlightGroup.visible = active;
+    if (active) {
+      const coneOpacity = hlLevel >= 2 ? 0.54 : Math.max(0.32, lastHeadlightOpacity || 0.36);
+      beamMat.uniforms.uOpacity.value = coneOpacity;
+      beamMat.uniforms.uColor.value.set(hlLevel >= 2 ? '#ffffff' : colorHex);
+      const scaleZ = hlLevel >= 2 ? 1.38 : 1.0;
+      const scaleXY = hlLevel >= 2 ? 1.15 : 1.0;
+      for (const b of headlightBeams) {
+        b.scale.set(scaleXY, scaleXY, scaleZ);
+      }
+    }
+
+    if (!glbLightZones) return;
+
+    // 1. Front Oval Projector Headlights (LED White: Off / Low / High Beam)
+    const hlColor = hlLevel >= 2 ? '#ffffff' : colorHex;
+    const hlIntensity = hlLevel >= 2 ? 5.6 : hlLevel === 1 ? 3.2 : 0.35;
+    for (const fm of glbLightZones.headlights) {
+      fm.emissive.set(hlColor);
+      fm.emissiveIntensity = hlIntensity;
+    }
+
+    // 2. Front Bumper LED DRL & Left/Right Amber Turn Signals
+    for (const m of glbLightZones.frontLeftTurn) {
+      if (snap.leftBlink) {
+        m.emissive.set('#ff9500');
+        m.emissiveIntensity = 5.8;
+      } else if (snap.leftSignalActive) {
+        m.emissive.set('#451a03');
+        m.emissiveIntensity = 0.12;
+      } else {
+        m.emissive.set('#f1f5f9');
+        m.emissiveIntensity = 1.35;
+      }
+    }
+    for (const m of glbLightZones.frontRightTurn) {
+      if (snap.rightBlink) {
+        m.emissive.set('#ff9500');
+        m.emissiveIntensity = 5.8;
+      } else if (snap.rightSignalActive) {
+        m.emissive.set('#451a03');
+        m.emissiveIntensity = 0.12;
+      } else {
+        m.emissive.set('#f1f5f9');
+        m.emissiveIntensity = 1.35;
+      }
+    }
+
+    // 3. Rear Brake / Tail Lights + Full-Width Center Light Bar
+    const brakeLvl = snap.brakeLevel ?? 0;
+    const brakeColor = brakeLvl >= 2 ? '#ff001e' : brakeLvl === 1 ? '#ff0a24' : '#ff1128';
+    const brakeIntensity = brakeLvl >= 2 ? 6.2 : brakeLvl === 1 ? 4.6 : active ? 1.45 : 0.85;
+    for (const m of glbLightZones.rearBrake) {
+      m.emissive.set(brakeColor);
+      m.emissiveIntensity = brakeIntensity;
+    }
+    for (const m of glbLightZones.rearCenterBrake) {
+      m.emissive.set(brakeColor);
+      m.emissiveIntensity = brakeLvl > 0 ? 5.4 : active ? 1.2 : 0.75;
+    }
+
+    // 4. Rear Outer Amber Turn Signals (Left & Right)
+    for (const m of glbLightZones.rearLeftTurn) {
+      if (snap.leftBlink) {
+        m.emissive.set('#ff9500');
+        m.emissiveIntensity = 6.0;
+      } else if (snap.leftSignalActive) {
+        m.emissive.set('#2a0e05');
+        m.emissiveIntensity = 0.1;
+      } else {
+        m.emissive.set(brakeColor);
+        m.emissiveIntensity = brakeLvl > 0 ? 4.4 : active ? 1.2 : 0.75;
+      }
+    }
+    for (const m of glbLightZones.rearRightTurn) {
+      if (snap.rightBlink) {
+        m.emissive.set('#ff9500');
+        m.emissiveIntensity = 6.0;
+      } else if (snap.rightSignalActive) {
+        m.emissive.set('#2a0e05');
+        m.emissiveIntensity = 0.1;
+      } else {
+        m.emissive.set(brakeColor);
+        m.emissiveIntensity = brakeLvl > 0 ? 4.4 : active ? 1.2 : 0.75;
+      }
+    }
+
+    // 5. Rear Pure White Reverse Lenses (illuminated ONLY when reversing!)
+    for (const m of glbLightZones.rearReverse) {
+      if (snap.reversing) {
+        m.emissive.set('#ffffff');
+        m.emissiveIntensity = 5.8;
+      } else {
+        m.emissive.set('#111111');
+        m.emissiveIntensity = 0.0;
+      }
+    }
+  }
 
   function setHeadlights(opacity = 0, colorHex = '#e0f2fe') {
     lastHeadlightOpacity = opacity;
     lastHeadlightColor = colorHex;
     const active = opacity > 0.01;
+    if (lastLightSnap) {
+      applyLightState(lastLightSnap, colorHex);
+      return;
+    }
     headlightGroup.visible = active;
     if (active) {
       beamMat.uniforms.uOpacity.value = opacity;
@@ -743,7 +853,7 @@ export function createCarMesh(options = {}) {
     }
     for (const fm of glbFrontLightMaterials) {
       fm.emissive.set(colorHex);
-      fm.emissiveIntensity = active ? 3.2 : 0.65;
+      fm.emissiveIntensity = active ? 3.2 : 0.35;
     }
   }
 
@@ -780,7 +890,7 @@ export function createCarMesh(options = {}) {
       crestTexture: crestTex,
       accentColor,
     })
-      .then(({ group, tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
+      .then(({ group, lightZones = null, tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
         if (isRival) {
           // Keep full high-res GLB + grounded contact AO shadow on rivals, while skipping
           // per-submesh shadow-map casting across 11 AI cars for silky-smooth 12-car FPS!
@@ -789,6 +899,7 @@ export function createCarMesh(options = {}) {
           });
         }
         glbContainer.add(group);
+        glbLightZones = lightZones;
         glbTailMaterials = tailMaterials;
         glbFrontLightMaterials = frontLightMaterials;
         glbWheelSpins = gSpins;
@@ -796,7 +907,11 @@ export function createCarMesh(options = {}) {
         glbSetAccent = setAccent;
         proceduralBodyGroup.visible = false;
         proceduralWheelsGroup.visible = false;
-        setHeadlights(lastHeadlightOpacity, lastHeadlightColor);
+        if (lastLightSnap) {
+          applyLightState(lastLightSnap, lastHeadlightColor);
+        } else {
+          setHeadlights(lastHeadlightOpacity, lastHeadlightColor);
+        }
 
         // Align the 4 incandescent ceramic brake disc glow rings 1:1 inside the real GLB wheel hubs!
         root.updateMatrixWorld(true);
@@ -862,14 +977,18 @@ export function createCarMesh(options = {}) {
     const isReversing = Boolean(carState.reversing);
     const tailIntensity = carState.braking ? 3.6 : carState.boostActive ? 2.2 : 1.15;
     tailMat.emissiveIntensity = tailIntensity;
-    for (const tm of glbTailMaterials) {
-      if (isReversing) {
-        // Drive the actual 3D Luma701 taillight glass white when reversing (100% flush, zero floating boxes!)
-        tm.emissive.set('#f8fafc');
-        tm.emissiveIntensity = 2.6;
-      } else {
-        tm.emissive.set('#ff1e38');
-        tm.emissiveIntensity = carState.braking ? 3.4 : carState.boostActive ? 1.8 : 0.75;
+    // When full interactive lightZones are driven by applyLightState (hero car), skip overwriting them here;
+    // for AI rivals without a manual light controller, keep dynamic brake & reverse lights active automatically!
+    if (!lastLightSnap) {
+      for (const tm of glbTailMaterials) {
+        tm.emissive.set('#ff1128');
+        tm.emissiveIntensity = carState.braking ? 4.6 : carState.boostActive ? 1.8 : 0.9;
+      }
+      if (glbLightZones && glbLightZones.rearReverse) {
+        for (const rm of glbLightZones.rearReverse) {
+          rm.emissive.set(isReversing ? '#ffffff' : '#111111');
+          rm.emissiveIntensity = isReversing ? 5.2 : 0.0;
+        }
       }
     }
 
@@ -940,7 +1059,7 @@ export function createCarMesh(options = {}) {
     eyesTex.needsUpdate = true;
   }
 
-  return { root, syncFromState, setColors, setHeadlights };
+  return { root, syncFromState, setColors, setHeadlights, applyLightState };
 }
 
 /**

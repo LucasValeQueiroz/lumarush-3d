@@ -29,6 +29,14 @@ import {
   getStoryBriefing,
   sanitizePilotName,
 } from './core/storyManager.js';
+import {
+  createVehicleLightsState,
+  toggleLeftTurn,
+  toggleRightTurn,
+  toggleHazard,
+  cycleHeadlights,
+  stepVehicleLights,
+} from './core/vehicleLights.js';
 import { createGameScene } from './render/scene.js';
 import { buildTrackMesh } from './render/trackMesh.js';
 import { createCarMesh } from './render/carMesh.js';
@@ -111,6 +119,10 @@ const uiSubtitleEl = document.getElementById('ui-subtitle');
 const selectedCarNameEl = document.getElementById('selected-car-name');
 const selectedGraphicsLabelEl = document.getElementById('selected-graphics-label');
 const selectedResolutionLabelEl = document.getElementById('selected-resolution-label');
+const hudIndLeftEl = document.getElementById('hud-ind-left');
+const hudIndRightEl = document.getElementById('hud-ind-right');
+const hudIndHeadlightEl = document.getElementById('hud-ind-headlight');
+const vehicleLights = createVehicleLightsState();
 const pilotNameRow = document.getElementById('pilot-name-row');
 const pilotNameInput = document.getElementById('pilot-name-input');
 const playersRow = document.getElementById('players-row');
@@ -483,6 +495,21 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyH') {
     audio.setHorn(true);
+  }
+  if (!e.repeat && document.activeElement !== pilotNameInput) {
+    if (e.code === 'KeyQ') {
+      audio.unlock();
+      toggleLeftTurn(vehicleLights);
+    } else if (e.code === 'KeyE') {
+      audio.unlock();
+      toggleRightTurn(vehicleLights);
+    } else if (e.code === 'KeyX') {
+      audio.unlock();
+      toggleHazard(vehicleLights);
+    } else if (e.code === 'KeyL') {
+      audio.unlock();
+      cycleHeadlights(vehicleLights);
+    }
   }
   if (introPlaying && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) {
     voiceIntro.stop();
@@ -1136,8 +1163,44 @@ function renderLoop(now) {
       posValueEl.textContent = `${playerRank}º / ${totalRacers}`;
       speedValueEl.textContent = String(kmh);
       if (gearBadgeEl) {
-        gearBadgeEl.textContent = String(gear);
-        gearBadgeEl.classList.toggle('redline', rpm > 0.88);
+        gearBadgeEl.textContent = carState.reversing ? 'R' : String(gear);
+        gearBadgeEl.classList.toggle('redline', !carState.reversing && rpm > 0.88);
+      }
+
+      // Step Luma701 full interactive automotive lighting (Headlights L, Turn Signals Q/E, Hazards X, Brake & Reverse!)
+      const lightSnap = stepVehicleLights(vehicleLights, {
+        dt: frameDt,
+        steerInput: carState.steerInput || 0,
+        weatherId: settings.weather || 'sunny',
+        braking: Boolean(carState.braking),
+        hardBraking: Boolean(carState.hardBraking),
+        reversing: Boolean(carState.reversing),
+      });
+      const hlTint = settings.weather === 'sunset' ? '#fef3c7' : '#e0f2fe';
+      carMesh.applyLightState?.(lightSnap, hlTint);
+      if (lightSnap.relayTick) {
+        audio.playBlinkerRelay?.(lightSnap.relayTick === 'tick');
+      }
+      if (hudIndLeftEl) {
+        hudIndLeftEl.style.opacity = lightSnap.leftBlink ? '1' : '0.2';
+        hudIndLeftEl.style.textShadow = lightSnap.leftBlink ? '0 0 10px #22c55e' : 'none';
+      }
+      if (hudIndRightEl) {
+        hudIndRightEl.style.opacity = lightSnap.rightBlink ? '1' : '0.2';
+        hudIndRightEl.style.textShadow = lightSnap.rightBlink ? '0 0 10px #22c55e' : 'none';
+      }
+      if (hudIndHeadlightEl) {
+        const hlLabel =
+          lightSnap.headlightLevel >= 2
+            ? '🔦 ALTO'
+            : lightSnap.headlightLevel === 1
+              ? '💡 BAIXO'
+              : lightSnap.headlightMode === 'off'
+                ? '💡 OFF'
+                : '💡 AUTO';
+        hudIndHeadlightEl.textContent = hlLabel;
+        hudIndHeadlightEl.style.opacity = lightSnap.headlightLevel > 0 ? '1' : '0.36';
+        hudIndHeadlightEl.style.color = lightSnap.headlightLevel >= 2 ? '#60a5fa' : '#38bdf8';
       }
       if (rpmFillEl) {
         rpmFillEl.style.width = `${Math.round(rpm * 100)}%`;

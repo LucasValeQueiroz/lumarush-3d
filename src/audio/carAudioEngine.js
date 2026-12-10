@@ -893,6 +893,13 @@ export class CarAudioEngine {
     setTimeout(() => this._playTone(783.99, 0.24, 'triangle', 0.34, 1046.5), 110);
   }
 
+  playBlinkerRelay(isTick = true) {
+    // Authentic short mechanical automotive flasher relay "tick... tock..."
+    if (!this.ready || this.muted || !this.ctx || !this.masterGain) return;
+    const freq = isTick ? 1180 : 860;
+    this._playTone(freq, 0.022, 'triangle', 0.14, freq * 0.62);
+  }
+
   playVictoryFanfare() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
