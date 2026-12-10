@@ -36,6 +36,7 @@ import {
   toggleHazard,
   cycleHeadlights,
   stepVehicleLights,
+  computeEnvironmentLightRig,
 } from './core/vehicleLights.js';
 import { createGameScene } from './render/scene.js';
 import { buildTrackMesh } from './render/trackMesh.js';
@@ -1177,7 +1178,12 @@ function renderLoop(now) {
         reversing: Boolean(carState.reversing),
       });
       const hlTint = settings.weather === 'sunset' ? '#fef3c7' : '#e0f2fe';
-      carMesh.applyLightState?.(lightSnap, hlTint);
+      const activeGfx = GRAPHICS_PRESETS[settings.graphics] || GRAPHICS_PRESETS.medium;
+      const envRig = computeEnvironmentLightRig(lightSnap, {
+        weatherId: settings.weather || 'sunny',
+        enabled: Boolean(activeGfx.dynamicCarLights),
+      });
+      carMesh.applyLightState?.(lightSnap, hlTint, envRig);
       if (lightSnap.relayTick) {
         audio.playBlinkerRelay?.(lightSnap.relayTick === 'tick');
       }

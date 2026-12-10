@@ -119,3 +119,85 @@ export function stepVehicleLights(
     relayTick,
   };
 }
+
+/**
+ * Pure deterministic rig parameters for real Three.js environment-interacting lights
+ * (dual front SpotLights + rear Brake/Reverse PointLight + Amber Turn-Signal spill PointLight).
+ */
+export function computeEnvironmentLightRig(lightSnap, { weatherId = 'sunny', enabled = true } = {}) {
+  if (!enabled || !lightSnap) {
+    return {
+      headlights: { active: false, intensity: 0, distance: 0, angle: 0.44, penumbra: 0.58, targetZ: 24, targetY: -0.9, color: '#e0f2fe' },
+      rear: { active: false, intensity: 0, distance: 0, color: '#ff142c' },
+      blinker: { active: false, intensity: 0, distance: 0, offsetX: 0, color: '#ff9500' },
+    };
+  }
+
+  const hlLevel = lightSnap.headlightLevel ?? 0;
+  const isSunset = weatherId === 'sunset';
+  const isRain = weatherId === 'rain';
+  const envBoost = isRain ? 1.18 : isSunset ? 1.08 : 0.85;
+
+  const headlights =
+    hlLevel >= 2
+      ? {
+          active: true,
+          intensity: Math.round(185 * envBoost),
+          distance: 135,
+          angle: 0.56,
+          penumbra: 0.48,
+          targetZ: 42,
+          targetY: -0.35,
+          color: '#ffffff',
+        }
+      : hlLevel === 1
+        ? {
+            active: true,
+            intensity: Math.round(98 * envBoost),
+            distance: 76,
+            angle: 0.45,
+            penumbra: 0.58,
+            targetZ: 24,
+            targetY: -0.9,
+            color: isSunset ? '#fef3c7' : '#e0f2fe',
+          }
+        : {
+            active: false,
+            intensity: 0,
+            distance: 0,
+            angle: 0.45,
+            penumbra: 0.58,
+            targetZ: 24,
+            targetY: -0.9,
+            color: '#e0f2fe',
+          };
+
+  const brakeLvl = lightSnap.brakeLevel ?? 0;
+  let rear = { active: false, intensity: 0, distance: 0, color: '#ff142c' };
+  if (lightSnap.reversing) {
+    rear = { active: true, intensity: Math.round(44 * envBoost), distance: 18, color: '#ffffff' };
+  } else if (brakeLvl >= 2) {
+    rear = { active: true, intensity: Math.round(56 * envBoost), distance: 20, color: '#ff0e24' };
+  } else if (brakeLvl === 1) {
+    rear = { active: true, intensity: Math.round(36 * envBoost), distance: 16, color: '#ff1830' };
+  } else if (hlLevel > 0) {
+    rear = { active: true, intensity: Math.round(10 * envBoost), distance: 9, color: '#ff142c' };
+  }
+
+  const leftOn = Boolean(lightSnap.leftBlink);
+  const rightOn = Boolean(lightSnap.rightBlink);
+  let blinker = { active: false, intensity: 0, distance: 0, offsetX: 0, color: '#ff9500' };
+  if (leftOn || rightOn) {
+    // Driver's LEFT is +X, Driver's RIGHT is -X in car-local space (nose = +Z)
+    const offsetX = leftOn && rightOn ? 0 : leftOn ? 1.15 : -1.15;
+    blinker = {
+      active: true,
+      intensity: Math.round((leftOn && rightOn ? 32 : 24) * envBoost),
+      distance: 13,
+      offsetX,
+      color: '#ff9500',
+    };
+  }
+
+  return { headlights, rear, blinker };
+}

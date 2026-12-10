@@ -7,6 +7,7 @@ import {
   toggleHazard,
   cycleHeadlights,
   stepVehicleLights,
+  computeEnvironmentLightRig,
 } from '../src/core/vehicleLights.js';
 
 test('turn signals blink at 1.5Hz, emit mechanical tick/tock relay events, and auto-cancel after turn', () => {
@@ -67,4 +68,33 @@ test('headlight cycling supports auto (weather-reactive), low beam, high beam, a
 
   assert.equal(cycleHeadlights(lights), 'off');
   assert.equal(stepVehicleLights(lights, { weatherId: 'rain' }).headlightLevel, 0);
+});
+
+test('computeEnvironmentLightRig scales real SpotLight/PointLight intensity for headlights, brake, reverse, and amber turn spill', () => {
+  const lights = createVehicleLightsState();
+  cycleHeadlights(lights); // low
+  cycleHeadlights(lights); // high
+  toggleLeftTurn(lights);
+
+  const highSnap = stepVehicleLights(lights, { dt: 0.05, weatherId: 'rain', hardBraking: true });
+  const rig = computeEnvironmentLightRig(highSnap, { weatherId: 'rain', enabled: true });
+
+  assert.equal(rig.headlights.active, true);
+  assert.ok(rig.headlights.intensity > 180 && rig.headlights.distance >= 120, 'high beam must project long bright SpotLight');
+  assert.equal(rig.rear.active, true);
+  assert.equal(rig.rear.color, '#ff0e24');
+  assert.equal(rig.blinker.active, true);
+  assert.equal(rig.blinker.color, '#ff9500');
+  assert.ok(rig.blinker.offsetX > 0, 'left blinker light spill must sit on driver left (+X)');
+
+  // Reversing turns rear spill pure white
+  const revSnap = stepVehicleLights(lights, { dt: 0.05, weatherId: 'rain', reversing: true });
+  const revRig = computeEnvironmentLightRig(revSnap, { weatherId: 'rain', enabled: true });
+  assert.equal(revRig.rear.color, '#ffffff');
+
+  // Disabled preset (Potato/Low) zeroes all dynamic environment lights
+  const offRig = computeEnvironmentLightRig(highSnap, { weatherId: 'rain', enabled: false });
+  assert.equal(offRig.headlights.active, false);
+  assert.equal(offRig.rear.active, false);
+  assert.equal(offRig.blinker.active, false);
 });
