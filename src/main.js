@@ -715,6 +715,7 @@ function startNewRace(fullIntro = true, gridOverride = null) {
 
 function openSettingsPause() {
   raceActive = false;
+  carMesh.setCockpitView?.(false);
   clearInputs();
   countdownBanner.classList.add('hidden');
   btnStart.textContent = getStrings(settings.language).btnResume;
@@ -728,6 +729,7 @@ function resumeRace() {
   splitDivider.classList.toggle('hidden', !split);
   hudP2Panel.classList.toggle('hidden', !split);
   gameRoot.classList.toggle('split-mode', split);
+  carMesh.setCockpitView?.(cameraChase.getMode() === 'COCKPIT');
   raceActive = true;
   startOverlay.classList.add('hidden');
   hudTop.classList.remove('hud-hidden');
@@ -761,6 +763,8 @@ function enterPhotoMode() {
   if (!raceActive || photoModeActive || introPlaying || storyBriefingActive) return;
   photoModeActive = true;
   raceActive = false;
+  // Always restore spotless exterior Luma701 (Pixar eyes + hide cockpit interior) in 360° Photo Mode!
+  carMesh.setCockpitView?.(false);
   clearInputs();
   audio.update({ active: false });
   photoOrbit.yaw = 0.65;
@@ -786,6 +790,7 @@ function exitPhotoMode() {
   hudTop.classList.remove('hud-hidden');
   hudBottom.classList.remove('hud-hidden');
   touchControlsEl?.classList.remove('hud-hidden');
+  carMesh.setCockpitView?.(cameraChase.getMode() === 'COCKPIT');
   raceActive = true;
 }
 

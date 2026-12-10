@@ -18,7 +18,7 @@ const INTERIOR_MODEL_URL = './assets/models/gt-interior-draco.glb';
 const DRACO_DECODER_PATH = 'https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
 const EXTERIOR_HIDE_RE =
-  /^(body|lights|lights_red|leds|grills|yellow_trim|glass|wheel|rim_|tire|brake|nuts|centre|brakes)/i;
+  /^(body|lights|lights_red|leds|grills|yellow_trim|glass|wheel|rim_|tire|brake|nuts|centre|brakes|metal|chrome|plastic_gray|carbon_fibre_trim|blue)/i;
 
 function createSharedGltfLoader() {
   const loader = new GLTFLoader();

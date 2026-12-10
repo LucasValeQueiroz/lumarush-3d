@@ -607,6 +607,111 @@ export async function instantiateGt911Model({
     group.add(crestMesh);
   }
 
+  // Mount signature Luma701 GT-RS Active Carbon-Fiber Swan-Neck Rear Spoiler!
+  const spoilerWingGroup = new THREE.Group();
+  spoilerWingGroup.name = 'luma701-gt-rs-spoiler';
+
+  const carbonWingMat = new THREE.MeshPhysicalMaterial({
+    color: '#141820',
+    roughness: 0.26,
+    metalness: 0.42,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.12,
+  });
+  const pylonMat = new THREE.MeshStandardMaterial({
+    color: '#1f2430',
+    roughness: 0.34,
+    metalness: 0.84,
+  });
+  const endplateAccentMat = new THREE.MeshStandardMaterial({
+    color: accentColor,
+    roughness: 0.35,
+    metalness: 0.4,
+    emissive: new THREE.Color(accentColor),
+    emissiveIntensity: 0.12,
+  });
+  accentMaterials.push(endplateAccentMat);
+
+  // Dual CNC-machined Swan-Neck Uprights rising cleanly from the Luma701 rear engine decklid
+  const pylonShape = new THREE.Shape();
+  pylonShape.moveTo(0, 0);
+  pylonShape.lineTo(0.16, 0);
+  pylonShape.quadraticCurveTo(0.12, 0.14, 0.04, 0.24);
+  pylonShape.lineTo(-0.08, 0.26);
+  pylonShape.lineTo(-0.10, 0.21);
+  pylonShape.quadraticCurveTo(0.0, 0.17, 0.03, 0.08);
+  pylonShape.closePath();
+  const pylonGeo = new THREE.ExtrudeGeometry(pylonShape, {
+    depth: 0.024,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+  });
+  pylonGeo.rotateY(Math.PI / 2);
+  for (const sx of [-0.36, 0.36]) {
+    const pylon = new THREE.Mesh(pylonGeo, pylonMat);
+    pylon.position.set(sx - 0.012, 0.85, -1.62);
+    pylon.castShadow = true;
+    spoilerWingGroup.add(pylon);
+  }
+
+  // Active Aero Airfoil Blade Pivot (flattens in Nitro DRS, pitches up as Active Airbrake on hard braking!)
+  const spoilerBladePivot = new THREE.Group();
+  spoilerBladePivot.position.set(0, 1.08, -1.78);
+  spoilerWingGroup.add(spoilerBladePivot);
+
+  // Sculpted NACA-style curved GT-RS airfoil profile
+  const foilShape = new THREE.Shape();
+  foilShape.moveTo(-0.16, 0.012);
+  foilShape.quadraticCurveTo(-0.04, 0.032, 0.14, 0.018);
+  foilShape.lineTo(0.16, 0.002);
+  foilShape.quadraticCurveTo(0.0, -0.016, -0.16, -0.002);
+  foilShape.closePath();
+
+  const wingSpan = 1.62;
+  const wingGeo = new THREE.ExtrudeGeometry(foilShape, {
+    depth: wingSpan,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.008,
+    bevelSegments: 3,
+  });
+  wingGeo.rotateY(Math.PI / 2);
+  wingGeo.translate(-wingSpan * 0.5, 0, 0);
+  const mainWingMesh = new THREE.Mesh(wingGeo, carbonWingMat);
+  mainWingMesh.castShadow = true;
+  mainWingMesh.receiveShadow = true;
+  spoilerBladePivot.add(mainWingMesh);
+
+  // Sculpted aerodynamic GT-RS endplates with matching livery accent racing stripe!
+  const endplateShape = new THREE.Shape();
+  endplateShape.moveTo(-0.20, -0.06);
+  endplateShape.lineTo(0.18, -0.03);
+  endplateShape.lineTo(0.21, 0.05);
+  endplateShape.lineTo(-0.16, 0.075);
+  endplateShape.closePath();
+  const endplateGeo = new THREE.ExtrudeGeometry(endplateShape, {
+    depth: 0.014,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  endplateGeo.rotateY(Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const ep = new THREE.Mesh(endplateGeo, carbonWingMat);
+    ep.position.set(side * (wingSpan * 0.5 + 0.006) - 0.007, 0.0, 0);
+    ep.castShadow = true;
+    spoilerBladePivot.add(ep);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.018, 0.30), endplateAccentMat);
+    stripe.position.set(side * (wingSpan * 0.5 + 0.016), 0.005, 0.01);
+    spoilerBladePivot.add(stripe);
+  }
+
+  group.add(spoilerWingGroup);
+
   // Split combined axle meshes into 4 independent spinning & steering wheels!
   const { wheelSpins, frontPivots } = rigIndependentWheels(group);
 
@@ -614,12 +719,16 @@ export async function instantiateGt911Model({
     group,
     lightZones,
     windshieldMeshes,
+    spoilerBladePivot,
     tailMaterials: [...lightZones.rearBrake, ...lightZones.rearCenterBrake],
     frontLightMaterials: lightZones.headlights,
     wheelSpins,
     frontPivots,
     setAccent: (hex) => {
-      for (const m of accentMaterials) m.color.set(hex);
+      for (const m of accentMaterials) {
+        m.color.set(hex);
+        if (m.emissive) m.emissive.set(hex);
+      }
     },
   };
 }

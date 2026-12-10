@@ -762,6 +762,8 @@ export function createCarMesh(options = {}) {
 
   let glbLightZones = null;
   let glbWindshieldMeshes = [];
+  let glbSpoilerBladePivot = null;
+  let spoilerPitchNow = -0.05;
   let glbTailMaterials = [];
   let glbFrontLightMaterials = [];
   let glbWheelSpins = [];
@@ -992,7 +994,7 @@ export function createCarMesh(options = {}) {
       crestTexture: crestTex,
       accentColor,
     })
-      .then(({ group, lightZones = null, windshieldMeshes = [], tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
+      .then(({ group, lightZones = null, windshieldMeshes = [], spoilerBladePivot = null, tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
         if (isRival) {
           // Keep full high-res GLB + grounded contact AO shadow on rivals, while skipping
           // per-submesh shadow-map casting across 11 AI cars for silky-smooth 12-car FPS!
@@ -1003,6 +1005,7 @@ export function createCarMesh(options = {}) {
         glbContainer.add(group);
         glbLightZones = lightZones;
         glbWindshieldMeshes = windshieldMeshes;
+        glbSpoilerBladePivot = spoilerBladePivot;
         setCockpitView(cockpitViewActive);
         glbTailMaterials = tailMaterials;
         glbFrontLightMaterials = frontLightMaterials;
@@ -1076,6 +1079,19 @@ export function createCarMesh(options = {}) {
     }
     for (const w of glbWheelSpins) {
       w.rotation.x = carState.wheelSpin;
+    }
+
+    // Active Aero Luma701 GT-RS Spoiler: pitches up as Active Airbrake on braking, flattens in Nitro DRS!
+    if (glbSpoilerBladePivot) {
+      const targetWingPitch = carState.hardBraking
+        ? -0.36
+        : carState.braking
+          ? -0.24
+          : carState.boostActive
+            ? 0.06
+            : -0.05;
+      spoilerPitchNow += (targetWingPitch - spoilerPitchNow) * 0.18;
+      glbSpoilerBladePivot.rotation.x = spoilerPitchNow;
     }
 
     const isReversing = Boolean(carState.reversing);
