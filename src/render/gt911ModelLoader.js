@@ -326,8 +326,80 @@ function rigIndependentWheels(group) {
 }
 
 /**
- * Clones and customizes the GT 911 GLB for a single car instance.
- * Returns `{ group, tailMaterials, wheelSpins, frontPivots, setAccent }`.
+ * Splits a GLB mesh (baked into car-local `group` coordinates) into N sub-meshes
+ * based on a per-triangle classifier `(cx, cy, cz, bounds) => bucketKey`, hiding
+ * the original combined mesh and returning `{ [bucketKey]: clonedMaterial }`.
+ */
+function splitLightMeshIntoZones(mesh, group, invGroup, classifyTri) {
+  const toLocal = new THREE.Matrix4().multiplyMatrices(invGroup, mesh.matrixWorld);
+  const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+  src.applyMatrix4(toLocal);
+  src.computeBoundingBox();
+
+  const bounds = src.boundingBox;
+  const pos = src.attributes.position;
+  const norm = src.attributes.normal;
+  const uv = src.attributes.uv;
+  if (!pos) return {};
+
+  const buckets = new Map();
+  for (let i = 0; i < pos.count; i += 3) {
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+    const key = classifyTri(cx, cy, cz, bounds);
+    if (!key) continue;
+
+    let b = buckets.get(key);
+    if (!b) {
+      b = { p: [], n: [], u: [] };
+      buckets.set(key, b);
+    }
+    for (let k = 0; k < 3; k++) {
+      const idx = i + k;
+      b.p.push(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
+      if (norm) b.n.push(norm.getX(idx), norm.getY(idx), norm.getZ(idx));
+      if (uv) b.u.push(uv.getX(idx), uv.getY(idx));
+    }
+  }
+
+  mesh.visible = false;
+  const outMats = {};
+
+  for (const [key, b] of buckets.entries()) {
+    if (b.p.length === 0) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
+    if (b.n.length > 0) {
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
+    } else {
+      g.computeVertexNormals();
+    }
+    if (b.u.length > 0) {
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
+    }
+    const mat = mesh.material && typeof mesh.material.clone === 'function'
+      ? mesh.material.clone()
+      : new THREE.MeshStandardMaterial({ color: '#ffffff' });
+    // Clear baked GLB emissiveMap (which is black over rear taillights!) so dynamic
+    // brake / amber turn / white reverse emissive colors illuminate the real 3D lenses!
+    mat.emissiveMap = null;
+    mat.needsUpdate = true;
+    const subMesh = new THREE.Mesh(g, mat);
+    subMesh.castShadow = false;
+    subMesh.receiveShadow = true;
+    group.add(subMesh);
+    outMats[key] = mat;
+  }
+
+  return outMats;
+}
+
+/**
+ * Clones and customizes the Luma701 GLB for a single car instance.
+ * Splits real GLB light lenses into 8 independent functional zones:
+ * headlights, front L/R DRL + turn signals, rear L/R brake/tail, center brake bar,
+ * rear L/R amber turn signals, and rear white reverse lenses.
  */
 export async function instantiateGt911Model({
   paintMat,
@@ -338,6 +410,7 @@ export async function instantiateGt911Model({
   const template = await loadGt911Template();
   const group = template.clone(true);
   group.updateMatrixWorld(true);
+  const invGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
 
   const plateTex = createLumairamPlateTexture();
   const plateMat = new THREE.MeshStandardMaterial({
@@ -346,12 +419,19 @@ export async function instantiateGt911Model({
     metalness: 0.2,
   });
 
-  const tailMaterials = [];
-  const frontLightMaterials = [];
+  const lightZones = {
+    headlights: [],
+    frontLeftTurn: [],
+    frontRightTurn: [],
+    rearBrake: [],
+    rearCenterBrake: [],
+    rearLeftTurn: [],
+    rearRightTurn: [],
+    rearReverse: [],
+  };
   const accentMaterials = [];
+  const meshesToSplit = [];
   let windshieldApplied = false;
-  const tmpBox = new THREE.Box3();
-  const tmpCenter = new THREE.Vector3();
 
   group.traverse((obj) => {
     if (!obj.isMesh) return;
@@ -389,7 +469,6 @@ export async function instantiateGt911Model({
 
     // 3. Apply Pixar expressive eyes directly onto the real curved GLB windshield!
     if (meshName.includes('windshield')) {
-      // Only map eyes onto the outer/glass windshield mesh (window/glass material)
       if (matName.includes('window') || matName.includes('glass') || !windshieldApplied) {
         applyPlanarFrontUvs(obj);
         obj.material = windshieldMat;
@@ -404,23 +483,33 @@ export async function instantiateGt911Model({
       return;
     }
 
-    // 5. Enhance glass, chrome, lights, and rubber for Forza Ultra clarity
+    // 5. Queue real GLB light assemblies for exact 3D per-zone triangle splitting!
+    if (/bumper_front\.?001_2/i.test(obj.name) || /bumper_front\.?009_0/i.test(obj.name)) {
+      meshesToSplit.push({ obj, kind: 'frontTurn' });
+      return;
+    }
+    if (/plane\.?001_0/i.test(obj.name)) {
+      meshesToSplit.push({ obj, kind: 'rearTail' });
+      return;
+    }
+
+    // 6. Enhance headlights, rear center light bar, glass, and chrome
     if (mat && typeof mat.clone === 'function') {
       const clonedMat = mat.clone();
-      if (matName.includes('lights')) {
-        // Distinguish front headlights (center.z > 0.2) from rear taillights (center.z <= 0.2)
-        // so front projector lenses glow crisp LED WHITE and rear taillights glow RED (or WHITE in reverse)!
-        tmpBox.setFromObject(obj);
-        tmpBox.getCenter(tmpCenter);
-        if (tmpCenter.z > 0.2) {
-          clonedMat.emissive = new THREE.Color('#e0f2fe');
-          clonedMat.emissiveIntensity = 0.65;
-          frontLightMaterials.push(clonedMat);
-        } else {
-          clonedMat.emissive = new THREE.Color('#ff1e38');
-          clonedMat.emissiveIntensity = 0.85;
-          tailMaterials.push(clonedMat);
-        }
+      if (/bumper_front\.?004_1/i.test(obj.name) || matName.includes('lights')) {
+        // Real Front Oval Projector Headlights (pure LED xenon white)
+        clonedMat.emissive = new THREE.Color('#f0f9ff');
+        clonedMat.emissiveIntensity = 0.45;
+        lightZones.headlights.push(clonedMat);
+      } else if (/boot\.?003_0/i.test(obj.name)) {
+        // Real Rear Full-Width Center Light Bar (signature ruby red -> blazing crimson on brake!)
+        clonedMat.emissiveMap = null;
+        clonedMat.metalness = 0.35;
+        clonedMat.roughness = 0.16;
+        clonedMat.emissive = new THREE.Color('#ff1128');
+        clonedMat.emissiveIntensity = 0.95;
+        clonedMat.needsUpdate = true;
+        lightZones.rearCenterBrake.push(clonedMat);
       } else if (matName.includes('window') || matName.includes('glass')) {
         clonedMat.roughness = 0.06;
         clonedMat.metalness = 0.2;
@@ -433,6 +522,69 @@ export async function instantiateGt911Model({
       obj.material = clonedMat;
     }
   });
+
+  // Execute exact triangle splits outside traverse so we don't mutate scene graph while iterating!
+  for (const { obj, kind } of meshesToSplit) {
+    if (kind === 'frontTurn') {
+      // Driver's LEFT is +X, Driver's RIGHT is -X (since nose faces +Z)
+      const mats = splitLightMeshIntoZones(obj, group, invGroup, (cx) => (cx >= 0 ? 'left' : 'right'));
+      if (mats.left) {
+        mats.left.emissive = new THREE.Color('#e2e8f0');
+        mats.left.emissiveIntensity = 1.1;
+        lightZones.frontLeftTurn.push(mats.left);
+      }
+      if (mats.right) {
+        mats.right.emissive = new THREE.Color('#e2e8f0');
+        mats.right.emissiveIntensity = 1.1;
+        lightZones.frontRightTurn.push(mats.right);
+      }
+    } else if (kind === 'rearTail') {
+      // Split real curved rear taillight housings into:
+      // - Outer corner amber turn signals (left/right)
+      // - Lower-inner crisp white reverse lenses
+      // - Main ruby-red brake/tail light clusters
+      const mats = splitLightMeshIntoZones(obj, group, invGroup, (cx, cy, _cz, bounds) => {
+        const maxAbsX = Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x), 0.1);
+        const absX = Math.abs(cx);
+        const midY = bounds.min.y + (bounds.max.y - bounds.min.y) * 0.44;
+        if (absX >= maxAbsX * 0.74) {
+          return cx >= 0 ? 'rearLeftTurn' : 'rearRightTurn';
+        }
+        if (cy < midY && absX < maxAbsX * 0.66) {
+          return 'rearReverse';
+        }
+        return 'rearBrake';
+      });
+      if (mats.rearBrake) {
+        mats.rearBrake.roughness = 0.14;
+        mats.rearBrake.metalness = 0.3;
+        mats.rearBrake.emissive = new THREE.Color('#ff1128');
+        mats.rearBrake.emissiveIntensity = 1.15;
+        lightZones.rearBrake.push(mats.rearBrake);
+      }
+      if (mats.rearLeftTurn) {
+        mats.rearLeftTurn.roughness = 0.14;
+        mats.rearLeftTurn.metalness = 0.3;
+        mats.rearLeftTurn.emissive = new THREE.Color('#ff1128');
+        mats.rearLeftTurn.emissiveIntensity = 0.9;
+        lightZones.rearLeftTurn.push(mats.rearLeftTurn);
+      }
+      if (mats.rearRightTurn) {
+        mats.rearRightTurn.roughness = 0.14;
+        mats.rearRightTurn.metalness = 0.3;
+        mats.rearRightTurn.emissive = new THREE.Color('#ff1128');
+        mats.rearRightTurn.emissiveIntensity = 0.9;
+        lightZones.rearRightTurn.push(mats.rearRightTurn);
+      }
+      if (mats.rearReverse) {
+        mats.rearReverse.roughness = 0.14;
+        mats.rearReverse.metalness = 0.25;
+        mats.rearReverse.emissive = new THREE.Color('#ffffff');
+        mats.rearReverse.emissiveIntensity = 0.0;
+        lightZones.rearReverse.push(mats.rearReverse);
+      }
+    }
+  }
 
   // Mount our original golden-black LUMAIRAM shield crest cleanly on the front nose
   if (crestTexture) {
@@ -458,8 +610,9 @@ export async function instantiateGt911Model({
 
   return {
     group,
-    tailMaterials,
-    frontLightMaterials,
+    lightZones,
+    tailMaterials: [...lightZones.rearBrake, ...lightZones.rearCenterBrake],
+    frontLightMaterials: lightZones.headlights,
     wheelSpins,
     frontPivots,
     setAccent: (hex) => {
