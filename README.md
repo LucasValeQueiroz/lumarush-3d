@@ -5,7 +5,7 @@
 [![Download Android 10+](https://img.shields.io/badge/Android_10%2B-Download_.APK-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/LucasValeQueiroz/lumarush-3d/releases/latest/download/LumaRush-3D-Android-10-plus.apk)
 [![Latest Release](https://img.shields.io/github/v/release/LucasValeQueiroz/lumarush-3d?style=for-the-badge&label=Release&color=8957e5)](https://github.com/LucasValeQueiroz/lumarush-3d/releases/latest)
 [![Three.js](https://img.shields.io/badge/Three.js-WebGL_3D-000000?style=for-the-badge&logo=threedotjs)](https://threejs.org/)
-[![Tests](https://img.shields.io/badge/Node_Tests-67%2F67_Passing-2ea043?style=for-the-badge)](#running-tests--local-preview)
+[![Tests](https://img.shields.io/badge/Node_Tests-77%2F77_Passing-2ea043?style=for-the-badge)](#running-tests--local-preview)
 [![License: MIT](https://img.shields.io/badge/License-MIT-e3b341?style=for-the-badge)](LICENSE)
 
 A **Pixar-inspired 3D arcade racing game** built with **Three.js**, **Forza-style scalable graphics**, **2-Player Local Split-Screen**, **LAN Multiplayer**, **Asphalt-style Nitro Takedowns**, **mobile touch controls**, and **offline PWA support**, crafted with love for **LUMAIRAM** for kids and adults alike.
@@ -103,7 +103,7 @@ cd android && ./gradlew assembleRelease
 - **🌄 Scalable Forza-Style Graphics Pipeline (WebGL / Three.js):**
   - Physical **Rayleigh Sky**, PBR Normal + Roughness asphalt, volumetric spherical-normal foliage canopies, 7-tier pines, mossy boulders, wildflowers, and wind-animated **3D grass carpet (up to 36k blades)** with selectable quality presets.
 - **📱 Native Windows x64, Android 10+ & Offline PWA:** Available as downloadable `.exe` and `.apk` packages or playable directly from GitHub Pages with Service Worker caching.
-- **🧪 Pure, Testable Game-Engine Core:** Core physics, drift/nitro math, collisions, audio, gamepad, LAN server, and settings live in DOM-free ES modules verified by **`67/67` native `node --test`** unit tests.
+- **🧪 Pure, Testable Game-Engine Core:** Core physics, drift/nitro math, collisions, audio, gamepad, LAN server, and settings live in DOM-free ES modules verified by **`77/77` native `node --test`** unit tests.
 
 ---
 
@@ -127,7 +127,7 @@ Requires **Node.js 22+** (for native WebSocket test support):
 git clone https://github.com/LucasValeQueiroz/lumarush-3d.git
 cd lumarush-3d
 
-# Run all 67 unit tests (node:test)
+# Run all 77 unit tests (node:test)
 npm test
 
 # Start local server + Wi-Fi LAN multiplayer (http://localhost:4173)

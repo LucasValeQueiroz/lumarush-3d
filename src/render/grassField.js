@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GROUND_Y, getTerrainHeight, isNearTrack } from './worldArt.js';
+import { computeSpatialChunkIndex } from '../core/renderMath.js';
 
 /**
  * AAA Multi-Species Undergrowth & Meadow Ecosystem (inspired by Ghost of Tsushima /
@@ -25,7 +26,17 @@ const MAX_SHRUBS = 650;
 /**
  * Shared AAA rolling meadow wind-wave + reactive car-slipstream vertex shader injector.
  */
-function applyWindAndWakeShader(material, timeUniform, carPosUniform, windAmp = 0.28, wakeStrength = 0.85) {
+function applyWindAndWakeShader(
+  material,
+  timeUniform,
+  carPosUniform,
+  windAmp = 0.28,
+  wakeStrength = 0.85,
+  fadeStart = 135.0,
+  fadeEnd = 195.0,
+) {
+  const fadeStartSq = fadeStart * fadeStart;
+  const fadeEndSq = fadeEnd * fadeEnd;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = timeUniform;
     shader.uniforms.uCarPos = carPosUniform;
@@ -42,24 +53,35 @@ function applyWindAndWakeShader(material, timeUniform, carPosUniform, windAmp = 
         #ifdef USE_INSTANCING
           float worldX = instanceMatrix[3][0];
           float worldZ = instanceMatrix[3][2];
-          float hClamp = clamp(position.y, 0.0, 2.2);
-          float bend = hClamp * hClamp;
-          float gust = sin(uTime * 1.95 + worldX * 0.048 + worldZ * 0.038) * ${windAmp.toFixed(3)}
-                     + cos(uTime * 1.2 + worldZ * 0.078 - worldX * 0.032) * ${(windAmp * 0.48).toFixed(3)};
-          transformed.x += gust * bend;
-          transformed.z += gust * 0.65 * bend;
-          transformed.y -= abs(gust) * 0.08 * bend;
-
-          // Aerodynamic car slipstream wake: nearby flora bends away when a GT 911 roars past!
           vec2 toFlora = vec2(worldX - uCarPos.x, worldZ - uCarPos.z);
           float distSq = dot(toFlora, toFlora);
-          if (distSq < 81.0 && distSq > 0.01) {
-            float d = sqrt(distSq);
-            float push = (1.0 - d / 9.0) * (1.0 - d / 9.0) * ${wakeStrength.toFixed(2)} * hClamp;
-            vec2 dir = toFlora / d;
-            transformed.x += dir.x * push;
-            transformed.z += dir.y * push;
-            transformed.y -= push * 0.22;
+
+          // GPU distance scale-fade & early degenerate collapse beyond fadeEnd (eliminates distant overdraw!)
+          if (distSq > ${fadeEndSq.toFixed(1)}) {
+            transformed *= 0.0;
+          } else {
+            if (distSq > ${fadeStartSq.toFixed(1)}) {
+              float dFade = sqrt(distSq);
+              float tFade = clamp((${fadeEnd.toFixed(1)} - dFade) / ${(fadeEnd - fadeStart).toFixed(1)}, 0.0, 1.0);
+              transformed *= tFade * tFade * (3.0 - 2.0 * tFade);
+            }
+            float hClamp = clamp(position.y, 0.0, 2.2);
+            float bend = hClamp * hClamp;
+            float gust = sin(uTime * 1.95 + worldX * 0.048 + worldZ * 0.038) * ${windAmp.toFixed(3)}
+                       + cos(uTime * 1.2 + worldZ * 0.078 - worldX * 0.032) * ${(windAmp * 0.48).toFixed(3)};
+            transformed.x += gust * bend;
+            transformed.z += gust * 0.65 * bend;
+            transformed.y -= abs(gust) * 0.08 * bend;
+
+            // Aerodynamic car slipstream wake: nearby flora bends away when a GT 911 roars past!
+            if (distSq < 81.0 && distSq > 0.01) {
+              float d = sqrt(distSq);
+              float push = (1.0 - d / 9.0) * (1.0 - d / 9.0) * ${wakeStrength.toFixed(2)} * hClamp;
+              vec2 dir = toFlora / d;
+              transformed.x += dir.x * push;
+              transformed.z += dir.y * push;
+              transformed.y -= push * 0.22;
+            }
           }
         #endif`,
       );
@@ -366,19 +388,18 @@ export function createGrassField(scene, track) {
 
   const shrubMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
 
-  const grassMesh = new THREE.InstancedMesh(createLushGrassTuftGeometry(), grassMat, MAX_GRASS_BLADES);
+  const grassGeo = createLushGrassTuftGeometry();
   const fernMesh = new THREE.InstancedMesh(createFernRosetteGeometry(), fernMat, MAX_FERNS);
   const wheatMesh = new THREE.InstancedMesh(createWheatPlumeGeometry(), wheatMat, MAX_WHEAT_PLUMES);
   const flowerMesh = new THREE.InstancedMesh(createWildflowerBlossomGeometry(), flowerMat, MAX_WILDFLOWERS);
   const shrubMesh = new THREE.InstancedMesh(createLowShrubGeometry(), shrubMat, MAX_SHRUBS);
 
-  for (const m of [grassMesh, fernMesh, wheatMesh, flowerMesh, shrubMesh]) {
+  for (const m of [fernMesh, wheatMesh, flowerMesh, shrubMesh]) {
     m.frustumCulled = false;
     m.count = 0;
     m.visible = false;
     scene.add(m);
   }
-  grassMesh.receiveShadow = true;
   shrubMesh.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
@@ -440,11 +461,12 @@ export function createGrassField(scene, track) {
     }
   }
 
-  // 2. Scatter Curved Meadow Grass Carpet (organic sunlit/emerald noise patches)
-  let placed = 0;
+  // 2. Scatter Curved Meadow Grass Carpet partitioned into a 4x4 spatial frustum-culled grid
+  const grassEntries = [];
+  let minGX = Infinity, maxGX = -Infinity, minGZ = Infinity, maxGZ = -Infinity;
   let attempts = 0;
   const maxAttempts = MAX_GRASS_BLADES * 3;
-  while (placed < MAX_GRASS_BLADES && attempts < maxAttempts) {
+  while (grassEntries.length < MAX_GRASS_BLADES && attempts < maxAttempts) {
     attempts++;
     const s = samples[Math.floor(rand() * n)];
     const side = rand() < 0.5 ? -1 : 1;
@@ -453,17 +475,61 @@ export function createGrassField(scene, track) {
     const gz = s.z + s.rz * side * dist + (rand() - 0.5) * 3.6;
     if (isNearTrack(track, gx, gz, clearance)) continue;
 
-    dummy.position.set(gx, getTerrainHeight(gx, gz, track) - 0.04, gz);
-    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const gy = getTerrainHeight(gx, gz, track) - 0.04;
+    const ry = rand() * Math.PI * 2;
     const sc = 0.8 + rand() * 0.95;
-    dummy.scale.set(sc * 1.32, sc * (0.7 + rand() * 0.58), sc * 1.32);
-    dummy.updateMatrix();
-    grassMesh.setMatrixAt(placed, dummy.matrix);
-
+    const sy = sc * (0.7 + rand() * 0.58);
     const patchWave = Math.sin(gx * 0.045) * Math.cos(gz * 0.045) + Math.sin((gx + gz) * 0.022) * 0.5;
-    color.setHSL(0.265 + patchWave * 0.028 + (rand() - 0.5) * 0.025, 0.56 + rand() * 0.15, 0.52 + rand() * 0.14);
-    grassMesh.setColorAt(placed, color);
-    placed++;
+    const h = 0.265 + patchWave * 0.028 + (rand() - 0.5) * 0.025;
+    const sat = 0.56 + rand() * 0.15;
+    const lig = 0.52 + rand() * 0.14;
+
+    if (gx < minGX) minGX = gx;
+    if (gx > maxGX) maxGX = gx;
+    if (gz < minGZ) minGZ = gz;
+    if (gz > maxGZ) maxGZ = gz;
+    grassEntries.push({ gx, gy, gz, ry, sxz: sc * 1.32, sy, h, sat, lig });
+  }
+
+  const placed = grassEntries.length;
+  const GRID_DIVS = 4;
+  const buckets = Array.from({ length: GRID_DIVS * GRID_DIVS }, () => []);
+  for (let i = 0; i < placed; i++) {
+    const e = grassEntries[i];
+    const idx = computeSpatialChunkIndex(e.gx, e.gz, minGX, minGZ, maxGX, maxGZ, GRID_DIVS);
+    buckets[idx].push(e);
+  }
+
+  const grassChunks = [];
+  for (const list of buckets) {
+    if (list.length === 0) continue;
+    const chunkMesh = new THREE.InstancedMesh(grassGeo, grassMat, list.length);
+    const box = new THREE.Box3();
+    const pt = new THREE.Vector3();
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      dummy.position.set(e.gx, e.gy, e.gz);
+      dummy.rotation.set(0, e.ry, 0);
+      dummy.scale.set(e.sxz, e.sy, e.sxz);
+      dummy.updateMatrix();
+      chunkMesh.setMatrixAt(i, dummy.matrix);
+      color.setHSL(e.h, e.sat, e.lig);
+      chunkMesh.setColorAt(i, color);
+      pt.set(e.gx, e.gy + 1.0, e.gz);
+      box.expandByPoint(pt);
+    }
+    box.expandByScalar(2.5);
+    chunkMesh.boundingBox = box;
+    chunkMesh.boundingSphere = new THREE.Sphere();
+    box.getBoundingSphere(chunkMesh.boundingSphere);
+    chunkMesh.frustumCulled = true;
+    chunkMesh.receiveShadow = true;
+    chunkMesh.count = 0;
+    chunkMesh.visible = false;
+    chunkMesh.instanceMatrix.needsUpdate = true;
+    if (chunkMesh.instanceColor) chunkMesh.instanceColor.needsUpdate = true;
+    scene.add(chunkMesh);
+    grassChunks.push({ mesh: chunkMesh, maxCount: list.length });
   }
 
   // 3. Scatter Sculpted Woodland Ferns along forest edges & outer roadside embankments
@@ -529,33 +595,40 @@ export function createGrassField(scene, track) {
     shrubsPlaced++;
   }
 
-  for (const m of [grassMesh, fernMesh, wheatMesh, flowerMesh, shrubMesh]) {
+  for (const m of [fernMesh, wheatMesh, flowerMesh, shrubMesh]) {
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
+  let grassActive = false;
+
   function setGrassCount(targetCount) {
     const c = Math.max(0, Math.min(placed, Math.floor(targetCount)));
-    const ratio = c / MAX_GRASS_BLADES;
+    const ratio = placed > 0 ? c / placed : 0;
+    grassActive = c > 0;
 
-    grassMesh.count = c;
-    grassMesh.visible = c > 0;
+    for (const chunk of grassChunks) {
+      const chunkCount = grassActive ? Math.min(chunk.maxCount, Math.ceil(chunk.maxCount * ratio)) : 0;
+      chunk.mesh.count = chunkCount;
+      chunk.mesh.visible = chunkCount > 0;
+    }
 
-    flowerMesh.count = c > 0 ? Math.min(flowersPlaced, Math.floor(ratio * flowersPlaced)) : 0;
+    const tierRatio = c / MAX_GRASS_BLADES;
+    flowerMesh.count = c > 0 ? Math.min(flowersPlaced, Math.floor(tierRatio * flowersPlaced)) : 0;
     flowerMesh.visible = flowerMesh.count > 0;
 
-    fernMesh.count = c > 0 ? Math.min(fernsPlaced, Math.floor(ratio * fernsPlaced)) : 0;
+    fernMesh.count = c > 0 ? Math.min(fernsPlaced, Math.floor(tierRatio * fernsPlaced)) : 0;
     fernMesh.visible = fernMesh.count > 0;
 
-    wheatMesh.count = c > 0 ? Math.min(wheatPlaced, Math.floor(ratio * wheatPlaced)) : 0;
+    wheatMesh.count = c > 0 ? Math.min(wheatPlaced, Math.floor(tierRatio * wheatPlaced)) : 0;
     wheatMesh.visible = wheatMesh.count > 0;
 
-    shrubMesh.count = c > 0 ? Math.min(shrubsPlaced, Math.floor(ratio * shrubsPlaced)) : 0;
+    shrubMesh.count = c > 0 ? Math.min(shrubsPlaced, Math.floor(tierRatio * shrubsPlaced)) : 0;
     shrubMesh.visible = shrubMesh.count > 0;
   }
 
   function update(dt, carX = 9999, carZ = 9999) {
-    if (grassMesh.visible) {
+    if (grassActive) {
       timeUniform.value += dt;
       carPosUniform.value.set(carX, GROUND_Y, carZ);
     }

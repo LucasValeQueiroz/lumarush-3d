@@ -12,6 +12,7 @@ import {
 import { createGrassField } from './grassField.js';
 import { createLivingFauna } from './fauna.js';
 import { createFestivalBalloons } from './hotAirBalloons.js';
+import { snapShadowCoord } from '../core/renderMath.js';
 
 /**
  * Sets up the Pixar-inspired sunny daylight Three.js scene:
@@ -389,9 +390,13 @@ export function createGameScene(canvas, track) {
     }
     grassField.update(dt, carX, carZ);
 
-    // Follow player with dramatic golden-daylight directional shadow camera
-    sunLight.position.set(carX + 86, 58, carZ + 66);
-    sunLight.target.position.set(carX, 0, carZ);
+    // Follow player with texel-snapped directional shadow camera (zero shadow-edge swimming!)
+    const shadowSpan = d * 2;
+    const shadowMapDim = sunLight.shadow.mapSize.width || 1024;
+    const snapX = snapShadowCoord(carX, shadowSpan, shadowMapDim);
+    const snapZ = snapShadowCoord(carZ, shadowSpan, shadowMapDim);
+    sunLight.position.set(snapX + 86, 58, snapZ + 66);
+    sunLight.target.position.set(snapX, 0, snapZ);
     sunLight.target.updateMatrixWorld();
 
     // Subtle atmospheric drift on the photorealistic 360° sky dome
