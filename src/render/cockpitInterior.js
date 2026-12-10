@@ -178,8 +178,8 @@ export function createCockpitInterior() {
           // Place gauge screen neatly behind the real steering wheel inside the leather binnacle
           gaugeScreen.position.set(swPos.x, swPos.y + 0.055, swPos.z + 0.21);
           cabinLight.position.set(swPos.x - 0.1, swPos.y + 0.28, swPos.z - 0.12);
-          if (handsPivot) {
-            handsPivot.position.set(swPos.x, swPos.y - 0.02, swPos.z - 0.02);
+          if (group.userData.handsTiltFrame) {
+            group.userData.handsTiltFrame.position.set(swPos.x, swPos.y - 0.01, swPos.z);
           }
         }
       },
@@ -203,18 +203,19 @@ export function createCockpitInterior() {
               return;
             }
             if (obj.isBone) {
-              if (/UpperArm\.L$/i.test(name)) {
+              // Three.js GLTFLoader strips dots from bone names (e.g. 'UpperArm.R.001' -> 'UpperArmR001')!
+              if (/UpperArm\.?L/i.test(name)) {
                 obj.rotation.x += 0.24;
                 obj.rotation.z -= 0.16;
               }
-              // Collapse asymmetric right trigger arm so we can mirror the clean left arm symmetrically!
-              if (/UpperArm\.R/i.test(name)) {
+              // Collapse the asymmetric right arm completely on BOTH clones so we get EXACTLY 2 symmetric hands!
+              if (/UpperArm\.?R|LowerArm\.?R|Hand\.?R/i.test(name)) {
                 obj.scale.setScalar(0.0001);
               }
               if (/IndexBeginning|DoubleFingersBeginning/i.test(name)) {
                 obj.rotation.x += 0.68;
               }
-              if (/Index\.|DoubleFingers\./i.test(name)) {
+              if (/Index\.?|DoubleFingers\.?/i.test(name) && !/Beginning/i.test(name)) {
                 obj.rotation.x += 0.55;
               }
             }
@@ -247,28 +248,33 @@ export function createCockpitInterior() {
 
         // Mount Left Arm (+X = 9 o'clock) & Mirrored Right Arm (-X = 3 o'clock) symmetrically!
         const leftArmMount = new THREE.Group();
-        leftArmMount.position.set(0.155, -0.018, 0.0);
+        leftArmMount.position.set(0.145, -0.015, 0.0);
         leftArmMount.add(leftRig);
 
         const rightArmMount = new THREE.Group();
-        rightArmMount.position.set(-0.155, -0.018, 0.0);
+        rightArmMount.position.set(-0.145, -0.015, 0.0);
         rightArmMount.scale.set(-1, 1, 1);
         rightArmMount.add(rightRig);
 
+        // Tilt outer frame to match steering column angle so rotating Z tracks the exact wheel rim circle!
+        const handsTiltFrame = new THREE.Group();
+        handsTiltFrame.rotation.x = -0.32;
         handsPivot = new THREE.Group();
         handsPivot.add(leftArmMount, rightArmMount);
-        // Position right at the steering wheel center (re-synced automatically when realSteeringWheel resolves)
+        handsTiltFrame.add(handsPivot);
+
         if (realSteeringWheel) {
           group.updateMatrixWorld(true);
           const swPos = new THREE.Vector3();
           realSteeringWheel.getWorldPosition(swPos);
           group.worldToLocal(swPos);
-          handsPivot.position.set(swPos.x, swPos.y - 0.01, swPos.z);
+          handsTiltFrame.position.set(swPos.x, swPos.y - 0.01, swPos.z);
         } else {
-          handsPivot.position.set(0.34, 0.78, 0.35);
+          handsTiltFrame.position.set(0.34, 0.78, 0.35);
         }
         handsBaseRotZ = handsPivot.rotation.z;
-        group.add(handsPivot);
+        group.userData.handsTiltFrame = handsTiltFrame;
+        group.add(handsTiltFrame);
       },
       undefined,
       () => {
@@ -382,18 +388,14 @@ export function createCockpitInterior() {
     cabinLight.intensity = active ? 2.4 : 0;
     if (!active) return;
 
-    // Clamped authentic GT steering lock (~55°) so real wheel & hands move smoothly together
-    const wheelTurn = Math.max(-0.95, Math.min(0.95, steerAngle * 2.2));
+    // Quick-ratio GT steering lock (~36°) so wheel & both gloved hands stay cleanly on the rim
+    // without arms ever crossing the gauges or dropping off-screen!
+    const wheelTurn = Math.max(-0.62, Math.min(0.62, steerAngle * 1.45));
     if (realSteeringWheel) {
-      // In Ferrari GLB rotated 180° around Y, local Y/Z axis aligns with steering column
-      realSteeringWheel.rotation.y = realSteeringBaseRotY + wheelTurn;
+      realSteeringWheel.rotation.y = realSteeringBaseRotY - wheelTurn;
     }
     if (handsPivot) {
-      handsPivot.rotation.z = handsBaseRotZ + wheelTurn * 0.72;
-    }
-    if (leftLowerArm && rightLowerArm) {
-      leftLowerArm.rotation.z = wheelTurn * 0.22;
-      rightLowerArm.rotation.z = wheelTurn * 0.22;
+      handsPivot.rotation.z = handsBaseRotZ - wheelTurn * 0.62;
     }
 
     // Drive real 3D steering wheel RPM shift lights!
