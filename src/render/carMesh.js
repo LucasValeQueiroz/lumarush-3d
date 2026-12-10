@@ -1145,15 +1145,32 @@ export function createCarMesh(options = {}) {
 
     let shouldUpdateEyes = true;
     if (isRival) {
-      rivalEyeAccum += eyeDt;
-      if (rivalEyeAccum < 0.1) {
-        shouldUpdateEyes = false;
-      } else if (focusX !== null && focusZ !== null) {
+      let rivalDistSq = 0;
+      if (focusX !== null && focusZ !== null) {
         const dx = carState.x - focusX;
         const dz = carState.z - focusZ;
-        if (dx * dx + dz * dz > 70 * 70) {
-          shouldUpdateEyes = false;
+        rivalDistSq = dx * dx + dz * dz;
+
+        // Distance shadow culling: rivals > 62m away are outside the 56m directional shadow frustum
+        const shouldCastShadow = rivalDistSq <= 62 * 62;
+        if (root.userData._rivalCastShadow !== shouldCastShadow) {
+          root.userData._rivalCastShadow = shouldCastShadow;
+          root.traverse((obj) => {
+            if (obj.isMesh && obj !== aoPlane) {
+              if (obj.userData._origCastShadow === undefined) {
+                obj.userData._origCastShadow = obj.castShadow;
+              }
+              if (obj.userData._origCastShadow) {
+                obj.castShadow = shouldCastShadow;
+              }
+            }
+          });
         }
+      }
+
+      rivalEyeAccum += eyeDt;
+      if (rivalEyeAccum < 0.1 || rivalDistSq > 70 * 70) {
+        shouldUpdateEyes = false;
       }
     }
 

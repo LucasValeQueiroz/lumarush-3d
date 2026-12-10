@@ -194,27 +194,57 @@ export function createGameScene(canvas, track) {
     },
   );
 
-  // 7. Post-processing composer (WebGL2 Hardware 4x MSAA render target eliminates jagged Ultra edges!)
-  const composerRenderTarget = new THREE.WebGLRenderTarget(
-    Math.max(1, window.innerWidth),
-    Math.max(1, window.innerHeight),
-    {
-      type: THREE.HalfFloatType,
-      samples: 4,
-    },
-  );
-  const composer = new EffectComposer(renderer, composerRenderTarget);
-  const renderPass = new RenderPass(scene, camera);
-  const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
-    0.22,
-    0.4,
-    1.18,
-  );
-  composer.addPass(renderPass);
-  composer.addPass(bloomPass);
-
+  // 7. Lazy Post-processing composer (allocates HalfFloat 4x MSAA RT ONLY when Bloom/Ultra is active, saving mobile VRAM!)
+  let composerRenderTarget = null;
+  let composer = null;
+  let bloomPass = null;
   let bloomEnabled = false;
+
+  function ensureComposer(pr) {
+    if (!composer) {
+      composerRenderTarget = new THREE.WebGLRenderTarget(
+        Math.max(1, window.innerWidth),
+        Math.max(1, window.innerHeight),
+        {
+          type: THREE.HalfFloatType,
+          samples: 4,
+        },
+      );
+      composer = new EffectComposer(renderer, composerRenderTarget);
+      composer.addPass(new RenderPass(scene, camera));
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(
+          Math.max(1, Math.floor(window.innerWidth * 0.5)),
+          Math.max(1, Math.floor(window.innerHeight * 0.5)),
+        ),
+        0.22,
+        0.4,
+        1.32,
+      );
+      composer.addPass(bloomPass);
+    }
+    composer.setPixelRatio(pr);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    bloomPass.resolution.set(
+      Math.max(1, Math.floor(window.innerWidth * 0.5)),
+      Math.max(1, Math.floor(window.innerHeight * 0.5)),
+    );
+  }
+
+  function disposeComposer() {
+    if (bloomPass) {
+      bloomPass.dispose?.();
+      bloomPass = null;
+    }
+    if (composer) {
+      composer.dispose?.();
+      composer = null;
+    }
+    if (composerRenderTarget) {
+      composerRenderTarget.dispose();
+      composerRenderTarget = null;
+    }
+  }
   let elapsed = 0;
   let currentWeatherId = 'sunny';
 
@@ -420,13 +450,26 @@ export function createGameScene(canvas, track) {
 
   let currentPixelRatioCap = 2.0;
   let currentResolutionScale = 1.0;
+  let dynamicResMultiplier = 1.0;
 
   function computeEffectivePixelRatio() {
     const baseDpr = Math.min(window.devicePixelRatio || 1, Math.max(1.0, currentPixelRatioCap));
-    if (currentPixelRatioCap < 1.0 && currentResolutionScale === 1.0) {
-      return currentPixelRatioCap;
+    const userBase =
+      currentPixelRatioCap < 1.0 && currentResolutionScale === 1.0
+        ? currentPixelRatioCap
+        : baseDpr * currentResolutionScale;
+    return Math.min(2.5, Math.max(0.5, userBase * dynamicResMultiplier));
+  }
+
+  function setDynamicResolutionScale(multiplier = 1.0) {
+    const clamped = Math.min(1.0, Math.max(0.65, Number.isFinite(multiplier) ? multiplier : 1.0));
+    if (Math.abs(clamped - dynamicResMultiplier) < 0.005) return;
+    dynamicResMultiplier = clamped;
+    const pr = computeEffectivePixelRatio();
+    renderer.setPixelRatio(pr);
+    if (bloomEnabled && composer) {
+      composer.setPixelRatio(pr);
     }
-    return Math.min(2.5, Math.max(0.5, baseDpr * currentResolutionScale));
   }
 
   function applyGraphicsPreset(preset, trackMesh = null, resolutionScale = 1.0) {
@@ -481,16 +524,15 @@ export function createGameScene(canvas, track) {
       trackMesh.userData.setPbrEnabled(Boolean(preset.pbrRoad));
     }
 
-    // Ultra Forza Bloom post-processing (high threshold prevents snowy peak blowout, full MSAA resolution!)
+    // Ultra Forza Bloom post-processing (lazily allocated only when enabled!)
     bloomEnabled = Boolean(preset.bloom);
-    bloomPass.strength = Math.min(0.22, preset.bloomStrength ?? 0.2);
-    bloomPass.threshold = 1.32;
-    composer.setPixelRatio(pr);
-    composer.setSize(window.innerWidth, window.innerHeight);
-    bloomPass.resolution.set(
-      Math.max(1, Math.floor(window.innerWidth * 0.5)),
-      Math.max(1, Math.floor(window.innerHeight * 0.5)),
-    );
+    if (bloomEnabled) {
+      ensureComposer(pr);
+      bloomPass.strength = Math.min(0.22, preset.bloomStrength ?? 0.2);
+      bloomPass.threshold = 1.32;
+    } else {
+      disposeComposer();
+    }
   }
 
   function renderFrame(splitScreen = false) {
@@ -532,7 +574,7 @@ export function createGameScene(canvas, track) {
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);
 
-    if (bloomEnabled) {
+    if (bloomEnabled && composer) {
       composer.render();
     } else {
       renderer.render(scene, camera);
@@ -547,12 +589,14 @@ export function createGameScene(canvas, track) {
     const pr = computeEffectivePixelRatio();
     renderer.setPixelRatio(pr);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    composer.setPixelRatio(pr);
-    composer.setSize(window.innerWidth, window.innerHeight);
-    bloomPass.resolution.set(
-      Math.max(1, Math.floor(window.innerWidth * 0.5)),
-      Math.max(1, Math.floor(window.innerHeight * 0.5)),
-    );
+    if (bloomEnabled && composer && bloomPass) {
+      composer.setPixelRatio(pr);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.resolution.set(
+        Math.max(1, Math.floor(window.innerWidth * 0.5)),
+        Math.max(1, Math.floor(window.innerHeight * 0.5)),
+      );
+    }
   }
   window.addEventListener('resize', handleResize);
 
@@ -564,8 +608,12 @@ export function createGameScene(canvas, track) {
     updateWorld,
     applyGraphicsPreset,
     applyWeatherPreset,
+    setDynamicResolutionScale,
     renderFrame,
-    dispose: () => window.removeEventListener('resize', handleResize),
+    dispose: () => {
+      window.removeEventListener('resize', handleResize);
+      disposeComposer();
+    },
   };
 }
 

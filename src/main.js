@@ -48,6 +48,10 @@ import { createVoiceIntroPlayer } from './audio/voiceIntro.js';
 import { createMinimap } from './ui/minimap.js';
 import { createLanClient } from './net/lanClient.js';
 import { createGamepadManager, mergeDriveInput } from './input/gamepadInput.js';
+import {
+  createDynamicResolutionGovernor,
+  detectRecommendedGraphicsPreset,
+} from './core/dynamicResolution.js';
 
 // Register PWA Service Worker for offline installability
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -138,12 +142,41 @@ const amiltonRadioToast = document.getElementById('amilton-radio-toast');
 const amiltonRadioText = document.getElementById('amilton-radio-text');
 
 // Load persisted player customization & graphics settings
+const hasSavedSettings = (() => {
+  try {
+    return Boolean(window.localStorage?.getItem('lumarush_settings_v1'));
+  } catch {
+    return false;
+  }
+})();
 let settings = loadSettings();
 
 // Initialize pure track, Three.js scene, and WebAudio synth
 const track = createTrack(SUNNY_VALLEY_TRACK);
-const { scene, camera, cameraP2, updateWorld, applyGraphicsPreset, applyWeatherPreset, renderFrame } =
-  createGameScene(canvas, track);
+const {
+  renderer,
+  scene,
+  camera,
+  cameraP2,
+  updateWorld,
+  applyGraphicsPreset,
+  applyWeatherPreset,
+  setDynamicResolutionScale,
+  renderFrame,
+} = createGameScene(canvas, track);
+
+// Auto-detect an optimal starting preset on first boot (never overrides user's saved choice)
+if (!hasSavedSettings) {
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  settings.graphics = detectRecommendedGraphicsPreset({
+    isMobile,
+    hardwareConcurrency: navigator.hardwareConcurrency,
+    deviceMemory: navigator.deviceMemory,
+    maxTextureSize: renderer?.capabilities?.maxTextureSize,
+  });
+}
+
+const drsGovernor = createDynamicResolutionGovernor();
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
 const gamepadManager = createGamepadManager({
   onStatusChange: ({ count }) => {
@@ -894,10 +927,55 @@ let smashSlowMoTimer = 0;
 let lastTimestamp = performance.now();
 let fpsFrames = 0;
 let fpsAccum = 0;
+let minimapAccum = 0;
+const minimapBotsBuf = [];
+const lanRivalsBuf = [];
+const activePhysicsConfig = { ...DEFAULT_CAR_CONFIG, weatherGripFactor: 1.0 };
+
+// Dirty-check cache to avoid redundant DOM writes & layout thrashing every frame
+const hudCache = {
+  pos: '',
+  kmh: -1,
+  gear: '',
+  redline: false,
+  leftBlink: null,
+  rightBlink: null,
+  hlLabel: '',
+  hlActive: null,
+  hlHigh: null,
+  rpmPct: -1,
+  rushOpacity: '',
+  boosting: null,
+  lap: '',
+  time: '',
+  wrongWayText: '',
+  wrongWayHidden: null,
+  p2Pos: '',
+  p2Lap: '',
+  p2Kmh: -1,
+  turboPct: -1,
+  turboLevel2: null,
+  turboLabel: '',
+  driftText: '',
+  driftHidden: null,
+  driftTurbo: null,
+};
 
 function renderLoop(now) {
-  const frameDt = Math.min(0.05, (now - lastTimestamp) / 1000);
+  const rawFrameMs = now - lastTimestamp;
+  const frameDt = Math.min(0.05, rawFrameMs / 1000);
   lastTimestamp = now;
+
+  // Dynamic Resolution Scaling (active during live racing; full native 1.0 in Photo Mode & menus)
+  if (raceActive && !photoModeActive && countdownTimer <= 0) {
+    const drs = drsGovernor.step(rawFrameMs);
+    if (drs.changed) {
+      setDynamicResolutionScale(drs.scale);
+    }
+  } else if (drsGovernor.getScale() !== 1.0) {
+    const r = drsGovernor.reset();
+    if (r.changed) setDynamicResolutionScale(1.0);
+  }
 
   fpsFrames += 1;
   fpsAccum += frameDt;
@@ -1006,10 +1084,7 @@ function renderLoop(now) {
       const simFrameDt = frameDt * simScale;
 
       const activeWeather = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
-      const activePhysicsConfig = {
-        ...DEFAULT_CAR_CONFIG,
-        weatherGripFactor: activeWeather.gripFactor ?? 1.0,
-      };
+      activePhysicsConfig.weatherGripFactor = activeWeather.gripFactor ?? 1.0;
       accumulator += simFrameDt;
       while (accumulator >= FIXED_DT) {
         stepCarPhysics(carState, activeInput, track, FIXED_DT, activePhysicsConfig);
@@ -1124,19 +1199,26 @@ function renderLoop(now) {
       prevBoostActive = Boolean(carState.boostActive);
       prevWallHit = Boolean(carState.wallHit);
 
-      // Standings & HUD update (includes live LAN peers alongside AI bots!)
-      const lanPeerRacers = Array.from(lanPeers.entries()).map(([id, peer]) => ({
-        id: `lan-${id}`,
-        name: `LAN ${id}`,
-        lap: peer.state.lap ?? 1,
-        progress: peer.state.progress ?? 0,
-        crossedStart: Boolean(peer.state.crossedStart),
-        totalLaps: track.laps,
-        finished: Boolean(peer.state.finished),
-        finishTime: peer.state.finishTime ?? null,
-        totalTime: carState.totalTime,
-      }));
-      const allRivals = [...bots, ...lanPeerRacers];
+      // Standings & HUD update (zero-alloc fast path when no LAN peers are connected)
+      let allRivals = bots;
+      if (lanPeers.size > 0) {
+        lanRivalsBuf.length = 0;
+        for (let i = 0; i < bots.length; i++) lanRivalsBuf.push(bots[i]);
+        for (const [id, peer] of lanPeers.entries()) {
+          lanRivalsBuf.push({
+            id: `lan-${id}`,
+            name: `LAN ${id}`,
+            lap: peer.state.lap ?? 1,
+            progress: peer.state.progress ?? 0,
+            crossedStart: Boolean(peer.state.crossedStart),
+            totalLaps: track.laps,
+            finished: Boolean(peer.state.finished),
+            finishTime: peer.state.finishTime ?? null,
+            totalTime: carState.totalTime,
+          });
+        }
+        allRivals = lanRivalsBuf;
+      }
       const totalRacers = allRivals.length + (split ? 2 : 1);
       const { entries: raceEntries, playerRank, player2Rank } = computeRaceStandings(
         carState,
@@ -1167,11 +1249,26 @@ function renderLoop(now) {
         if (callout) showAmiltonRadio(callout);
       }
       const kmh = speedToKmh(carState.speed);
-      posValueEl.textContent = `${playerRank}º / ${totalRacers}`;
-      speedValueEl.textContent = String(kmh);
+      const posText = `${playerRank}º / ${totalRacers}`;
+      if (hudCache.pos !== posText) {
+        hudCache.pos = posText;
+        posValueEl.textContent = posText;
+      }
+      if (hudCache.kmh !== kmh) {
+        hudCache.kmh = kmh;
+        speedValueEl.textContent = String(kmh);
+      }
       if (gearBadgeEl) {
-        gearBadgeEl.textContent = carState.reversing ? 'R' : String(gear);
-        gearBadgeEl.classList.toggle('redline', !carState.reversing && rpm > 0.88);
+        const gearText = carState.reversing ? 'R' : String(gear);
+        const isRedline = !carState.reversing && rpm > 0.88;
+        if (hudCache.gear !== gearText) {
+          hudCache.gear = gearText;
+          gearBadgeEl.textContent = gearText;
+        }
+        if (hudCache.redline !== isRedline) {
+          hudCache.redline = isRedline;
+          gearBadgeEl.classList.toggle('redline', isRedline);
+        }
       }
 
       // Step Luma701 full interactive automotive lighting (Headlights L, Turn Signals Q/E, Hazards X, Brake & Reverse!)
@@ -1205,13 +1302,15 @@ function renderLoop(now) {
       if (lightSnap.relayTick) {
         audio.playBlinkerRelay?.(lightSnap.relayTick === 'tick');
       }
-      if (hudIndLeftEl) {
-        hudIndLeftEl.style.opacity = lightSnap.leftBlink ? '1' : '0.2';
-        hudIndLeftEl.style.textShadow = lightSnap.leftBlink ? '0 0 10px #22c55e' : 'none';
+      if (hudIndLeftEl && hudCache.leftBlink !== Boolean(lightSnap.leftBlink)) {
+        hudCache.leftBlink = Boolean(lightSnap.leftBlink);
+        hudIndLeftEl.style.opacity = hudCache.leftBlink ? '1' : '0.2';
+        hudIndLeftEl.style.textShadow = hudCache.leftBlink ? '0 0 10px #22c55e' : 'none';
       }
-      if (hudIndRightEl) {
-        hudIndRightEl.style.opacity = lightSnap.rightBlink ? '1' : '0.2';
-        hudIndRightEl.style.textShadow = lightSnap.rightBlink ? '0 0 10px #22c55e' : 'none';
+      if (hudIndRightEl && hudCache.rightBlink !== Boolean(lightSnap.rightBlink)) {
+        hudCache.rightBlink = Boolean(lightSnap.rightBlink);
+        hudIndRightEl.style.opacity = hudCache.rightBlink ? '1' : '0.2';
+        hudIndRightEl.style.textShadow = hudCache.rightBlink ? '0 0 10px #22c55e' : 'none';
       }
       if (hudIndHeadlightEl) {
         const hlLabel =
@@ -1222,77 +1321,152 @@ function renderLoop(now) {
               : lightSnap.headlightMode === 'off'
                 ? '💡 OFF'
                 : '💡 AUTO';
-        hudIndHeadlightEl.textContent = hlLabel;
-        hudIndHeadlightEl.style.opacity = lightSnap.headlightLevel > 0 ? '1' : '0.36';
-        hudIndHeadlightEl.style.color = lightSnap.headlightLevel >= 2 ? '#60a5fa' : '#38bdf8';
+        const hlActive = lightSnap.headlightLevel > 0;
+        const hlHigh = lightSnap.headlightLevel >= 2;
+        if (hudCache.hlLabel !== hlLabel) {
+          hudCache.hlLabel = hlLabel;
+          hudIndHeadlightEl.textContent = hlLabel;
+        }
+        if (hudCache.hlActive !== hlActive) {
+          hudCache.hlActive = hlActive;
+          hudIndHeadlightEl.style.opacity = hlActive ? '1' : '0.36';
+        }
+        if (hudCache.hlHigh !== hlHigh) {
+          hudCache.hlHigh = hlHigh;
+          hudIndHeadlightEl.style.color = hlHigh ? '#60a5fa' : '#38bdf8';
+        }
       }
       if (rpmFillEl) {
-        rpmFillEl.style.width = `${Math.round(rpm * 100)}%`;
+        const rpmPct = Math.round(rpm * 100);
+        if (hudCache.rpmPct !== rpmPct) {
+          hudCache.rpmPct = rpmPct;
+          rpmFillEl.style.transform = `scaleX(${(rpmPct / 100).toFixed(2)})`;
+        }
       }
       if (speedLinesEl) {
         const slipBoostOpacity = (carState.slipstream || 0) * 0.65;
         const rushOpacity = carState.boostActive
           ? 0.92
           : Math.max(slipBoostOpacity, Math.min(0.65, (kmh - 175) / 75));
-        speedLinesEl.style.opacity = String(Math.max(0, rushOpacity).toFixed(2));
+        const opStr = Math.max(0, rushOpacity).toFixed(2);
+        if (hudCache.rushOpacity !== opStr) {
+          hudCache.rushOpacity = opStr;
+          speedLinesEl.style.opacity = opStr;
+        }
       }
-      speedometerEl.classList.toggle('boosting', carState.boostActive);
-      lapValueEl.textContent = `${carState.lap} / ${carState.totalLaps}`;
-      timeValueEl.textContent = formatTime(carState.totalTime);
+      const isBoosting = Boolean(carState.boostActive);
+      if (hudCache.boosting !== isBoosting) {
+        hudCache.boosting = isBoosting;
+        speedometerEl.classList.toggle('boosting', isBoosting);
+      }
+      const lapText = `${carState.lap} / ${carState.totalLaps}`;
+      if (hudCache.lap !== lapText) {
+        hudCache.lap = lapText;
+        lapValueEl.textContent = lapText;
+      }
+      const timeText = formatTime(carState.totalTime);
+      if (hudCache.time !== timeText) {
+        hudCache.time = timeText;
+        timeValueEl.textContent = timeText;
+      }
+      let wwText = '';
+      let wwHidden = true;
       if (carState.offTrack) {
         const rem = Math.max(0.1, 2.8 - (carState.offTrackTimer || 0)).toFixed(1);
-        wrongWayBanner.textContent = `⚠️ FORA DA PISTA! Restaurando no Checkpoint em ${rem}s...`;
-        wrongWayBanner.classList.remove('hidden');
-      } else {
-        wrongWayBanner.textContent = getStrings(settings.language).wrongWay;
-        wrongWayBanner.classList.toggle('hidden', !carState.wrongWay);
+        wwText = `⚠️ FORA DA PISTA! Restaurando no Checkpoint em ${rem}s...`;
+        wwHidden = false;
+      } else if (carState.wrongWay) {
+        wwText = getStrings(settings.language).wrongWay;
+        wwHidden = false;
+      }
+      if (hudCache.wrongWayHidden !== wwHidden) {
+        hudCache.wrongWayHidden = wwHidden;
+        wrongWayBanner.classList.toggle('hidden', wwHidden);
+      }
+      if (!wwHidden && hudCache.wrongWayText !== wwText) {
+        hudCache.wrongWayText = wwText;
+        wrongWayBanner.textContent = wwText;
       }
 
       if (split) {
-        hudP2Pos.textContent = `${player2Rank}º / ${totalRacers}`;
-        hudP2Lap.textContent = `V ${carStateP2.lap}/${carStateP2.totalLaps}`;
-        hudP2Speed.textContent = String(speedToKmh(carStateP2.speed));
+        const p2PosText = `${player2Rank}º / ${totalRacers}`;
+        const p2LapText = `V ${carStateP2.lap}/${carStateP2.totalLaps}`;
+        const p2Kmh = speedToKmh(carStateP2.speed);
+        if (hudCache.p2Pos !== p2PosText) {
+          hudCache.p2Pos = p2PosText;
+          hudP2Pos.textContent = p2PosText;
+        }
+        if (hudCache.p2Lap !== p2LapText) {
+          hudCache.p2Lap = p2LapText;
+          hudP2Lap.textContent = p2LapText;
+        }
+        if (hudCache.p2Kmh !== p2Kmh) {
+          hudCache.p2Kmh = p2Kmh;
+          hudP2Speed.textContent = String(p2Kmh);
+        }
       }
 
-      // Drift / Mini-Turbo HUD bar & badge
+      // Drift / Mini-Turbo HUD bar & badge (GPU scaleX + dirty-checking)
+      let tPct = 0;
+      let tLvl2 = false;
+      let tLabel = 'DRIFT TURBO (SPACE)';
+      let dText = '';
+      let dHidden = true;
+      let dTurbo = false;
+
       if (carState.boostActive) {
-        const pct = carState.boostDuration > 0
+        tPct = carState.boostDuration > 0
           ? Math.round((carState.boostTimer / carState.boostDuration) * 100)
           : 100;
-        turboFillEl.style.width = `${pct}%`;
-        turboFillEl.classList.add('level-2');
-        turboLabelEl.textContent = '⚡ MINI-TURBO!';
-        driftBadgeEl.textContent = '⚡ MINI-TURBO!';
-        driftBadgeEl.classList.remove('hidden');
-        driftBadgeEl.classList.add('turbo-active');
+        tLvl2 = true;
+        tLabel = '⚡ MINI-TURBO!';
+        dText = '⚡ MINI-TURBO!';
+        dHidden = false;
+        dTurbo = true;
       } else if (carState.drifting) {
-        turboFillEl.style.width = `${Math.round(carState.driftCharge)}%`;
-        turboFillEl.classList.toggle('level-2', carState.driftLevel >= 2);
-        turboLabelEl.textContent = carState.counterSteering
+        tPct = Math.round(carState.driftCharge);
+        tLvl2 = carState.driftLevel >= 2;
+        tLabel = carState.counterSteering
           ? '🔥 CONTRA-ESTERÇO!'
           : carState.driftLevel >= 2
             ? '⚡ SUPER DRIFT!'
             : '🔥 DRIFT CHARGING';
-        driftBadgeEl.textContent = carState.counterSteering
+        dText = carState.counterSteering
           ? '🔥 DRIFT PERFEITO! (CONTRA-ESTERÇO)'
           : carState.driftLevel >= 2
             ? '⚡ SUPER DRIFT! ALINHE PARA TURBO!'
             : '🔥 DRIFT!';
-        driftBadgeEl.classList.remove('hidden');
-        driftBadgeEl.classList.remove('turbo-active');
+        dHidden = false;
       } else if ((carState.slipstream || 0) > 0.25 && carState.slipstreamTarget) {
-        turboFillEl.style.width = `${Math.round(carState.slipstream * 100)}%`;
-        turboFillEl.classList.remove('level-2');
-        turboLabelEl.textContent = `🌬️ VÁCUO (${carState.slipstreamTarget.toUpperCase()})`;
-        driftBadgeEl.textContent = `🌬️ VÁCUO EM ${carState.slipstreamTarget.toUpperCase()}! +VELOCIDADE`;
-        driftBadgeEl.classList.remove('hidden');
-        driftBadgeEl.classList.remove('turbo-active');
-      } else {
-        turboFillEl.style.width = '0%';
-        turboFillEl.classList.remove('level-2');
-        turboLabelEl.textContent = 'DRIFT TURBO (SPACE)';
-        driftBadgeEl.classList.add('hidden');
-        driftBadgeEl.classList.remove('turbo-active');
+        tPct = Math.round(carState.slipstream * 100);
+        tLabel = `🌬️ VÁCUO (${carState.slipstreamTarget.toUpperCase()})`;
+        dText = `🌬️ VÁCUO EM ${carState.slipstreamTarget.toUpperCase()}! +VELOCIDADE`;
+        dHidden = false;
+      }
+
+      if (hudCache.turboPct !== tPct) {
+        hudCache.turboPct = tPct;
+        turboFillEl.style.transform = `scaleX(${(Math.max(0, Math.min(100, tPct)) / 100).toFixed(2)})`;
+      }
+      if (hudCache.turboLevel2 !== tLvl2) {
+        hudCache.turboLevel2 = tLvl2;
+        turboFillEl.classList.toggle('level-2', tLvl2);
+      }
+      if (hudCache.turboLabel !== tLabel) {
+        hudCache.turboLabel = tLabel;
+        turboLabelEl.textContent = tLabel;
+      }
+      if (hudCache.driftHidden !== dHidden) {
+        hudCache.driftHidden = dHidden;
+        driftBadgeEl.classList.toggle('hidden', dHidden);
+      }
+      if (!dHidden && hudCache.driftText !== dText) {
+        hudCache.driftText = dText;
+        driftBadgeEl.textContent = dText;
+      }
+      if (hudCache.driftTurbo !== dTurbo) {
+        hudCache.driftTurbo = dTurbo;
+        driftBadgeEl.classList.toggle('turbo-active', dTurbo);
       }
 
       if (carState.finished || (split && carStateP2.finished)) {
@@ -1347,9 +1521,19 @@ function renderLoop(now) {
     trackMesh.userData.updateAnimations(frameDt);
   }
   if (minimap && raceActive) {
-    const carColor = CAR_PRESETS[settings.carPreset]?.primaryColor || '#38bdf8';
-    const allBots = split ? [...bots, { ...carStateP2, primaryColor: '#ff5c77' }] : bots;
-    minimap.draw(carState, allBots, carColor);
+    minimapAccum += frameDt;
+    if (minimapAccum >= 0.033) {
+      minimapAccum = 0;
+      const carColor = CAR_PRESETS[settings.carPreset]?.primaryColor || '#38bdf8';
+      if (split) {
+        minimapBotsBuf.length = 0;
+        for (let i = 0; i < bots.length; i++) minimapBotsBuf.push(bots[i]);
+        minimapBotsBuf.push({ x: carStateP2.x, z: carStateP2.z, primaryColor: '#ff5c77' });
+        minimap.draw(carState, minimapBotsBuf, carColor);
+      } else {
+        minimap.draw(carState, bots, carColor);
+      }
+    }
   }
 
   renderFrame(split && raceActive);

@@ -368,10 +368,12 @@ body,
 
 .hud-turbo-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, #fb923c, #fde047);
-  transition: width 0.05s linear;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }
 
 .hud-turbo-fill.level-2 {
@@ -425,10 +427,12 @@ body,
 
 .hud-rpm-fill {
   height: 100%;
-  width: 12%;
+  width: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, #22c55e 0%, #facc15 68%, #ef4444 96%);
-  transition: width 0.04s linear;
+  transform-origin: left center;
+  transform: scaleX(0.12);
+  will-change: transform;
 }
 
 /* High-speed / Nitro radial adrenaline speed-lines overlay */
