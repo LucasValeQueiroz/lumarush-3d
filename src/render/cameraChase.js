@@ -85,9 +85,10 @@ export function createCameraChase(camera) {
       const carYaw = (carState.heading || 0) + (carState.driftAngle || 0);
       const steerNorm = carState.steerInput || 0;
       const gAlpha = 1 - Math.exp(-8.5 * dt);
-      const targetLatG = -steerNorm * Math.min(1, speedRatio) * 0.085;
-      const targetLongG = (isBoosting ? -0.095 : 0) + (carState.hardBraking ? 0.09 : carState.braking ? 0.045 : 0);
-      const targetLookYaw = steerNorm * Math.min(1, speedRatio) * 0.14;
+      const targetLatG = -steerNorm * Math.min(1, speedRatio) * 0.055;
+      // Subtle headrest push-back on Nitro/speed (much gentler than exterior chase camera for realistic immersion!)
+      const targetLongG = (isBoosting ? -0.028 : 0) + (carState.hardBraking ? 0.036 : carState.braking ? 0.018 : 0);
+      const targetLookYaw = steerNorm * Math.min(1, speedRatio) * 0.11;
       cockpitLatG += (targetLatG - cockpitLatG) * gAlpha;
       cockpitLongG += (targetLongG - cockpitLongG) * gAlpha;
       cockpitLookYaw += (targetLookYaw - cockpitLookYaw) * gAlpha;
@@ -182,8 +183,11 @@ export function createCameraChase(camera) {
     impactPunch *= Math.exp(-5.5 * dt);
     if (impactPunch < 0.005) impactPunch = 0;
 
-    const baseFov = isCockpit ? 74 : isClose ? 66 : 62;
-    const targetFov = baseFov + Math.min(1, speedRatio) * 8 + (isBoosting ? 11 : 0) + impactPunch * 6.5;
+    const baseFov = isCockpit ? 68 : isClose ? 66 : 62;
+    const speedFovGain = isCockpit ? Math.min(1, speedRatio) * 3.5 : Math.min(1, speedRatio) * 8;
+    const boostFovGain = isCockpit ? (isBoosting ? 4.5 : 0) : (isBoosting ? 11 : 0);
+    const impactFovGain = isCockpit ? impactPunch * 2.5 : impactPunch * 6.5;
+    const targetFov = baseFov + speedFovGain + boostFovGain + impactFovGain;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-7.5 * dt));
       camera.updateProjectionMatrix();
