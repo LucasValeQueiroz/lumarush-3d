@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Configures the generated Capacitor Android project for LumaRush 3D:
- * - Enforces minSdkVersion = 29 (Android 10+) and target/compileSdkVersion = 35
+ * - Enforces minSdkVersion = 29 (Android 10+) and target/compileSdkVersion = 34
  * - Forces landscape orientation and hardware acceleration for smooth 3D WebGL
  * - Installs the LumaRush 3D launcher icon from build/icon.png
  * - Configures release APK signing via environment variables when present
@@ -24,8 +24,8 @@ const varsPath = path.join(ANDROID_DIR, 'variables.gradle');
 if (fs.existsSync(varsPath)) {
   let vars = fs.readFileSync(varsPath, 'utf8');
   vars = vars.replace(/minSdkVersion\s*=\s*\d+/, 'minSdkVersion = 29');
-  vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, 'compileSdkVersion = 35');
-  vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, 'targetSdkVersion = 35');
+  vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, 'compileSdkVersion = 34');
+  vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, 'targetSdkVersion = 34');
   fs.writeFileSync(varsPath, vars, 'utf8');
   console.log('Updated android/variables.gradle -> minSdkVersion = 29 (Android 10+)');
 }
@@ -91,11 +91,11 @@ if (fs.existsSync(appGradlePath)) {
         }
     }
 `;
-    gradle = gradle.replace('buildTypes {', `${signingBlock}\n    buildTypes {`);
     gradle = gradle.replace(
       'release {',
       'release {\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }',
     );
+    gradle = gradle.replace('buildTypes {', `${signingBlock}\n    buildTypes {`);
     fs.writeFileSync(appGradlePath, gradle, 'utf8');
     console.log('Configured release signing in android/app/build.gradle');
   }
