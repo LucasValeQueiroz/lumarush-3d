@@ -1,0 +1,181 @@
+name: Build & Publish Releases (Windows x64 & Android 10+)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release version tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Run Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run unit tests
+        run: npm test
+
+  build-windows:
+    name: Build Windows x64 Executables
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Windows x64 Setup & Portable (.exe)
+        run: npm run build:win
+
+      - name: Upload Windows x64 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumarush-windows-x64
+          path: |
+            dist-release/windows/LumaRush-3D-Windows-x64-Setup.exe
+            dist-release/windows/LumaRush-3D-Windows-x64-Portable.exe
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android 10+ (API 29+) APK
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare web assets & Android project
+        run: |
+          npm run prepare:web
+          npx cap add android
+          npm run android:configure
+
+      - name: Prepare APK signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/lumarush-release.keystore"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -alias lumarush \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass lumarush3d \
+              -keypass lumarush3d \
+              -dname "CN=LumaRush 3D, OU=LUMAIRAM, O=LucasValeQueiroz, L=Divinopolis, ST=MG, C=BR"
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=lumarush3d" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=lumarush" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=lumarush3d" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build signed Android 10+ APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Package final Android APK
+        run: |
+          mkdir -p dist-release/android
+          cp android/app/build/outputs/apk/release/app-release.apk dist-release/android/LumaRush-3D-Android-10-plus.apk
+
+      - name: Upload Android 10+ APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumarush-android-apk
+          path: dist-release/android/LumaRush-3D-Android-10-plus.apk
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows x64 executables
+        uses: actions/download-artifact@v4
+        with:
+          name: lumarush-windows-x64
+          path: release-assets
+
+      - name: Download Android 10+ APK
+        uses: actions/download-artifact@v4
+        with:
+          name: lumarush-android-apk
+          path: release-assets
+
+      - name: Resolve release tag
+        id: release_tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_tag.outputs.tag }}
+          name: LumaRush 3D ${{ steps.release_tag.outputs.tag }}
+          make_latest: true
+          body: |
+            ## 🏎️ LumaRush 3D — ${{ steps.release_tag.outputs.tag }}
+
+            ### 📥 Downloads
+            - **Windows 64-bit (Installer):** `LumaRush-3D-Windows-x64-Setup.exe` (Windows 10 / 11 x64)
+            - **Windows 64-bit (Portable):** `LumaRush-3D-Windows-x64-Portable.exe` (No installation required)
+            - **Android 10+ (API 29+):** `LumaRush-3D-Android-10-plus.apk`
+          files: |
+            release-assets/LumaRush-3D-Windows-x64-Setup.exe
+            release-assets/LumaRush-3D-Windows-x64-Portable.exe
+            release-assets/LumaRush-3D-Android-10-plus.apk

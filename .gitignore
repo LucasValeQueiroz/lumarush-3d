@@ -3,3 +3,8 @@ node_modules/
 Thumbs.db
 *.log
 .vscode/
+www/
+android/
+dist-release/
+*.keystore
+*.jks
