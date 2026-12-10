@@ -431,6 +431,7 @@ export async function instantiateGt911Model({
   };
   const accentMaterials = [];
   const meshesToSplit = [];
+  const windshieldMeshes = [];
   let windshieldApplied = false;
 
   group.traverse((obj) => {
@@ -469,6 +470,7 @@ export async function instantiateGt911Model({
 
     // 3. Apply Pixar expressive eyes directly onto the real curved GLB windshield!
     if (meshName.includes('windshield')) {
+      windshieldMeshes.push(obj);
       if (matName.includes('window') || matName.includes('glass') || !windshieldApplied) {
         applyPlanarFrontUvs(obj);
         obj.material = windshieldMat;
@@ -611,6 +613,7 @@ export async function instantiateGt911Model({
   return {
     group,
     lightZones,
+    windshieldMeshes,
     tailMaterials: [...lightZones.rearBrake, ...lightZones.rearCenterBrake],
     frontLightMaterials: lightZones.headlights,
     wheelSpins,

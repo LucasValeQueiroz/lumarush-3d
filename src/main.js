@@ -493,6 +493,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') {
     cameraChase.toggleMode();
     cameraChaseP2.toggleMode();
+    carMesh.setCockpitView?.(cameraChase.getMode() === 'COCKPIT');
   }
   if (e.code === 'KeyH') {
     audio.setHorn(true);
@@ -1184,6 +1185,16 @@ function renderLoop(now) {
         enabled: Boolean(activeGfx.dynamicCarLights),
       });
       carMesh.applyLightState?.(lightSnap, hlTint, envRig);
+      const isCockpitCam = cameraChase.getMode() === 'COCKPIT' && !photoModeActive;
+      carMesh.setCockpitView?.(isCockpitCam);
+      carMesh.updateCockpit?.({
+        steerAngle: carState.steerAngle || 0,
+        kmh,
+        rpm,
+        gear: carState.reversing ? 'R' : String(gear),
+        boostPct: carState.boostActive ? 1 : (carState.driftCharge || 0) / 100,
+        lightSnap,
+      });
       if (lightSnap.relayTick) {
         audio.playBlinkerRelay?.(lightSnap.relayTick === 'tick');
       }
