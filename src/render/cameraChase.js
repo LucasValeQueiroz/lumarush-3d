@@ -10,7 +10,7 @@ export function createCameraChase(camera) {
   const targetPos = new THREE.Vector3();
   const targetLook = new THREE.Vector3();
 
-  let mode = 'CHASE'; // 'CHASE' | 'CLOSE' | 'FRONT'
+  let mode = 'CHASE'; // 'CHASE' | 'CLOSE' | 'COCKPIT' | 'FRONT'
   let initialized = false;
   let shakeTime = 0;
   let impactPunch = 0;
@@ -21,14 +21,25 @@ export function createCameraChase(camera) {
     impactPunch = Math.max(impactPunch, Math.min(1.5, strength));
   }
 
+  function getMode() {
+    return mode;
+  }
+
   function toggleMode() {
-    mode = mode === 'CHASE' ? 'CLOSE' : mode === 'CLOSE' ? 'FRONT' : 'CHASE';
+    mode =
+      mode === 'CHASE'
+        ? 'CLOSE'
+        : mode === 'CLOSE'
+          ? 'COCKPIT'
+          : mode === 'COCKPIT'
+            ? 'FRONT'
+            : 'CHASE';
     initialized = false;
     return mode;
   }
 
   function setMode(nextMode) {
-    if (nextMode === 'CHASE' || nextMode === 'CLOSE' || nextMode === 'FRONT') {
+    if (nextMode === 'CHASE' || nextMode === 'CLOSE' || nextMode === 'COCKPIT' || nextMode === 'FRONT') {
       mode = nextMode;
       initialized = false;
     }
@@ -61,10 +72,40 @@ export function createCameraChase(camera) {
 
     const speedRatio = Math.min(1.25, Math.abs(carState.speed) / maxSpeed);
     const isClose = mode === 'CLOSE';
+    const isCockpit = mode === 'COCKPIT';
     const isFront = mode === 'FRONT';
     const isBoosting = Boolean(carState.boostActive);
 
-    if (isFront) {
+    if (isCockpit) {
+      // 1st-Person GT Cockpit Driver's Eye View inside the 1.70x Luma701 cabin:
+      // Frames the rotating steering wheel, glowing 3-dial instrument cluster, hood & alpine road!
+      const carYaw = (carState.heading || 0) + (carState.driftAngle || 0);
+      const fX = Math.sin(carYaw);
+      const fZ = Math.cos(carYaw);
+      const leftX = Math.cos(carYaw);
+      const leftZ = -Math.sin(carYaw);
+      const suspY = (carState.suspensionOffset || 0) * 1.70;
+      const pitchOff = -(carState.chassisPitch || 0) * 4.5;
+
+      // Exact LHD driver head local (+0.33, 0.96, -0.04) * 1.70
+      const eyeLeft = 0.33 * 1.70;
+      const eyeUp = 0.96 * 1.70 + suspY;
+      const eyeFwd = -0.04 * 1.70;
+
+      targetPos.set(
+        carState.x + leftX * eyeLeft + fX * eyeFwd,
+        carState.y + eyeUp,
+        carState.z + leftZ * eyeLeft + fZ * eyeFwd,
+      );
+      targetLook.set(
+        carState.x + leftX * (eyeLeft * 0.92) + fX * 26,
+        carState.y + eyeUp - 0.52 + pitchOff,
+        carState.z + leftZ * (eyeLeft * 0.92) + fZ * 26,
+      );
+      currentPos.copy(targetPos);
+      currentLook.copy(targetLook);
+      initialized = true;
+    } else if (isFront) {
       // Locked-distance Front 3/4 cinematic camera: only smoothly damps heading angle,
       // never lags longitudinally behind the car so the car stays perfectly framed at any speed!
       const desiredHeading = carState.heading + (carState.driftAngle || 0) * 0.45;
@@ -126,7 +167,7 @@ export function createCameraChase(camera) {
     impactPunch *= Math.exp(-5.5 * dt);
     if (impactPunch < 0.005) impactPunch = 0;
 
-    const baseFov = isClose ? 66 : 62;
+    const baseFov = isCockpit ? 74 : isClose ? 66 : 62;
     const targetFov = baseFov + Math.min(1, speedRatio) * 8 + (isBoosting ? 11 : 0) + impactPunch * 6.5;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-7.5 * dt));
@@ -177,5 +218,5 @@ export function createCameraChase(camera) {
     initialized = false;
   }
 
-  return { update, updateShowroomOrbit, updatePhotoOrbit, snap, toggleMode, setMode, triggerImpactPunch };
+  return { update, updateShowroomOrbit, updatePhotoOrbit, snap, toggleMode, setMode, getMode, triggerImpactPunch };
 }

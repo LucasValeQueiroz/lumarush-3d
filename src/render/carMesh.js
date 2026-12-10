@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { instantiateGt911Model } from './gt911ModelLoader.js';
+import { createCockpitInterior } from './cockpitInterior.js';
 import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAnimator.js';
 
 /**
@@ -760,6 +761,7 @@ export function createCarMesh(options = {}) {
   }
 
   let glbLightZones = null;
+  let glbWindshieldMeshes = [];
   let glbTailMaterials = [];
   let glbFrontLightMaterials = [];
   let glbWheelSpins = [];
@@ -768,6 +770,27 @@ export function createCarMesh(options = {}) {
   let lastHeadlightOpacity = 0;
   let lastHeadlightColor = '#e0f2fe';
   let lastLightSnap = null;
+  let cockpitViewActive = false;
+
+  // Detailed 3D GT Cockpit Interior (hero car only — visible in Cockpit 1st-person mode & through windows!)
+  const cockpitInterior = !isRival ? createCockpitInterior() : null;
+  if (cockpitInterior) {
+    bodyGroup.add(cockpitInterior.group);
+  }
+
+  function setCockpitView(active) {
+    cockpitViewActive = Boolean(active);
+    for (const wm of glbWindshieldMeshes) {
+      // Hide opaque Pixar eyes windshield while inside 1st-person Cockpit so driver has crystal-clear forward vision!
+      wm.visible = !cockpitViewActive;
+    }
+  }
+
+  function updateCockpit(telemetry) {
+    if (cockpitInterior) {
+      cockpitInterior.update({ ...telemetry, isCockpit: cockpitViewActive });
+    }
+  }
 
   function applyLightState(snap, colorHex = lastHeadlightColor, envRig = null) {
     if (!snap) return;
@@ -964,7 +987,7 @@ export function createCarMesh(options = {}) {
       crestTexture: crestTex,
       accentColor,
     })
-      .then(({ group, lightZones = null, tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
+      .then(({ group, lightZones = null, windshieldMeshes = [], tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
         if (isRival) {
           // Keep full high-res GLB + grounded contact AO shadow on rivals, while skipping
           // per-submesh shadow-map casting across 11 AI cars for silky-smooth 12-car FPS!
@@ -974,6 +997,8 @@ export function createCarMesh(options = {}) {
         }
         glbContainer.add(group);
         glbLightZones = lightZones;
+        glbWindshieldMeshes = windshieldMeshes;
+        setCockpitView(cockpitViewActive);
         glbTailMaterials = tailMaterials;
         glbFrontLightMaterials = frontLightMaterials;
         glbWheelSpins = gSpins;
@@ -1133,7 +1158,7 @@ export function createCarMesh(options = {}) {
     eyesTex.needsUpdate = true;
   }
 
-  return { root, syncFromState, setColors, setHeadlights, applyLightState };
+  return { root, syncFromState, setColors, setHeadlights, applyLightState, setCockpitView, updateCockpit };
 }
 
 /**
