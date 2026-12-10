@@ -16,6 +16,9 @@ export function createCameraChase(camera) {
   let impactPunch = 0;
   let frontSmoothHeading = 0;
   let showroomAngle = 0.55;
+  let cockpitLatG = 0;
+  let cockpitLongG = 0;
+  let cockpitLookYaw = 0;
 
   function triggerImpactPunch(strength = 1.0) {
     impactPunch = Math.max(impactPunch, Math.min(1.5, strength));
@@ -77,20 +80,32 @@ export function createCameraChase(camera) {
     const isBoosting = Boolean(carState.boostActive);
 
     if (isCockpit) {
-      // 1st-Person GT Cockpit Driver's Eye View inside the 1.70x Luma701 cabin:
-      // Frames the rotating steering wheel, glowing 3-dial instrument cluster, hood & alpine road!
+      // 1st-Person GT Cockpit Driver's Eye View with Assetto-Corsa / LibreCorsa G-Force head physics:
+      // Smooth lateral lean + look-into-apex in turns, subtle pull-back under Nitro & forward dip on braking!
       const carYaw = (carState.heading || 0) + (carState.driftAngle || 0);
+      const steerNorm = carState.steerInput || 0;
+      const gAlpha = 1 - Math.exp(-8.5 * dt);
+      const targetLatG = -steerNorm * Math.min(1, speedRatio) * 0.085;
+      const targetLongG = (isBoosting ? -0.095 : 0) + (carState.hardBraking ? 0.09 : carState.braking ? 0.045 : 0);
+      const targetLookYaw = steerNorm * Math.min(1, speedRatio) * 0.14;
+      cockpitLatG += (targetLatG - cockpitLatG) * gAlpha;
+      cockpitLongG += (targetLongG - cockpitLongG) * gAlpha;
+      cockpitLookYaw += (targetLookYaw - cockpitLookYaw) * gAlpha;
+
       const fX = Math.sin(carYaw);
       const fZ = Math.cos(carYaw);
       const leftX = Math.cos(carYaw);
       const leftZ = -Math.sin(carYaw);
+      const lookYaw = carYaw + cockpitLookYaw;
+      const lfX = Math.sin(lookYaw);
+      const lfZ = Math.cos(lookYaw);
       const suspY = (carState.suspensionOffset || 0) * 1.70;
-      const pitchOff = -(carState.chassisPitch || 0) * 4.5;
+      const pitchOff = -(carState.chassisPitch || 0) * 4.2;
 
-      // Exact LHD driver head local (+0.33, 0.96, -0.04) * 1.70
-      const eyeLeft = 0.33 * 1.70;
-      const eyeUp = 0.96 * 1.70 + suspY;
-      const eyeFwd = -0.04 * 1.70;
+      // Exact LHD driver head local (+0.33, 0.96, -0.05) * 1.70 + G-force head shift
+      const eyeLeft = (0.33 + cockpitLatG) * 1.70;
+      const eyeUp = 0.965 * 1.70 + suspY;
+      const eyeFwd = (-0.05 + cockpitLongG) * 1.70;
 
       targetPos.set(
         carState.x + leftX * eyeLeft + fX * eyeFwd,
@@ -98,9 +113,9 @@ export function createCameraChase(camera) {
         carState.z + leftZ * eyeLeft + fZ * eyeFwd,
       );
       targetLook.set(
-        carState.x + leftX * (eyeLeft * 0.92) + fX * 26,
-        carState.y + eyeUp - 0.52 + pitchOff,
-        carState.z + leftZ * (eyeLeft * 0.92) + fZ * 26,
+        carState.x + leftX * (eyeLeft * 0.92) + lfX * 26,
+        carState.y + eyeUp - 0.56 + pitchOff,
+        carState.z + leftZ * (eyeLeft * 0.92) + lfZ * 26,
       );
       currentPos.copy(targetPos);
       currentLook.copy(targetLook);

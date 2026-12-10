@@ -1194,6 +1194,8 @@ function renderLoop(now) {
         gear: carState.reversing ? 'R' : String(gear),
         boostPct: carState.boostActive ? 1 : (carState.driftCharge || 0) / 100,
         lightSnap,
+        isRaining: settings.weather === 'rain',
+        dt: frameDt,
       });
       if (lightSnap.relayTick) {
         audio.playBlinkerRelay?.(lightSnap.relayTick === 'tick');

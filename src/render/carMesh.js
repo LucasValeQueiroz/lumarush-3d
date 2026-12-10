@@ -780,6 +780,11 @@ export function createCarMesh(options = {}) {
 
   function setCockpitView(active) {
     cockpitViewActive = Boolean(active);
+    if (cockpitInterior) {
+      // Show high-detail cockpit & driver arms exclusively in 1st-person Cockpit view
+      // so the Luma701 exterior body stays 100% spotless with ZERO fender/hood clipping!
+      cockpitInterior.group.visible = cockpitViewActive;
+    }
     for (const wm of glbWindshieldMeshes) {
       // Hide opaque Pixar eyes windshield while inside 1st-person Cockpit so driver has crystal-clear forward vision!
       wm.visible = !cockpitViewActive;
