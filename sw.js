@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumarush-3d-v12';
+const CACHE_NAME = 'lumarush-3d-v13';
 const ASSETS = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const ASSETS = [
   "./vendor/three/addons/loaders/GLTFLoader.js",
   "./vendor/three/addons/loaders/DRACOLoader.js",
   "./vendor/three/addons/loaders/RGBELoader.js",
+  "./vendor/three/addons/utils/BufferGeometryUtils.js",
   "./vendor/three/addons/libs/draco/gltf/draco_decoder.wasm",
   "./vendor/three/addons/libs/draco/gltf/draco_wasm_wrapper.js",
   "./vendor/three/addons/libs/draco/gltf/draco_decoder.js",
@@ -52,6 +53,7 @@ const ASSETS = [
   "./src/render/pbrTextures.js",
   "./src/render/pixarEyesAnimator.js",
   "./src/render/scene.js",
+  "./src/render/staticBatcher.js",
   "./src/render/trackMesh.js",
   "./src/render/valleyLandmarks.js",
   "./src/render/worldArt.js",

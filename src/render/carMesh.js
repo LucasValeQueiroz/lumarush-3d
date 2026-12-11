@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { instantiateGt911Model } from './gt911ModelLoader.js';
+import { batchStaticGroupByMaterial } from './staticBatcher.js';
 import { createCockpitInterior } from './cockpitInterior.js';
 import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAnimator.js';
 
@@ -179,15 +180,21 @@ export function createCarMesh(options = {}) {
   renderPixarEyesCanvas(eyesCanvas, currentBodyHex, {}, lidPalette);
   const eyesTex = new THREE.CanvasTexture(eyesCanvas);
   eyesTex.colorSpace = THREE.SRGBColorSpace;
-  eyesTex.anisotropy = 8;
+  eyesTex.anisotropy = isMobile ? 4 : 8;
 
-  const windshieldMat = new THREE.MeshPhysicalMaterial({
-    map: eyesTex,
-    roughness: 0.1,
-    metalness: 0.08,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-  });
+  const windshieldMat = !isHero
+    ? new THREE.MeshStandardMaterial({
+        map: eyesTex,
+        roughness: 0.14,
+        metalness: 0.1,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        map: eyesTex,
+        roughness: 0.1,
+        metalness: 0.08,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+      });
   const windshieldGeo = buildCurvedWindshieldGeometry();
   const windshield = new THREE.Mesh(windshieldGeo, windshieldMat);
   bodyGroup.add(windshield);
@@ -265,15 +272,23 @@ export function createCarMesh(options = {}) {
     emissiveIntensity: 1.85,
     roughness: 0.08,
   });
-  const headlightGlassMat = new THREE.MeshPhysicalMaterial({
-    color: '#dbeafe',
-    transparent: true,
-    opacity: 0.28,
-    roughness: 0.05,
-    metalness: 0.1,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-  });
+  const headlightGlassMat = !isHero
+    ? new THREE.MeshStandardMaterial({
+        color: '#dbeafe',
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.1,
+        metalness: 0.1,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: '#dbeafe',
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.05,
+        metalness: 0.1,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+      });
 
   for (const side of [-1, 1]) {
     const hlGroup = new THREE.Group();
@@ -417,13 +432,20 @@ export function createCarMesh(options = {}) {
   const crestTex = createLumairamCrestTexture();
   const crestMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(0.15, 0.18),
-    new THREE.MeshPhysicalMaterial({
-      map: crestTex,
-      transparent: true,
-      roughness: 0.24,
-      metalness: 0.55,
-      clearcoat: 0.9,
-    }),
+    !isHero
+      ? new THREE.MeshStandardMaterial({
+          map: crestTex,
+          transparent: true,
+          roughness: 0.28,
+          metalness: 0.45,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          map: crestTex,
+          transparent: true,
+          roughness: 0.24,
+          metalness: 0.55,
+          clearcoat: 0.9,
+        }),
   );
   crestMesh.position.set(0, 0.655, 1.99);
   crestMesh.rotation.x = -1.1;
@@ -638,6 +660,9 @@ export function createCarMesh(options = {}) {
     centerCap.position.x = outerX + sideSign * 0.02;
     spinGroup.add(centerCap);
 
+    // Merge 17 wheel sub-meshes (including 10 spokes) into ~4 draw calls per wheel!
+    batchStaticGroupByMaterial(spinGroup);
+
     pivot.add(spinGroup);
     proceduralWheelsGroup.add(pivot);
 
@@ -651,6 +676,8 @@ export function createCarMesh(options = {}) {
       proceduralBodyGroup.add(child);
     }
   }
+  // Merge ~65 static procedural body sub-meshes by material into ~7 draw calls (saves ~630+ draw calls across 11 rivals!)
+  batchStaticGroupByMaterial(proceduralBodyGroup);
 
   // Dynamic incandescent ceramic brake disc glow rings + white reverse lights + 3rd brake bar
   // Mounted on bodyGroup so they work seamlessly with BOTH the Draco 911 GLB and procedural fallback!
