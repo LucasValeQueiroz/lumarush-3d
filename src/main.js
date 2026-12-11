@@ -274,7 +274,7 @@ let amiltonRadioTimer = 0;
 let pendingLaunchCallout = false;
 let lastTakedownRivalName = null;
 
-const trackMesh = buildTrackMesh(track);
+const trackMesh = buildTrackMesh(track, { isMobile: isMobilePlatform });
 scene.add(trackMesh);
 const initResSpec = RESOLUTION_PRESETS[settings.resolutionScale] || RESOLUTION_PRESETS['100'];
 applyGraphicsPreset(resolveEffectiveGraphicsPreset(GRAPHICS_PRESETS[settings.graphics], isMobilePlatform), trackMesh, initResSpec.scale);
@@ -1293,7 +1293,7 @@ function renderLoop(now) {
       }
       carMesh.syncFromState(carState, true);
       if (split && carMeshP2) carMeshP2?.syncFromState(carStateP2, true);
-      bots.forEach((b, i) => botMeshes[i].syncFromState(b));
+      bots.forEach((b, i) => botMeshes[i].syncFromState(b, true, carState.x, carState.z));
       updateWorld(frameDt, carState.x, carState.z);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       if (split && cameraChaseP2) cameraChaseP2?.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
@@ -1328,9 +1328,12 @@ function renderLoop(now) {
 
       const activeWeather = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
       activePhysicsConfig.weatherGripFactor = activeWeather.gripFactor ?? 1.0;
+      // Mobile uses 60 Hz physics step (max 2 substeps) to prevent the 6-substep CPU spiral-of-death on slow frames
+      const physicsStepDt = isMobilePlatform ? (1 / 60) : FIXED_DT;
+      const maxSubsteps = isMobilePlatform ? 2 : 6;
       accumulator += simFrameDt;
       let substeps = 0;
-      while (accumulator >= FIXED_DT && substeps < 6) {
+      while (accumulator >= physicsStepDt && substeps < maxSubsteps) {
         substeps += 1;
         const driveInputP1 = carState.finished
           ? computeAutopilotInput(carState, track, {
@@ -1338,7 +1341,7 @@ function renderLoop(now) {
               maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
             })
           : activeInput;
-        stepCarPhysics(carState, driveInputP1, track, FIXED_DT, activePhysicsConfig);
+        stepCarPhysics(carState, driveInputP1, track, physicsStepDt, activePhysicsConfig);
         if (split) {
           const driveInputP2 = carStateP2.finished
             ? computeAutopilotInput(carStateP2, track, {
@@ -1346,14 +1349,14 @@ function renderLoop(now) {
                 maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
               })
             : activeInputP2;
-          stepCarPhysics(carStateP2, driveInputP2, track, FIXED_DT, activePhysicsConfig);
+          stepCarPhysics(carStateP2, driveInputP2, track, physicsStepDt, activePhysicsConfig);
         }
         for (const bot of bots) {
-          stepBotRacer(bot, carState, track, FIXED_DT, settings.difficulty);
+          stepBotRacer(bot, carState, track, physicsStepDt, settings.difficulty);
         }
-        applySlipstreamDrafting(carState, bots, FIXED_DT, DEFAULT_CAR_CONFIG);
+        applySlipstreamDrafting(carState, bots, physicsStepDt, DEFAULT_CAR_CONFIG);
         if (split) {
-          applySlipstreamDrafting(carStateP2, bots, FIXED_DT, DEFAULT_CAR_CONFIG);
+          applySlipstreamDrafting(carStateP2, bots, physicsStepDt, DEFAULT_CAR_CONFIG);
         }
 
         handleCollisionFeedback(resolveCarCollisions(carState, bots, track), carFx);
@@ -1364,7 +1367,10 @@ function renderLoop(now) {
             carBumpCooldown = 0.22;
           }
         }
-        accumulator -= FIXED_DT;
+        accumulator -= physicsStepDt;
+      }
+      if (accumulator > physicsStepDt * maxSubsteps) {
+        accumulator = 0;
       }
 
       carState.isRaining = Boolean(activeWeather.rain);

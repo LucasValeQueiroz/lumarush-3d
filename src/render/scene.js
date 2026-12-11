@@ -135,13 +135,6 @@ export function createGameScene(canvas, track, options = {}) {
 
   // 5. Landmarks (reflective turquoise lake, LUMAIRAM grandstands, spinning windmill, birds)
   const landmarks = addValleyLandmarks(scene, detailFoliageGroup, track, { isMobile });
-  if (isMobile) {
-    // Convert static matte scenery (alpine range, landmarks, balloons, fauna) to fast TBDR Lambert shaders
-    // while keeping ground/track/lake/hero car PBR intact
-    groundMat.userData.keepPBR = true;
-    ground.userData.keepReceiveShadow = true;
-    optimizeSceneryForMobile(scene, { disableReceiveShadow: true, maxAnisotropy: 4 });
-  }
 
   // 5b. Scalable multi-species wind-animated undergrowth (grass, ferns, wild wheat, wildflowers & shrubs)
   const grassField = createGrassField(scene, track, { isMobile });
@@ -152,6 +145,14 @@ export function createGameScene(canvas, track, options = {}) {
   // 6. Animated drifting clouds & realistic Forza festival hot-air balloons
   const clouds = addFluffyClouds(scene);
   const festivalBalloons = createFestivalBalloons(detailFoliageGroup);
+
+  if (isMobile) {
+    // Convert static matte scenery (alpine range, landmarks, fauna, clouds, balloons) to fast TBDR Lambert shaders
+    // while keeping ground/track/lake/hero car PBR intact
+    groundMat.userData.keepPBR = true;
+    ground.userData.keepReceiveShadow = true;
+    optimizeSceneryForMobile(scene, { disableReceiveShadow: true, maxAnisotropy: 4 });
+  }
 
   // 6. Fallback procedural PMREM + Real CC0 Poly Haven 360° Photorealistic Sky & HDR IBL
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -470,7 +471,9 @@ export function createGameScene(canvas, track, options = {}) {
       }
 
       // Festival hot-air balloons bobbing, swaying & firing periodic propane burner flames
-      festivalBalloons.update(elapsed, ambientDt);
+      if (detailFoliageGroup.visible) {
+        festivalBalloons.update(elapsed, ambientDt);
+      }
 
       // Spinning windmill blades, cheering stadium crowd + flags, soaring valley birds, butterflies & koi
       if (landmarks.windmillBlades) {
@@ -482,7 +485,9 @@ export function createGameScene(canvas, track, options = {}) {
       if (landmarks.updateLake) {
         landmarks.updateLake(elapsed, ambientDt);
       }
-      fauna.update(elapsed, carX, carZ);
+      if (detailFoliageGroup.visible) {
+        fauna.update(elapsed, carX, carZ);
+      }
       for (const bird of landmarks.birds) {
         const a = elapsed * bird.speed + bird.phase;
         bird.mesh.position.set(
@@ -559,7 +564,9 @@ export function createGameScene(canvas, track, options = {}) {
     }
     renderer.toneMappingExposure = 0.96;
     sunLight.intensity = preset.envMap ? 2.65 : 2.15;
-    detailFoliageGroup.visible = preset.foliageDetail !== false;
+    const showDetail = preset.foliageDetail !== false;
+    detailFoliageGroup.visible = showDetail;
+    fauna.setVisible?.(showDetail);
     if (isMobile) {
       detailFoliageGroup.traverse((obj) => {
         if (obj.isMesh) obj.castShadow = false;

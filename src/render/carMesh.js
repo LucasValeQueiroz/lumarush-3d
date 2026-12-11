@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { instantiateGt911Model } from './gt911ModelLoader.js';
-import { batchStaticGroupByMaterial } from './staticBatcher.js';
+import { batchStaticGroupByMaterial, batchStaticGroupToVertexColor, optimizeSceneryForMobile } from './staticBatcher.js';
 import { createCockpitInterior } from './cockpitInterior.js';
 import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAnimator.js';
 
@@ -135,8 +135,9 @@ export function createCarMesh(options = {}) {
   root.add(aoPlane);
 
   // Floating motorsport driver nameplate above rival cars (friends grid!)
+  let badgeSprite = null;
   if (driverName) {
-    const badgeSprite = createDriverNameSprite(driverName, primaryColor);
+    badgeSprite = createDriverNameSprite(driverName, primaryColor);
     badgeSprite.position.set(0, 2.32, 0);
     root.add(badgeSprite);
   }
@@ -329,15 +330,17 @@ export function createCarMesh(options = {}) {
       hlGroup.add(dot);
     }
 
-    // Sleek low-profile clear glass lens cover
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.172, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
-      headlightGlassMat,
-    );
-    dome.rotation.x = Math.PI / 2;
-    dome.scale.set(0.86, 1.1, 0.24);
-    dome.position.z = 0.004;
-    hlGroup.add(dome);
+    // Sleek low-profile clear glass lens cover (skipped on mobile rivals to eliminate 22 transparent overdraw calls)
+    if (!(isRival && isMobile)) {
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.172, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
+        headlightGlassMat,
+      );
+      dome.rotation.x = Math.PI / 2;
+      dome.scale.set(0.86, 1.1, 0.24);
+      dome.position.z = 0.004;
+      hlGroup.add(dome);
+    }
 
     bodyGroup.add(hlGroup);
   }
@@ -428,28 +431,31 @@ export function createCarMesh(options = {}) {
   frontSplitter.position.set(0, 0.255, 2.12);
   bodyGroup.add(frontSplitter);
 
-  // Original Golden-Black LUMAIRAM Shield Crest on nose (100% original emblem)
-  const crestTex = createLumairamCrestTexture();
-  const crestMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.15, 0.18),
-    isRival
-      ? new THREE.MeshStandardMaterial({
-          map: crestTex,
-          transparent: true,
-          roughness: 0.28,
-          metalness: 0.45,
-        })
-      : new THREE.MeshPhysicalMaterial({
-          map: crestTex,
-          transparent: true,
-          roughness: 0.24,
-          metalness: 0.55,
-          clearcoat: 0.9,
-        }),
-  );
-  crestMesh.position.set(0, 0.655, 1.99);
-  crestMesh.rotation.x = -1.1;
-  bodyGroup.add(crestMesh);
+  // Original Golden-Black LUMAIRAM Shield Crest on nose (100% original emblem; skipped on mobile rivals to save 11 draw calls)
+  let crestTex = null;
+  if (!(isRival && isMobile)) {
+    crestTex = createLumairamCrestTexture();
+    const crestMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.15, 0.18),
+      isRival
+        ? new THREE.MeshStandardMaterial({
+            map: crestTex,
+            transparent: true,
+            roughness: 0.28,
+            metalness: 0.45,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            map: crestTex,
+            transparent: true,
+            roughness: 0.24,
+            metalness: 0.55,
+            clearcoat: 0.9,
+          }),
+    );
+    crestMesh.position.set(0, 0.655, 1.99);
+    crestMesh.rotation.x = -1.1;
+    bodyGroup.add(crestMesh);
+  }
 
   // 9. Full-Width Continuous Crimson LED Taillight Bar (iconic rear view!)
   const tailMat = new THREE.MeshStandardMaterial({
@@ -610,11 +616,13 @@ export function createCarMesh(options = {}) {
     const pivot = new THREE.Group();
     pivot.position.set(wc.x, wc.y, wc.z);
 
-    // Fixed brake caliper (does NOT spin with wheel — just like a real GT!)
-    const caliper = new THREE.Mesh(caliperGeo, caliperMat);
-    caliper.position.set(sideSign * 0.055, 0.035, wc.front ? -0.135 : 0.135);
-    caliper.rotation.x = wc.front ? -0.25 : 0.25;
-    pivot.add(caliper);
+    // Fixed brake caliper (does NOT spin with wheel — skipped on mobile rivals to save 44 draw calls!)
+    if (!(isRival && isMobile)) {
+      const caliper = new THREE.Mesh(caliperGeo, caliperMat);
+      caliper.position.set(sideSign * 0.055, 0.035, wc.front ? -0.135 : 0.135);
+      caliper.rotation.x = wc.front ? -0.25 : 0.25;
+      pivot.add(caliper);
+    }
 
     const spinGroup = new THREE.Group();
     const tireTorus = new THREE.Mesh(tireTorusGeo, tireMat);
@@ -660,8 +668,16 @@ export function createCarMesh(options = {}) {
     centerCap.position.x = outerX + sideSign * 0.02;
     spinGroup.add(centerCap);
 
-    // Merge 17 wheel sub-meshes (including 10 spokes) into ~4 draw calls per wheel!
-    batchStaticGroupByMaterial(spinGroup);
+    // Merge 17 wheel sub-meshes: 1 single vertex-colored Lambert draw call per wheel on mobile rivals, ~4 by material on desktop/hero!
+    if (isRival && isMobile) {
+      batchStaticGroupToVertexColor(spinGroup, {
+        useLambert: true,
+        disableCastShadow: true,
+        disableReceiveShadow: true,
+      });
+    } else {
+      batchStaticGroupByMaterial(spinGroup);
+    }
 
     pivot.add(spinGroup);
     proceduralWheelsGroup.add(pivot);
@@ -676,8 +692,18 @@ export function createCarMesh(options = {}) {
       proceduralBodyGroup.add(child);
     }
   }
-  // Merge ~65 static procedural body sub-meshes by material into ~7 draw calls (saves ~630+ draw calls across 11 rivals!)
-  batchStaticGroupByMaterial(proceduralBodyGroup);
+  // Merge ~65 static procedural body sub-meshes: on mobile rivals collapse all solid parts into 1 vertex-colored Lambert mesh + Lambert windshield!
+  if (isRival && isMobile) {
+    batchStaticGroupToVertexColor(proceduralBodyGroup, {
+      useLambert: true,
+      disableCastShadow: false,
+      disableReceiveShadow: true,
+    });
+    batchStaticGroupByMaterial(proceduralBodyGroup);
+    optimizeSceneryForMobile(proceduralBodyGroup, { maxAnisotropy: 2, disableReceiveShadow: true });
+  } else {
+    batchStaticGroupByMaterial(proceduralBodyGroup);
+  }
 
   // Dynamic incandescent ceramic brake disc glow rings + white reverse lights + 3rd brake bar
   // Mounted on bodyGroup so they work seamlessly with BOTH the Draco 911 GLB and procedural fallback!
@@ -1136,6 +1162,21 @@ export function createCarMesh(options = {}) {
       return;
     }
 
+    let mobileRivalDistSq = 0;
+    if (isRival && isMobile && focusX !== null && focusZ !== null) {
+      const dxR = carState.x - focusX;
+      const dzR = carState.z - focusZ;
+      mobileRivalDistSq = dxR * dxR + dzR * dzR;
+      if (mobileRivalDistSq > 175 * 175) {
+        root.visible = false;
+        return;
+      }
+      proceduralWheelsGroup.visible = mobileRivalDistSq <= 75 * 75;
+      if (badgeSprite) {
+        badgeSprite.visible = mobileRivalDistSq <= 95 * 95;
+      }
+    }
+
     root.position.set(carState.x, carState.y, carState.z);
 
     // Respawn invulnerability blink after bot realigns onto track
@@ -1204,7 +1245,7 @@ export function createCarMesh(options = {}) {
 
     // Incandescent orange brake discs (glow inside all 4 wheels proportional to brakeHeat!)
     const heat = carState.brakeHeat || 0;
-    const showGlow = heat > 0.05;
+    const showGlow = heat > 0.05 && !(isRival && isMobile && mobileRivalDistSq > 60 * 60);
     if (showGlow) {
       brakeGlowMat.opacity = Math.min(0.95, heat * 0.95);
       brakeGlowMat.color.setRGB(1.0, 0.24 + heat * 0.36, 0.04 + heat * 0.08);

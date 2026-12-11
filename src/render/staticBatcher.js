@@ -298,3 +298,231 @@ export function optimizeSceneryForMobile(root, options = {}) {
   walk(root);
   return { materialsConverted, meshesVisited };
 }
+
+/**
+ * Collapses untextured opaque solid-color child THREE.Mesh objects inside `rootGroup`
+ * into a single vertex-colored Mesh per (castShadow, receiveShadow, side, flatShading)
+ * bucket. Ideal for mobile rivals and complex procedural props where dozens of
+ * solid-color sub-parts would otherwise issue separate draw calls per material.
+ *
+ * Textured, transparent, alpha-tested, `userData.noBatch`, `userData.keepPBR`,
+ * InstancedMesh, SkinnedMesh, and multi-material meshes are preserved untouched.
+ *
+ * @param {THREE.Object3D} rootGroup
+ * @param {{
+ *   useLambert?: boolean,
+ *   skip?: (obj: THREE.Object3D) => boolean,
+ *   freezeMerged?: boolean,
+ *   disableCastShadow?: boolean,
+ *   disableReceiveShadow?: boolean,
+ * }} [options]
+ * @returns {{ originalMeshes: number, mergedMeshes: number, drawCallsSaved: number }}
+ */
+export function batchStaticGroupToVertexColor(rootGroup, options = {}) {
+  const useLambert = options.useLambert !== false;
+  const skipPredicate = options.skip || null;
+  const freezeMerged = options.freezeMerged !== false;
+  const disableCastShadow = Boolean(options.disableCastShadow);
+  const disableReceiveShadow = Boolean(options.disableReceiveShadow);
+  if (!rootGroup || typeof rootGroup.updateMatrixWorld !== 'function') {
+    return { originalMeshes: 0, mergedMeshes: 0, drawCallsSaved: 0 };
+  }
+
+  rootGroup.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(rootGroup.matrixWorld).invert();
+
+  /** @type {Map<string, { castShadow: boolean, receiveShadow: boolean, side: number, flatShading: boolean, meshes: THREE.Mesh[] }>} */
+  const buckets = new Map();
+  let originalMeshes = 0;
+
+  function isSolidColorMaterial(mat) {
+    if (!mat || Array.isArray(mat)) return false;
+    if (mat.userData && (mat.userData.noBatch || mat.userData.keepPBR)) return false;
+    if (
+      mat.map ||
+      mat.normalMap ||
+      mat.roughnessMap ||
+      mat.metalnessMap ||
+      mat.emissiveMap ||
+      mat.alphaMap ||
+      mat.envMap
+    ) {
+      return false;
+    }
+    if (mat.transparent || (mat.alphaTest && mat.alphaTest > 0)) return false;
+    if (typeof mat.opacity === 'number' && mat.opacity < 0.99) return false;
+    return Boolean(
+      mat.isMeshStandardMaterial ||
+        mat.isMeshPhysicalMaterial ||
+        mat.isMeshLambertMaterial ||
+        mat.isMeshPhongMaterial ||
+        mat.isMeshBasicMaterial,
+    );
+  }
+
+  function collect(node) {
+    if (node !== rootGroup && isSkipNode(node, skipPredicate)) return;
+
+    if (
+      node !== rootGroup &&
+      node.isMesh &&
+      !node.isInstancedMesh &&
+      !node.isSkinnedMesh &&
+      node.geometry &&
+      node.geometry.attributes &&
+      node.geometry.attributes.position &&
+      isSolidColorMaterial(node.material)
+    ) {
+      const mat = node.material;
+      const castShadow = disableCastShadow ? false : Boolean(node.castShadow);
+      const receiveShadow = disableReceiveShadow ? false : Boolean(node.receiveShadow);
+      const side = mat.side ?? THREE.FrontSide;
+      const flatShading = Boolean(mat.flatShading);
+      const key = `${castShadow ? 1 : 0}|${receiveShadow ? 1 : 0}|${side}|${flatShading ? 1 : 0}`;
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = { castShadow, receiveShadow, side, flatShading, meshes: [] };
+        buckets.set(key, bucket);
+      }
+      bucket.meshes.push(node);
+      originalMeshes += 1;
+    }
+
+    const children = node.children;
+    for (let i = 0; i < children.length; i++) {
+      collect(children[i]);
+    }
+  }
+
+  collect(rootGroup);
+
+  const relMatrix = new THREE.Matrix4();
+  const tmpColor = new THREE.Color();
+  let mergedMeshes = 0;
+  let drawCallsSaved = 0;
+  const parentsToPrune = new Set();
+
+  for (const bucket of buckets.values()) {
+    if (bucket.meshes.length < 2) continue;
+
+    const prepared = [];
+    for (let i = 0; i < bucket.meshes.length; i++) {
+      const mesh = bucket.meshes[i];
+      const mat = mesh.material;
+      const srcGeo = mesh.geometry;
+      const geo = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+      relMatrix.multiplyMatrices(invRoot, mesh.matrixWorld);
+      geo.applyMatrix4(relMatrix);
+
+      if (!geo.attributes.normal) {
+        geo.computeVertexNormals();
+      }
+
+      // Bake solid material color (+ subtle emissive lift for LEDs/taillights) into linear vertex colors
+      if (mat.color) {
+        tmpColor.copy(mat.color);
+      } else {
+        tmpColor.setRGB(1, 1, 1);
+      }
+      if (mat.emissive && (mat.emissiveIntensity ?? 1) > 0) {
+        const boost = Math.min(1.0, (mat.emissiveIntensity ?? 1) * 0.65);
+        tmpColor.r = Math.min(1, tmpColor.r + mat.emissive.r * boost);
+        tmpColor.g = Math.min(1, tmpColor.g + mat.emissive.g * boost);
+        tmpColor.b = Math.min(1, tmpColor.b + mat.emissive.b * boost);
+      }
+
+      const vertCount = geo.attributes.position.count;
+      const existingColor = geo.attributes.color;
+      const colors = new Float32Array(vertCount * 3);
+      if (existingColor && existingColor.itemSize >= 3) {
+        for (let v = 0; v < vertCount; v++) {
+          colors[v * 3] = existingColor.getX(v) * tmpColor.r;
+          colors[v * 3 + 1] = existingColor.getY(v) * tmpColor.g;
+          colors[v * 3 + 2] = existingColor.getZ(v) * tmpColor.b;
+        }
+      } else {
+        for (let v = 0; v < vertCount; v++) {
+          colors[v * 3] = tmpColor.r;
+          colors[v * 3 + 1] = tmpColor.g;
+          colors[v * 3 + 2] = tmpColor.b;
+        }
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      for (const attrName of Object.keys(geo.attributes)) {
+        if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'color') {
+          geo.deleteAttribute(attrName);
+        }
+      }
+      geo.morphAttributes = {};
+      prepared.push(geo);
+    }
+
+    let mergedGeo = null;
+    try {
+      mergedGeo = mergeGeometries(prepared, false);
+    } catch {
+      mergedGeo = null;
+    }
+
+    for (let i = 0; i < prepared.length; i++) {
+      prepared[i].dispose();
+    }
+
+    if (!mergedGeo) continue;
+
+    mergedGeo.computeBoundingSphere();
+    const sharedMat = useLambert
+      ? new THREE.MeshLambertMaterial({
+          vertexColors: true,
+          side: bucket.side,
+          flatShading: bucket.flatShading,
+        })
+      : new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.42,
+          metalness: 0.25,
+          side: bucket.side,
+          flatShading: bucket.flatShading,
+        });
+    sharedMat.userData.isVertexColorBatched = true;
+
+    const batchedMesh = new THREE.Mesh(mergedGeo, sharedMat);
+    batchedMesh.castShadow = bucket.castShadow;
+    batchedMesh.receiveShadow = bucket.receiveShadow;
+    batchedMesh.userData.isBatchedStatic = true;
+    if (freezeMerged) {
+      batchedMesh.matrixAutoUpdate = false;
+      batchedMesh.updateMatrix();
+    }
+    rootGroup.add(batchedMesh);
+
+    for (let i = 0; i < bucket.meshes.length; i++) {
+      const m = bucket.meshes[i];
+      if (m.parent) {
+        parentsToPrune.add(m.parent);
+        m.parent.remove(m);
+      }
+    }
+
+    mergedMeshes += 1;
+    drawCallsSaved += bucket.meshes.length - 1;
+  }
+
+  for (const parent of parentsToPrune) {
+    let cur = parent;
+    while (
+      cur &&
+      cur !== rootGroup &&
+      cur.isGroup &&
+      cur.children.length === 0 &&
+      !(cur.userData && cur.userData.noBatch)
+    ) {
+      const next = cur.parent;
+      if (next) next.remove(cur);
+      cur = next;
+    }
+  }
+
+  return { originalMeshes, mergedMeshes, drawCallsSaved };
+}

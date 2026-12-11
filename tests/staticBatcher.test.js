@@ -110,9 +110,9 @@ test('carMesh.js throttles mobile Canvas->GPU Pixar eye texture uploads', () => 
   assert.match(cSrc, /rivalEyeAccum < 0\.05/);
 });
 
-test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v16', () => {
+test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v17', () => {
   const swSrc = readRel('sw.js');
-  assert.match(swSrc, /lumarush-3d-v16/);
+  assert.match(swSrc, /lumarush-3d-v17/);
   assert.match(swSrc, /staticBatcher\.js/);
   assert.match(swSrc, /BufferGeometryUtils\.js/);
 });
@@ -121,4 +121,37 @@ test('carMesh.js uses defined isRival flag without undefined isHero references',
   const src = readRel('src/render/carMesh.js');
   assert.match(src, /const isRival = Boolean\(options\.isRival\)/);
   assert.equal(src.includes('isHero'), false, 'carMesh.js must not reference undefined isHero');
+});
+
+test('staticBatcher.js exports batchStaticGroupToVertexColor and carMesh/trackMesh use it on mobile', () => {
+  const sb = readRel('src/render/staticBatcher.js');
+  assert.match(sb, /export function batchStaticGroupToVertexColor\s*\(/);
+  assert.match(sb, /vertexColors:\s*true/);
+
+  const car = readRel('src/render/carMesh.js');
+  assert.match(car, /batchStaticGroupToVertexColor\(spinGroup/);
+  assert.match(car, /batchStaticGroupToVertexColor\(proceduralBodyGroup/);
+  assert.match(car, /mobileRivalDistSq > 175 \* 175/);
+  assert.match(car, /proceduralWheelsGroup\.visible = mobileRivalDistSq <= 75 \* 75/);
+
+  const track = readRel('src/render/trackMesh.js');
+  assert.match(track, /batchStaticGroupToVertexColor\(group/);
+  assert.match(track, /optimizeSceneryForMobile\(group/);
+});
+
+test('mobile skips alpha-tested ez-tree forest, hides fauna on Potato, and caps mobile physics substeps', () => {
+  const wa = readRel('src/render/worldArt.js');
+  assert.match(wa, /if \(!isMobile && typeof window !== 'undefined' && ezPlacements\.length > 0\)/);
+
+  const fauna = readRel('src/render/fauna.js');
+  assert.match(fauna, /function setVisible\(visible\)/);
+  assert.match(fauna, /return \{ update, setVisible \}/);
+
+  const sceneSrc = readRel('src/render/scene.js');
+  assert.match(sceneSrc, /fauna\.setVisible\?\.\(showDetail\)/);
+
+  const mainSrc = readRel('src/main.js');
+  assert.match(mainSrc, /const physicsStepDt = isMobilePlatform \? \(1 \/ 60\) : FIXED_DT;/);
+  assert.match(mainSrc, /const maxSubsteps = isMobilePlatform \? 2 : 6;/);
+  assert.match(mainSrc, /buildTrackMesh\(track, \{ isMobile: isMobilePlatform \}\)/);
 });

@@ -247,7 +247,23 @@ export function createLivingFauna(scene, detailGroup, track, flowerPatches = [])
   const LAKE_CENTER_X = 70;
   const LAKE_CENTER_Z = 118;
 
+  let enabled = true;
+
+  function setVisible(visible) {
+    enabled = Boolean(visible);
+    if (!enabled) {
+      for (const b of birds) b.root.visible = false;
+      for (const bf of butterflies) bf.root.visible = false;
+      for (const df of dragonflies) df.root.visible = false;
+      for (const k of kois) k.mesh.visible = false;
+      pollenMotes.visible = false;
+    } else {
+      pollenMotes.visible = true;
+    }
+  }
+
   function update(elapsed, carX = 9999, carZ = 9999) {
+    if (!enabled) return;
     const hasCarPos = carX < 9000;
 
     // Update soaring alpine birds with distance culling (skips 7 sub-mesh draw calls per far bird)
@@ -360,5 +376,5 @@ export function createLivingFauna(scene, detailGroup, track, flowerPatches = [])
     }
   }
 
-  return { update };
+  return { update, setVisible };
 }
