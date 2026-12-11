@@ -13,6 +13,7 @@ import { createGrassField } from './grassField.js';
 import { createLivingFauna } from './fauna.js';
 import { createFestivalBalloons } from './hotAirBalloons.js';
 import { snapShadowCoord } from '../core/renderMath.js';
+import { optimizeSceneryForMobile } from './staticBatcher.js';
 
 /**
  * Sets up the Pixar-inspired sunny daylight Three.js scene:
@@ -130,10 +131,17 @@ export function createGameScene(canvas, track, options = {}) {
   // 4. Layered Pixar forest (oaks, pines, Ipê/Sakura blossoms) & roadside flowering bushes
   const detailFoliageGroup = new THREE.Group();
   scene.add(detailFoliageGroup);
-  addPixarVegetation(scene, detailFoliageGroup, track);
+  addPixarVegetation(scene, detailFoliageGroup, track, { isMobile });
 
   // 5. Landmarks (reflective turquoise lake, LUMAIRAM grandstands, spinning windmill, birds)
-  const landmarks = addValleyLandmarks(scene, detailFoliageGroup, track);
+  const landmarks = addValleyLandmarks(scene, detailFoliageGroup, track, { isMobile });
+  if (isMobile) {
+    // Convert static matte scenery (alpine range, landmarks, balloons, fauna) to fast TBDR Lambert shaders
+    // while keeping ground/track/lake/hero car PBR intact
+    groundMat.userData.keepPBR = true;
+    ground.userData.keepReceiveShadow = true;
+    optimizeSceneryForMobile(scene, { disableReceiveShadow: true, maxAnisotropy: 4 });
+  }
 
   // 5b. Scalable multi-species wind-animated undergrowth (grass, ferns, wild wheat, wildflowers & shrubs)
   const grassField = createGrassField(scene, track);
@@ -649,6 +657,18 @@ export function createGameScene(canvas, track, options = {}) {
   }
   window.addEventListener('resize', handleResize);
 
+  /**
+   * Pre-compiles all active WebGL2 shaders up front (using boot CPU/RAM)
+   * so mid-race camera sweeps & landmark reveals have zero shader-compile stutters.
+   */
+  function prewarmShaders() {
+    try {
+      renderer.compile(scene, camera);
+    } catch {
+      // Safe no-op in headless/mock contexts
+    }
+  }
+
   return {
     renderer,
     scene,
@@ -658,6 +678,7 @@ export function createGameScene(canvas, track, options = {}) {
     applyGraphicsPreset,
     applyWeatherPreset,
     setDynamicResolutionScale,
+    prewarmShaders,
     renderFrame,
     dispose: () => {
       window.removeEventListener('resize', handleResize);

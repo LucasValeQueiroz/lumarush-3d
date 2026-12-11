@@ -191,6 +191,7 @@ const {
   applyGraphicsPreset,
   applyWeatherPreset,
   setDynamicResolutionScale,
+  prewarmShaders,
   renderFrame,
 } = createGameScene(canvas, track, { isMobile: isMobilePlatform });
 
@@ -217,7 +218,11 @@ if (isMobilePlatform) {
   settings.resolutionScale = '100';
 }
 
-let drsGovernor = createDynamicResolutionGovernor();
+let drsGovernor = createDynamicResolutionGovernor(
+  isMobilePlatform
+    ? { minScale: 0.74, highFrameMs: 17.5, lowFrameMs: 11.0, downHoldSec: 0.85, upHoldSec: 2.0 }
+    : {},
+);
 
 function applyAndroidGameMode(mode) {
   if (mode === 'performance') {
@@ -369,6 +374,9 @@ const botMeshes = bots.map((b) => {
   scene.add(m.root);
   return m;
 });
+
+// Pre-compile all WebGL2 shaders in RAM/CPU during boot for zero mid-race shader hitches!
+prewarmShaders();
 
 const carFx = createCarEffects(scene);
 const carFxP2 = isMobilePlatform ? null : createCarEffects(scene);

@@ -7,6 +7,7 @@ import {
 } from './foliageTextures.js';
 import { buildEzTreeForest } from './ezTreeFlora.js';
 import { buildProGrandstand, buildRealisticWindmill } from './valleyLandmarks.js';
+import { batchStaticGroupByMaterial, freezeStaticHierarchy, optimizeSceneryForMobile } from './staticBatcher.js';
 
 /**
  * Rich Pixar / Forza Horizon-inspired procedural world art for Sunny Valley:
@@ -579,7 +580,8 @@ function createLeafBillboardCluster(leafMat, scale = 1.0) {
   return mesh;
 }
 
-export function addPixarVegetation(scene, detailGroup, track) {
+export function addPixarVegetation(scene, detailGroup, track, options = {}) {
+  const isMobile = Boolean(options.isMobile);
   // Rich procedural botanical & rock textures
   const oakBarkTex = createBarkTexture('#784c2a', '#4a2b14');
   const pineBarkTex = createBarkTexture('#5b3820', '#382010');
@@ -849,10 +851,21 @@ export function addPixarVegetation(scene, detailGroup, track) {
     }
   }
 
+  // Collapse ~1,600 procedural tree sub-meshes into ~10 batched draw calls & freeze static transforms!
+  batchStaticGroupByMaterial(proceduralTreesGroup);
+  if (isMobile) {
+    optimizeSceneryForMobile(proceduralTreesGroup, { disableReceiveShadow: true, maxAnisotropy: 2 });
+  }
+  freezeStaticHierarchy(proceduralTreesGroup);
+
   // Upgrade the entire multi-species forest to GPU-instanced @dgreenheck/ez-tree (MIT)
   if (typeof window !== 'undefined' && ezPlacements.length > 0) {
     buildEzTreeForest(ezPlacements)
       .then((ezForestGroup) => {
+        if (isMobile) {
+          optimizeSceneryForMobile(ezForestGroup, { disableReceiveShadow: true, maxAnisotropy: 2 });
+        }
+        freezeStaticHierarchy(ezForestGroup);
         scene.add(ezForestGroup);
         proceduralTreesGroup.visible = false;
       })
@@ -924,6 +937,13 @@ export function addPixarVegetation(scene, detailGroup, track) {
       detailGroup.add(bush);
     }
   }
+
+  // Collapse ~850 roadside rocks, ferns, bushes & flowers into ~9 batched draw calls!
+  batchStaticGroupByMaterial(detailGroup);
+  if (isMobile) {
+    optimizeSceneryForMobile(detailGroup, { disableReceiveShadow: true, maxAnisotropy: 2 });
+  }
+  freezeStaticHierarchy(detailGroup);
 }
 
 function createWaterRippleNormalMap(size = 256) {
@@ -990,7 +1010,8 @@ function createAlpineLakeDepthTexture() {
   return tex;
 }
 
-export function addValleyLandmarks(scene, detailGroup, track) {
+export function addValleyLandmarks(scene, detailGroup, track, options = {}) {
+  const isMobile = Boolean(options.isMobile);
   const animated = { windmillBlades: null, updateCrowd: null, updateLake: null, birds: [] };
 
   // 1. PBR Animated Reflective Turquoise Alpine Lake with Dual-Scrolling Ripples,
@@ -1014,42 +1035,61 @@ export function addValleyLandmarks(scene, detailGroup, track) {
 
     const depthTex = createAlpineLakeDepthTexture();
 
-    // Primary PBR glacial turquoise water surface with HDRI sky/Alps Fresnel reflection
-    const waterGeo = new THREE.CircleGeometry(33.6, 48);
+    // Primary glacial turquoise water surface: fast glossy MeshPhong on mobile TBDR, full clearcoat PBR on desktop
+    const waterGeo = new THREE.CircleGeometry(33.6, isMobile ? 32 : 48);
     waterGeo.rotateX(-Math.PI / 2);
-    const waterMat = new THREE.MeshPhysicalMaterial({
-      map: depthTex,
-      normalMap: waterNormalA,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.06,
-      metalness: 0.14,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.85,
-      transparent: true,
-      opacity: 0.93,
-    });
+    const waterMat = isMobile
+      ? new THREE.MeshPhongMaterial({
+          map: depthTex,
+          normalMap: waterNormalA,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          specular: new THREE.Color('#e0f2fe'),
+          shininess: 140,
+          transparent: true,
+          opacity: 0.93,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          map: depthTex,
+          normalMap: waterNormalA,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          roughness: 0.06,
+          metalness: 0.14,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 1.85,
+          transparent: true,
+          opacity: 0.93,
+        });
+    waterMat.userData.keepPBR = true;
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.scale.set(1.35, 1, 0.82);
     water.position.y = -0.14;
-    water.receiveShadow = true;
+    water.receiveShadow = !isMobile;
 
-    // Counter-scrolling secondary micro-ripple shimmer layer (eliminates wave tiling repetition!)
-    const shimmerGeo = new THREE.CircleGeometry(33.0, 40);
+    // Counter-scrolling secondary micro-ripple shimmer layer (lightweight on mobile to avoid double physical overdraw)
+    const shimmerGeo = new THREE.CircleGeometry(33.0, isMobile ? 28 : 40);
     shimmerGeo.rotateX(-Math.PI / 2);
-    const shimmerMat = new THREE.MeshPhysicalMaterial({
-      color: '#bae6fd',
-      normalMap: waterNormalB,
-      normalScale: new THREE.Vector2(0.42, 0.42),
-      roughness: 0.04,
-      metalness: 0.22,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      envMapIntensity: 2.1,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-    });
+    const shimmerMat = isMobile
+      ? new THREE.MeshBasicMaterial({
+          color: '#bae6fd',
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: '#bae6fd',
+          normalMap: waterNormalB,
+          normalScale: new THREE.Vector2(0.42, 0.42),
+          roughness: 0.04,
+          metalness: 0.22,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03,
+          envMapIntensity: 2.1,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false,
+        });
+    shimmerMat.userData.keepPBR = true;
     const waterShimmer = new THREE.Mesh(shimmerGeo, shimmerMat);
     waterShimmer.scale.set(1.35, 1, 0.82);
     waterShimmer.position.y = -0.125;

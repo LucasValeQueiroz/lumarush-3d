@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { batchStaticGroupByMaterial, freezeStaticHierarchy } from './staticBatcher.js';
 
 /**
  * AAA Forza Horizon / F1-grade valley landmarks for Sunny Valley:
@@ -348,6 +349,8 @@ export function buildProGrandstand() {
     });
     const flagMesh = new THREE.Mesh(flagGeo, flagMat);
     flagMesh.position.set(fx, roofY + 1.85, 1.75);
+    flagMesh.userData.noBatch = true;
+    flagMesh.userData.dynamic = true;
     stand.add(flagMesh);
     flags.push({ mesh: flagMesh, phase: f * 0.95 });
   }
@@ -495,6 +498,10 @@ export function buildProGrandstand() {
 
   // Initial pose
   update(0);
+
+  // Merge ~90 static grandstand concrete/steel/step meshes by material & freeze static matrices
+  batchStaticGroupByMaterial(stand);
+  freezeStaticHierarchy(stand);
 
   return { group: stand, update };
 }
@@ -661,6 +668,8 @@ export function buildRealisticWindmill() {
   const bladesGroup = new THREE.Group();
   bladesGroup.position.set(0, 15.9, 3.95);
   bladesGroup.rotation.x = -0.08;
+  bladesGroup.userData.noBatch = true;
+  bladesGroup.userData.dynamic = true;
 
   // Heavy windshaft axle + iron-banded hub
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 3.4, 12), darkTimberMat);
@@ -713,7 +722,13 @@ export function buildRealisticWindmill() {
     bladesGroup.add(pivot);
   }
 
+  // Merge 44 wooden rungs + stocks + rails + sails inside spinning bladesGroup into ~5 draw calls!
+  batchStaticGroupByMaterial(bladesGroup);
   windmill.add(bladesGroup);
+
+  // Merge static tower brackets, posts, rings & windows and freeze immobile matrices
+  batchStaticGroupByMaterial(windmill);
+  freezeStaticHierarchy(windmill);
 
   return { group: windmill, bladesGroup };
 }

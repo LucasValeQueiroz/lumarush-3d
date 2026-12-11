@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createAsphaltNormalMap, createAsphaltRoughnessMap } from './pbrTextures.js';
+import { batchStaticGroupByMaterial, freezeStaticHierarchy } from './staticBatcher.js';
 
 /**
  * Generates procedural 3D road geometry, red/white racing curbs, colorful
@@ -92,8 +93,13 @@ export function buildTrackMesh(track) {
     side: THREE.DoubleSide,
   });
 
+  roadMat.userData.keepPBR = true;
+  curbMat.userData.keepPBR = true;
+  armcoMat.userData.keepPBR = true;
   const leftGuardrail = buildArmcoGuardrailSystem(samples, -(track.halfWidth + 1.38), -1, armcoMat);
   const rightGuardrail = buildArmcoGuardrailSystem(samples, track.halfWidth + 1.38, 1, armcoMat);
+  leftGuardrail.group.userData.noBatch = true;
+  rightGuardrail.group.userData.noBatch = true;
   group.add(leftGuardrail.group, rightGuardrail.group);
 
   group.userData.shatterGuardrailAt = (hit) => {
@@ -133,6 +139,10 @@ export function buildTrackMesh(track) {
 
   // 9. Glowing 3D Forza-style Checkpoint Portal Gates along the ~2.1km circuit
   addCheckpointGates(group, track);
+
+  // Merge ~200+ static track props (start arch trusses, bridges, ramps, signs, gates) by material & freeze static matrices!
+  batchStaticGroupByMaterial(group);
+  freezeStaticHierarchy(group);
 
   group.userData.setAnisotropy = (value) => {
     roadTex.anisotropy = value;
