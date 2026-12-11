@@ -1,6 +1,10 @@
 /**
  * Crisp 2D Canvas minimap rendering the circuit silhouette, start line,
  * boost pads, AI rivals, and the highlighted player marker.
+ *
+ * Pre-renders the static 600-point track silhouette + boost pads once into an
+ * offscreen canvas layer in RAM so per-frame updates only blit 1 image + 12 dots
+ * with zero temporary object allocations.
  */
 export function createMinimap(canvas, track) {
   const ctx = canvas.getContext('2d');
@@ -28,58 +32,83 @@ export function createMinimap(canvas, track) {
 
   // Top-down projection looking down from +Y in Three.js right-handed XZ space:
   // +Z points UP on the minimap, so +X must point LEFT to avoid horizontal mirroring.
-  function toMap(x, z) {
-    return {
-      mx: width - (offsetX + (x - minX) * scale),
-      my: height - (offsetY + (z - minZ) * scale),
-    };
+  function projectX(x) {
+    return width - (offsetX + (x - minX) * scale);
+  }
+  function projectY(z) {
+    return height - (offsetY + (z - minZ) * scale);
+  }
+
+  function drawStaticTrack(targetCtx) {
+    targetCtx.beginPath();
+    for (let i = 0; i < track.samples.length; i++) {
+      const s = track.samples[i];
+      const mx = projectX(s.x);
+      const my = projectY(s.z);
+      if (i === 0) targetCtx.moveTo(mx, my);
+      else targetCtx.lineTo(mx, my);
+    }
+    targetCtx.closePath();
+
+    targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+    targetCtx.lineWidth = 9;
+    targetCtx.lineJoin = 'round';
+    targetCtx.stroke();
+
+    targetCtx.strokeStyle = '#334155';
+    targetCtx.lineWidth = 5;
+    targetCtx.stroke();
+
+    // Start/Finish marker
+    const startX = projectX(track.samples[0].x);
+    const startY = projectY(track.samples[0].z);
+    targetCtx.fillStyle = '#fde047';
+    targetCtx.fillRect(startX - 4, startY - 2, 8, 4);
+
+    // Boost pads (cyan dots)
+    if (Array.isArray(track.boostPads)) {
+      targetCtx.fillStyle = '#38bdf8';
+      for (let i = 0; i < track.boostPads.length; i++) {
+        const bp = track.boostPads[i];
+        const idx = Math.floor(bp.t * track.samples.length) % track.samples.length;
+        const s = track.samples[idx];
+        targetCtx.beginPath();
+        targetCtx.arc(projectX(s.x), projectY(s.z), 3, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+    }
+  }
+
+  // Bake the static track silhouette once into an offscreen canvas layer in RAM
+  let staticLayer = null;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    const offscreen = document.createElement('canvas');
+    offscreen.width = width;
+    offscreen.height = height;
+    const offCtx = offscreen.getContext('2d');
+    if (offCtx) {
+      drawStaticTrack(offCtx);
+      staticLayer = offscreen;
+    }
   }
 
   function draw(playerState, bots, playerColor = '#38bdf8') {
     ctx.clearRect(0, 0, width, height);
 
-    // Track outline
-    ctx.beginPath();
-    track.samples.forEach((s, i) => {
-      const { mx, my } = toMap(s.x, s.z);
-      if (i === 0) ctx.moveTo(mx, my);
-      else ctx.lineTo(mx, my);
-    });
-    ctx.closePath();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
-    ctx.lineWidth = 9;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 5;
-    ctx.stroke();
-
-    // Start/Finish marker
-    const startPt = toMap(track.samples[0].x, track.samples[0].z);
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(startPt.mx - 4, startPt.my - 2, 8, 4);
-
-    // Boost pads (cyan dots)
-    if (Array.isArray(track.boostPads)) {
-      ctx.fillStyle = '#38bdf8';
-      for (const bp of track.boostPads) {
-        const idx = Math.floor(bp.t * track.samples.length) % track.samples.length;
-        const s = track.samples[idx];
-        const { mx, my } = toMap(s.x, s.z);
-        ctx.beginPath();
-        ctx.arc(mx, my, 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    if (staticLayer) {
+      ctx.drawImage(staticLayer, 0, 0);
+    } else {
+      drawStaticTrack(ctx);
     }
 
     // Bots
-    for (const bot of bots) {
-      const { mx, my } = toMap(bot.x, bot.z);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < bots.length; i++) {
+      const bot = bots[i];
+      const mx = projectX(bot.x);
+      const my = projectY(bot.z);
       ctx.fillStyle = bot.primaryColor || '#facc15';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(mx, my, 4.2, 0, Math.PI * 2);
       ctx.fill();
@@ -87,12 +116,13 @@ export function createMinimap(canvas, track) {
     }
 
     // Player marker (bright ring + dot)
-    const p = toMap(playerState.x, playerState.z);
+    const px = projectX(playerState.x);
+    const py = projectY(playerState.z);
     ctx.fillStyle = playerColor;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(p.mx, p.my, 5.5, 0, Math.PI * 2);
+    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }

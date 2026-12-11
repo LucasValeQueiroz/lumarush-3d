@@ -63,9 +63,27 @@ test('scene.js and main.js wire mobile TBDR shader tiering, boot shader pre-warm
   assert.match(mainSrc, /highFrameMs:\s*17\.5/);
 });
 
-test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v13', () => {
+test('grassField.js culls distant spatial chunks on CPU and disables mobile grass receiveShadow', () => {
+  const grassSrc = readRel('src/render/grassField.js');
+  assert.match(grassSrc, /export function createGrassField\(scene, track, options = \{\}\)/);
+  assert.match(grassSrc, /chunkMesh\.receiveShadow = !isMobile/);
+  assert.match(grassSrc, /shrubMesh\.receiveShadow = !isMobile/);
+  assert.match(grassSrc, /chunk\.mesh\.visible = dx \* dx \+ dz \* dz <= chunk\.maxDistSq/);
+  assert.match(grassSrc, /chunkMesh\.matrixAutoUpdate = false/);
+
+  const sceneSrc = readRel('src/render/scene.js');
+  assert.match(sceneSrc, /createGrassField\(scene, track, \{ isMobile \}\)/);
+});
+
+test('minimap.js bakes static track silhouette to an offscreen canvas layer in RAM', () => {
+  const minimapSrc = readRel('src/ui/minimap.js');
+  assert.match(minimapSrc, /let staticLayer = null/);
+  assert.match(minimapSrc, /ctx\.drawImage\(staticLayer, 0, 0\)/);
+});
+
+test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v14', () => {
   const swSrc = readRel('sw.js');
-  assert.match(swSrc, /lumarush-3d-v13/);
+  assert.match(swSrc, /lumarush-3d-v14/);
   assert.match(swSrc, /staticBatcher\.js/);
   assert.match(swSrc, /BufferGeometryUtils\.js/);
 });
