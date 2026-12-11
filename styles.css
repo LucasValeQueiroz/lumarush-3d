@@ -1135,3 +1135,19 @@ body,
     font-size: 15px;
   }
 }
+
+/* Mobile GPU Optimization: eliminate Chromium/Android WebView backdrop-filter readback stalls over WebGL */
+@media (pointer: coarse) {
+  .hud-card,
+  .hud-minimap-card,
+  .hud-controls-hint,
+  .hud-rpm-panel,
+  .hud-turbo-wrap,
+  .p2-stat,
+  .overlay-card,
+  .overlay-card.finish-broadcast {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: rgba(15, 23, 42, 0.88);
+  }
+}

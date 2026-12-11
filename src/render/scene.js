@@ -25,11 +25,16 @@ export function createGameScene(canvas, track) {
     canvas,
     antialias: true,
     powerPreference: 'high-performance',
+    stencil: false,
+    depth: true,
+    preserveDrawingBuffer: false,
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.14;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -112,6 +117,8 @@ export function createGameScene(canvas, track) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(185, -0.35, 5);
   ground.receiveShadow = true;
+  ground.matrixAutoUpdate = false;
+  ground.updateMatrix();
   scene.add(ground);
 
   // 3. Sculpted alpine mountain range & rolling hills guaranteed clear of the track
@@ -153,7 +160,7 @@ export function createGameScene(canvas, track) {
   );
   envSun.position.set(160, 115, 170);
   envScene.add(topStrip1, topStrip2, envSun);
-  const fallbackEnvRT = pmremGenerator.fromScene(envScene, 0.025);
+  let fallbackEnvRT = pmremGenerator.fromScene(envScene, 0.025);
 
   let photoSkyTex = null;
   let hdrEnvTex = null;
@@ -187,6 +194,10 @@ export function createGameScene(canvas, track) {
       pmremGenerator.dispose();
       if (lastEnvMapEnabled) {
         scene.environment = hdrEnvTex;
+      }
+      if (fallbackEnvRT) {
+        fallbackEnvRT.dispose();
+        fallbackEnvRT = null;
       }
     },
     undefined,
@@ -247,6 +258,7 @@ export function createGameScene(canvas, track) {
     }
   }
   let elapsed = 0;
+  let shadowUpdateAccum = 0;
   let currentWeatherId = 'sunny';
 
   // 7b. Lightweight GPU-Instanced 3D Rain Streaks (320 streaks in 1 draw call, active only in Rain weather!)
@@ -399,6 +411,15 @@ export function createGameScene(canvas, track) {
     sunLight.target.position.set(snapX, 0, snapZ);
     sunLight.target.updateMatrixWorld();
 
+    // Cadence shadow-map redraws at 60 Hz even on 90/120 Hz mobile displays (halves shadow GPU cost!)
+    if (renderer.shadowMap.enabled) {
+      shadowUpdateAccum += dt;
+      if (shadowUpdateAccum >= 0.0165) {
+        shadowUpdateAccum = 0;
+        renderer.shadowMap.needsUpdate = true;
+      }
+    }
+
     // Subtle atmospheric drift on the photorealistic 360° sky dome
     if (photoSkyTex && scene.backgroundRotation) {
       scene.backgroundRotation.y = elapsed * 0.0035;
@@ -498,7 +519,7 @@ export function createGameScene(canvas, track) {
 
     // Real CC0 Poly Haven HDR IBL reflections + photorealistic 360° sky + volumetric clouds
     lastEnvMapEnabled = Boolean(preset.envMap);
-    scene.environment = lastEnvMapEnabled ? (hdrEnvTex || fallbackEnvRT.texture) : null;
+    scene.environment = lastEnvMapEnabled ? (hdrEnvTex || fallbackEnvRT?.texture || null) : null;
     if ('environmentIntensity' in scene) {
       scene.environmentIntensity = lastEnvMapEnabled ? 0.92 : 1.0;
     }

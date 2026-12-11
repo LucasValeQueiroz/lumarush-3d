@@ -195,6 +195,15 @@ if (window.__ANDROID_GAME_MODE__) {
   applyAndroidGameMode(window.__ANDROID_GAME_MODE__);
 }
 window.addEventListener('androidgamemode', (e) => applyAndroidGameMode(e.detail));
+
+function notifyAndroidGameState(state) {
+  try {
+    window.AndroidGameBridge?.setGameState?.(state);
+  } catch {
+    // Web / desktop environments have no Android native bridge
+  }
+}
+notifyAndroidGameState('menu');
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
 const gamepadManager = createGamepadManager({
   onStatusChange: ({ count }) => {
@@ -646,6 +655,7 @@ async function runVoiceIntro(fullIntro = true, startCountdownAfter = true) {
 
   if (startCountdownAfter) {
     raceActive = true;
+    notifyAndroidGameState('gameplay');
     countdownTimer = 2.4;
     lastCountdownInt = 4;
   }
@@ -776,6 +786,7 @@ function startNewRace(fullIntro = true, gridOverride = null) {
 
 function openSettingsPause() {
   raceActive = false;
+  notifyAndroidGameState('menu');
   carMesh.setCockpitView?.(false);
   clearInputs();
   countdownBanner.classList.add('hidden');
@@ -785,6 +796,7 @@ function openSettingsPause() {
 
 function resumeRace() {
   audio.unlock();
+  notifyAndroidGameState('gameplay');
   const split = isSplitScreen();
   carMeshP2.root.visible = split;
   splitDivider.classList.toggle('hidden', !split);
@@ -1554,6 +1566,7 @@ function renderLoop(now) {
 
       if (!postFinishMode && (carState.finished || (split && carStateP2.finished))) {
         postFinishMode = true;
+        notifyAndroidGameState('menu');
         finishBoardAccum = 0;
         audio.playVictoryFanfare();
         driftBadgeEl.classList.add('hidden');

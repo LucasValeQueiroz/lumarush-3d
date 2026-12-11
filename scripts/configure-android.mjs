@@ -114,6 +114,7 @@ fs.writeFileSync(
   `package com.lumairam.lumarush3d;
 
 import android.app.GameManager;
+import android.app.GameState;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -121,6 +122,7 @@ import android.view.Display;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.view.WindowCompat;
@@ -158,6 +160,14 @@ public class MainActivity extends BridgeActivity {
             lp.preferredDisplayModeId = best.getModeId();
         }
         window.setAttributes(lp);
+
+        // Android 11–16: minimize display post-processing for lowest touch-to-photon input latency
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setPreferMinimalPostProcessing(true);
+        }
+
+        // Android 13–16: signal initial loading boost to GameManager / ADPF
+        reportAndroidGameState("loading");
 
         enableImmersiveFullscreen();
     }
@@ -206,7 +216,28 @@ public class MainActivity extends BridgeActivity {
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
 
+        webView.addJavascriptInterface(new AndroidGameBridge(), "AndroidGameBridge");
         syncAndroidGameMode();
+    }
+
+    private void reportAndroidGameState(String state) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        GameManager gm = getSystemService(GameManager.class);
+        if (gm == null) return;
+        if ("loading".equals(state)) {
+            gm.setGameState(new GameState(true, GameState.MODE_NONE));
+        } else if ("gameplay".equals(state)) {
+            gm.setGameState(new GameState(false, GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE));
+        } else {
+            gm.setGameState(new GameState(false, GameState.MODE_NONE));
+        }
+    }
+
+    private final class AndroidGameBridge {
+        @JavascriptInterface
+        public void setGameState(String state) {
+            runOnUiThread(() -> reportAndroidGameState(state));
+        }
     }
 
     private void syncAndroidGameMode() {

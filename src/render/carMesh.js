@@ -15,6 +15,18 @@ import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAni
  */
 export const CAR_VISUAL_SCALE = 1.70;
 
+let sharedContactShadowTex = null;
+
+function disposeGroupGeometries(group) {
+  if (!group) return;
+  group.traverse((obj) => {
+    if (obj.isMesh && obj.geometry) {
+      obj.geometry.dispose();
+    }
+  });
+  group.clear();
+}
+
 export function createCarMesh(options = {}) {
   const primaryColor = options.primaryColor ?? '#9ca3af';
   const accentColor = options.accentColor ?? '#facc15';
@@ -34,23 +46,37 @@ export function createCarMesh(options = {}) {
   const _origBodyAdd = bodyGroup.add.bind(bodyGroup);
   const procTarget = proceduralBodyGroup;
 
-  // Forza-grade liquid metallic clearcoat automotive paint (leverages high-contrast PMREM envMap)
-  const paintMat = new THREE.MeshPhysicalMaterial({
-    color: primaryColor,
-    roughness: 0.17,
-    metalness: 0.72,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.055,
-    envMapIntensity: 1.85,
-  });
+  // Hero car uses full dual-lobe MeshPhysicalMaterial clearcoat; distant rivals use calibrated
+  // MeshStandardMaterial with matched envMapIntensity (~45% lighter fragment shader on mobile GPUs)
+  const paintMat = isRival
+    ? new THREE.MeshStandardMaterial({
+        color: primaryColor,
+        roughness: 0.15,
+        metalness: 0.76,
+        envMapIntensity: 1.95,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: primaryColor,
+        roughness: 0.17,
+        metalness: 0.72,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.055,
+        envMapIntensity: 1.85,
+      });
 
-  const caliperMat = new THREE.MeshPhysicalMaterial({
-    color: accentColor,
-    roughness: 0.25,
-    metalness: 0.28,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.08,
-  });
+  const caliperMat = isRival
+    ? new THREE.MeshStandardMaterial({
+        color: accentColor,
+        roughness: 0.26,
+        metalness: 0.32,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: accentColor,
+        roughness: 0.25,
+        metalness: 0.28,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.08,
+      });
 
   const darkTrimMat = new THREE.MeshStandardMaterial({
     color: '#111419',
@@ -76,16 +102,23 @@ export function createCarMesh(options = {}) {
     roughness: 0.24,
   });
 
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: '#0c1320',
-    roughness: 0.06,
-    metalness: 0.18,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-  });
+  const glassMat = isRival
+    ? new THREE.MeshStandardMaterial({
+        color: '#0c1320',
+        roughness: 0.08,
+        metalness: 0.28,
+        envMapIntensity: 1.5,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: '#0c1320',
+        roughness: 0.06,
+        metalness: 0.18,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+      });
 
   // Soft baked contact AO shadow under the car (works on every tier incl. Potato)
-  const aoTex = createContactShadowTexture();
+  const aoTex = sharedContactShadowTex || (sharedContactShadowTex = createContactShadowTexture());
   const aoPlane = new THREE.Mesh(
     new THREE.PlaneGeometry(3.25, 5.25),
     new THREE.MeshBasicMaterial({
@@ -1014,6 +1047,8 @@ export function createCarMesh(options = {}) {
         glbSetAccent = setAccent;
         proceduralBodyGroup.visible = false;
         proceduralWheelsGroup.visible = false;
+        disposeGroupGeometries(proceduralBodyGroup);
+        disposeGroupGeometries(proceduralWheelsGroup);
         if (lastLightSnap) {
           applyLightState(lastLightSnap, lastHeadlightColor);
         } else {
