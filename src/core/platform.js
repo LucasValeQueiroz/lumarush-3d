@@ -71,3 +71,61 @@ export function computeSteerFromTouchZone(clientX, rectLeft, rectWidth, deadzone
   }
   return { left: false, right: false };
 }
+
+export const MOBILE_GRAPHICS_OVERRIDES = {
+  potato: {
+    pixelRatioCap: 0.75,
+    shadowMapSize: 512,
+    grassCount: 0,
+    anisotropy: 1,
+    fxDensity: 0.25,
+    bloom: false,
+  },
+  low: {
+    pixelRatioCap: 0.95,
+    shadowMapSize: 512,
+    grassCount: 0,
+    anisotropy: 2,
+    fxDensity: 0.45,
+    bloom: false,
+  },
+  medium: {
+    pixelRatioCap: 1.15,
+    shadowMapSize: 1024,
+    grassCount: 4500,
+    anisotropy: 4,
+    fxDensity: 0.65,
+    bloom: false,
+  },
+  high: {
+    pixelRatioCap: 1.35,
+    shadowMapSize: 1024,
+    grassCount: 9500,
+    anisotropy: 4,
+    fxDensity: 0.8,
+    bloom: false,
+  },
+  ultra: {
+    pixelRatioCap: 1.55,
+    shadowMapSize: 2048,
+    grassCount: 16000,
+    anisotropy: 8,
+    fxDensity: 0.9,
+    bloom: true,
+  },
+};
+
+/**
+ * Calibrates GPU-heavy multipliers (DPR cap, shadow map size, grass count, anisotropy)
+ * for 6-7" mobile displays while keeping every visual feature (PBR, HDR IBL, shadows, sky)
+ * intact. Desktop presets are returned untouched.
+ */
+export function resolveEffectiveGraphicsPreset(preset, isMobile = false) {
+  if (!preset || !isMobile) return preset;
+  const overrides = MOBILE_GRAPHICS_OVERRIDES[preset.id];
+  if (!overrides) return preset;
+  return {
+    ...preset,
+    ...overrides,
+  };
+}

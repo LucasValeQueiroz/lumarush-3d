@@ -8,8 +8,9 @@ import {
   detectPlatformProfile,
   getGraphicsPresetDisplayLabel,
   computeSteerFromTouchZone,
+  resolveEffectiveGraphicsPreset,
 } from '../src/core/platform.js';
-import { GRAPHICS_PRESETS, normalizeSettings } from '../src/core/settings.js';
+import { GRAPHICS_PRESETS, SETTINGS_STORAGE_KEY, normalizeSettings } from '../src/core/settings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -71,4 +72,41 @@ test('styles.css hides PC-only UI and disables backdrop-filter on real HUD selec
   assert.match(css, /body\.platform-mobile \.hud-pill/);
   assert.match(css, /body\.platform-mobile \.hud-icon-btn/);
   assert.match(css, /body\.platform-mobile \.hud-turbo-box/);
+});
+
+test('resolveEffectiveGraphicsPreset leaves desktop untouched and calibrates mobile without dropping visual features', () => {
+  const desktopUltra = resolveEffectiveGraphicsPreset(GRAPHICS_PRESETS.ultra, false);
+  assert.strictEqual(desktopUltra, GRAPHICS_PRESETS.ultra);
+  assert.equal(desktopUltra.shadowMapSize, 4096);
+  assert.equal(desktopUltra.grassCount, 36000);
+
+  const mobileHigh = resolveEffectiveGraphicsPreset(GRAPHICS_PRESETS.high, true);
+  assert.equal(mobileHigh.envMap, true);
+  assert.equal(mobileHigh.pbrRoad, true);
+  assert.equal(mobileHigh.shadows, true);
+  assert.equal(mobileHigh.shadowMapSize, 1024);
+  assert.ok(mobileHigh.pixelRatioCap < GRAPHICS_PRESETS.high.pixelRatioCap);
+  assert.ok(mobileHigh.grassCount < GRAPHICS_PRESETS.high.grassCount && mobileHigh.grassCount > 0);
+
+  const mobileUltra = resolveEffectiveGraphicsPreset(GRAPHICS_PRESETS.ultra, true);
+  assert.equal(mobileUltra.bloom, true);
+  assert.equal(mobileUltra.shadowMapSize, 2048);
+  assert.ok(mobileUltra.pixelRatioCap <= 1.6);
+});
+
+test('PR 2 engine optimizations: lazy cockpit interior, mobile P2 skip, 30Hz ambient throttle & synced storage key', () => {
+  assert.equal(SETTINGS_STORAGE_KEY, 'lumarush3d_settings_v1');
+
+  const carMeshSrc = fs.readFileSync(new URL('../src/render/carMesh.js', import.meta.url), 'utf8');
+  assert.ok(carMeshSrc.includes('function ensureCockpitInterior()'), 'cockpitInterior must be lazily instantiated');
+  assert.ok(!carMeshSrc.includes('const cockpitInterior = !isRival ? createCockpitInterior() : null;'));
+
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(mainSrc.includes('SETTINGS_STORAGE_KEY'), 'main.js must use SETTINGS_STORAGE_KEY for hasSavedSettings');
+  assert.ok(mainSrc.includes('const carMeshP2 = isMobilePlatform'), 'mobile must skip allocating carMeshP2');
+  assert.ok(mainSrc.includes('const carFxP2 = isMobilePlatform ? null'), 'mobile must skip allocating carFxP2');
+
+  const sceneSrc = fs.readFileSync(new URL('../src/render/scene.js', import.meta.url), 'utf8');
+  assert.ok(sceneSrc.includes('ambientAnimAccum >= 0.033'), 'scene.js must throttle distant ambient animations on mobile');
+  assert.ok(sceneSrc.includes('isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap'));
 });

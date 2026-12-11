@@ -807,18 +807,23 @@ export function createCarMesh(options = {}) {
   let lastLightSnap = null;
   let cockpitViewActive = false;
 
-  // Detailed 3D GT Cockpit Interior (hero car only — visible in Cockpit 1st-person mode & through windows!)
-  const cockpitInterior = !isRival ? createCockpitInterior() : null;
-  if (cockpitInterior) {
+  // Detailed 3D GT Cockpit Interior (hero car only — lazily instantiated on first Cockpit view
+  // so 1.64 MB gt-interior-draco.glb + PBR gloves/arms aren't decoded on boot unless used!)
+  let cockpitInterior = null;
+  function ensureCockpitInterior() {
+    if (isRival || cockpitInterior) return cockpitInterior;
+    cockpitInterior = createCockpitInterior();
     bodyGroup.add(cockpitInterior.group);
+    return cockpitInterior;
   }
 
   function setCockpitView(active) {
     cockpitViewActive = Boolean(active);
-    if (cockpitInterior) {
+    const interior = cockpitViewActive ? ensureCockpitInterior() : cockpitInterior;
+    if (interior) {
       // Show high-detail cockpit & driver arms exclusively in 1st-person Cockpit view
       // so the Luma701 exterior body stays 100% spotless with ZERO fender/hood clipping!
-      cockpitInterior.group.visible = cockpitViewActive;
+      interior.group.visible = cockpitViewActive;
     }
     for (const wm of glbWindshieldMeshes) {
       // Hide opaque Pixar eyes windshield while inside 1st-person Cockpit so driver has crystal-clear forward vision!
