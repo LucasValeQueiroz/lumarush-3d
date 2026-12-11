@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { batchStaticGroupByMaterial } from './staticBatcher.js';
 
 /**
  * Realistic Forza Horizon Festival Hot-Air Balloons:
@@ -208,6 +209,7 @@ export function createFestivalBalloons(scene) {
     });
     const flame = new THREE.Mesh(flameGeo, flameMat);
     flame.position.y = -6.2;
+    flame.userData.noBatch = true;
     group.add(flame);
 
     // 4. 4 tension suspension cables from throat ring down to gondola basket corners
@@ -233,6 +235,9 @@ export function createFestivalBalloons(scene) {
     const rim = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.28, 2.5), leatherMat);
     rim.position.y = -9.18;
     group.add(rim);
+
+    // Merge 4 suspension cables + burner/ring meshes by material inside each balloon
+    batchStaticGroupByMaterial(group);
 
     group.position.set(...def.pos);
     group.scale.setScalar(def.scale);

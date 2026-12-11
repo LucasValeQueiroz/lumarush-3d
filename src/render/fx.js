@@ -73,49 +73,127 @@ export function createCarEffects(scene) {
   const smokeTex = getSmokeTexture();
   const glowTex = getAdditiveGlowTexture();
 
-  // 1. Volumetric soft-billboard tire smoke sprites
+  // Open-source AAA GPU particle batching: collapses 146 individual Sprite draw calls
+  // + 146 SpriteMaterials into 3 single GPU THREE.Points draw calls with DynamicDrawUsage!
+  const tmpColor = new THREE.Color();
+
+  function createGpuParticleLayer(count, mapTex, blending) {
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const alphas = new Float32Array(count);
+    const rotations = new Float32Array(count);
+
+    const geo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(positions, 3);
+    const colAttr = new THREE.BufferAttribute(colors, 3);
+    const sizeAttr = new THREE.BufferAttribute(sizes, 1);
+    const alphaAttr = new THREE.BufferAttribute(alphas, 1);
+    const rotAttr = new THREE.BufferAttribute(rotations, 1);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    colAttr.setUsage(THREE.DynamicDrawUsage);
+    sizeAttr.setUsage(THREE.DynamicDrawUsage);
+    alphaAttr.setUsage(THREE.DynamicDrawUsage);
+    rotAttr.setUsage(THREE.DynamicDrawUsage);
+
+    geo.setAttribute('position', posAttr);
+    geo.setAttribute('aColor', colAttr);
+    geo.setAttribute('aSize', sizeAttr);
+    geo.setAttribute('aAlpha', alphaAttr);
+    geo.setAttribute('aRot', rotAttr);
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: mapTex },
+        uPointScale: { value: 520.0 },
+      },
+      vertexShader: `
+        attribute vec3 aColor;
+        attribute float aSize;
+        attribute float aAlpha;
+        attribute float aRot;
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vRot;
+        uniform float uPointScale;
+        void main() {
+          vColor = aColor;
+          vAlpha = aAlpha;
+          vRot = aRot;
+          if (aAlpha <= 0.002) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            return;
+          }
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          gl_PointSize = clamp(aSize * (uPointScale / max(1.0, -mvPosition.z)), 2.0, 256.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vRot;
+        void main() {
+          if (vAlpha <= 0.002) discard;
+          vec2 uv = gl_PointCoord - 0.5;
+          float c = cos(vRot);
+          float s = sin(vRot);
+          vec2 rotUv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c) + 0.5;
+          vec4 tex = texture2D(uMap, rotUv);
+          float alpha = tex.a * vAlpha;
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(tex.rgb * vColor, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending,
+    });
+
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    points.visible = false;
+    scene.add(points);
+
+    return {
+      points,
+      positions,
+      colors,
+      sizes,
+      alphas,
+      rotations,
+      posAttr,
+      colAttr,
+      sizeAttr,
+      alphaAttr,
+      rotAttr,
+      colorDirty: false,
+    };
+  }
+
+  // 1. Volumetric soft-billboard tire smoke (1 GPU Points draw call for all 64 puffs!)
+  const smokeLayer = createGpuParticleLayer(SMOKE_COUNT, smokeTex, THREE.NormalBlending);
   const smokes = [];
   for (let i = 0; i < SMOKE_COUNT; i++) {
-    const mat = new THREE.SpriteMaterial({
-      map: smokeTex,
-      color: '#e2e8f0',
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    const sprite = new THREE.Sprite(mat);
-    sprite.visible = false;
-    scene.add(sprite);
     smokes.push({
-      sprite,
-      mat,
       life: 0,
       maxLife: 0.65,
       pos: new THREE.Vector3(),
       vel: new THREE.Vector3(),
       baseSize: 0.65,
+      rot: 0,
       rotSpeed: (Math.random() - 0.5) * 2.2,
     });
   }
   let smokeCursor = 0;
 
-  // 2. Additive glowing drift & impact sparks
+  // 2. Additive glowing drift & impact sparks (1 GPU Points draw call for all 54 sparks!)
+  const sparkLayer = createGpuParticleLayer(SPARK_COUNT, glowTex, THREE.AdditiveBlending);
   const sparks = [];
   for (let i = 0; i < SPARK_COUNT; i++) {
-    const mat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color: '#fde047',
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const sprite = new THREE.Sprite(mat);
-    sprite.visible = false;
-    scene.add(sprite);
     sparks.push({
-      sprite,
-      mat,
       life: 0,
       maxLife: 0.34,
       pos: new THREE.Vector3(),
@@ -125,23 +203,11 @@ export function createCarEffects(scene) {
   }
   let sparkCursor = 0;
 
-  // 3. Trailing additive Nitro plasma puffs behind exhausts
+  // 3. Trailing additive Nitro plasma puffs behind exhausts (1 GPU Points draw call for all 28 puffs!)
+  const plasmaLayer = createGpuParticleLayer(PLASMA_COUNT, glowTex, THREE.AdditiveBlending);
   const plasmas = [];
   for (let i = 0; i < PLASMA_COUNT; i++) {
-    const mat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color: '#38bdf8',
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const sprite = new THREE.Sprite(mat);
-    sprite.visible = false;
-    scene.add(sprite);
     plasmas.push({
-      sprite,
-      mat,
       life: 0,
       maxLife: 0.22,
       pos: new THREE.Vector3(),
@@ -451,37 +517,52 @@ export function createCarEffects(scene) {
   let flickerTime = 0;
 
   function spawnSmoke(x, y, z, vx, vy, vz, size = 0.7, tint = '#e2e8f0') {
-    const p = smokes[smokeCursor];
+    const idx = smokeCursor;
+    const p = smokes[idx];
     smokeCursor = (smokeCursor + 1) % SMOKE_COUNT;
     p.life = p.maxLife;
     p.pos.set(x, y, z);
     p.vel.set(vx, vy, vz);
     p.baseSize = size;
-    p.mat.color.set(tint);
-    p.mat.rotation = Math.random() * Math.PI * 2;
-    p.sprite.visible = true;
+    p.rot = Math.random() * Math.PI * 2;
+    tmpColor.set(tint);
+    const c3 = idx * 3;
+    smokeLayer.colors[c3] = tmpColor.r;
+    smokeLayer.colors[c3 + 1] = tmpColor.g;
+    smokeLayer.colors[c3 + 2] = tmpColor.b;
+    smokeLayer.colorDirty = true;
   }
 
   function spawnSpark(x, y, z, vx, vy, vz, color = '#fde047', size = 0.42) {
-    const p = sparks[sparkCursor];
+    const idx = sparkCursor;
+    const p = sparks[idx];
     sparkCursor = (sparkCursor + 1) % SPARK_COUNT;
     p.life = p.maxLife;
     p.pos.set(x, y, z);
     p.vel.set(vx, vy, vz);
     p.size = size;
-    p.mat.color.set(color);
-    p.sprite.visible = true;
+    tmpColor.set(color);
+    const c3 = idx * 3;
+    sparkLayer.colors[c3] = tmpColor.r;
+    sparkLayer.colors[c3 + 1] = tmpColor.g;
+    sparkLayer.colors[c3 + 2] = tmpColor.b;
+    sparkLayer.colorDirty = true;
   }
 
   function spawnPlasma(x, y, z, vx, vy, vz, color = '#38bdf8', size = 0.9) {
-    const p = plasmas[plasmaCursor];
+    const idx = plasmaCursor;
+    const p = plasmas[idx];
     plasmaCursor = (plasmaCursor + 1) % PLASMA_COUNT;
     p.life = p.maxLife;
     p.pos.set(x, y, z);
     p.vel.set(vx, vy, vz);
     p.size = size;
-    p.mat.color.set(color);
-    p.sprite.visible = true;
+    tmpColor.set(color);
+    const c3 = idx * 3;
+    plasmaLayer.colors[c3] = tmpColor.r;
+    plasmaLayer.colors[c3 + 1] = tmpColor.g;
+    plasmaLayer.colors[c3 + 2] = tmpColor.b;
+    plasmaLayer.colorDirty = true;
   }
 
   function stampSkidMark(x, y, z, yaw) {
@@ -765,7 +846,8 @@ export function createCarEffects(scene) {
       }
     }
 
-    // Integrate billowing volumetric tire smoke
+    // Integrate billowing volumetric tire smoke (1 GPU Points draw call)
+    let activeSmokes = 0;
     for (let i = 0; i < SMOKE_COUNT; i++) {
       const p = smokes[i];
       if (p.life > 0) {
@@ -773,18 +855,33 @@ export function createCarEffects(scene) {
         const t = 1 - Math.max(0, p.life / p.maxLife);
         p.pos.addScaledVector(p.vel, dt);
         p.vel.multiplyScalar(1 - dt * 1.8);
-        p.sprite.position.copy(p.pos);
-        const scale = p.baseSize * (0.75 + t * 2.45);
-        p.sprite.scale.set(scale, scale, 1);
-        p.mat.rotation += p.rotSpeed * dt;
-        // Smooth fade-in then organic fade-out
-        p.mat.opacity = t < 0.15 ? (t / 0.15) * 0.52 : (1 - t) * 0.52;
+        p.rot += p.rotSpeed * dt;
+        const i3 = i * 3;
+        smokeLayer.positions[i3] = p.pos.x;
+        smokeLayer.positions[i3 + 1] = p.pos.y;
+        smokeLayer.positions[i3 + 2] = p.pos.z;
+        smokeLayer.sizes[i] = p.baseSize * (0.75 + t * 2.45);
+        smokeLayer.rotations[i] = p.rot;
+        smokeLayer.alphas[i] = t < 0.15 ? (t / 0.15) * 0.52 : (1 - t) * 0.52;
+        activeSmokes += 1;
       } else {
-        p.sprite.visible = false;
+        smokeLayer.alphas[i] = 0;
+      }
+    }
+    smokeLayer.points.visible = activeSmokes > 0;
+    if (activeSmokes > 0) {
+      smokeLayer.posAttr.needsUpdate = true;
+      smokeLayer.sizeAttr.needsUpdate = true;
+      smokeLayer.alphaAttr.needsUpdate = true;
+      smokeLayer.rotAttr.needsUpdate = true;
+      if (smokeLayer.colorDirty) {
+        smokeLayer.colAttr.needsUpdate = true;
+        smokeLayer.colorDirty = false;
       }
     }
 
-    // Integrate glowing additive sparks
+    // Integrate glowing additive sparks (1 GPU Points draw call)
+    let activeSparks = 0;
     for (let i = 0; i < SPARK_COUNT; i++) {
       const p = sparks[i];
       if (p.life > 0) {
@@ -792,28 +889,55 @@ export function createCarEffects(scene) {
         const lifeRatio = Math.max(0, p.life / p.maxLife);
         p.vel.y -= 11 * dt;
         p.pos.addScaledVector(p.vel, dt);
-        p.sprite.position.copy(p.pos);
-        const s = p.size * (0.4 + lifeRatio * 0.9);
-        p.sprite.scale.set(s, s, 1);
-        p.mat.opacity = lifeRatio;
+        const i3 = i * 3;
+        sparkLayer.positions[i3] = p.pos.x;
+        sparkLayer.positions[i3 + 1] = p.pos.y;
+        sparkLayer.positions[i3 + 2] = p.pos.z;
+        sparkLayer.sizes[i] = p.size * (0.4 + lifeRatio * 0.9);
+        sparkLayer.alphas[i] = lifeRatio;
+        activeSparks += 1;
       } else {
-        p.sprite.visible = false;
+        sparkLayer.alphas[i] = 0;
+      }
+    }
+    sparkLayer.points.visible = activeSparks > 0;
+    if (activeSparks > 0) {
+      sparkLayer.posAttr.needsUpdate = true;
+      sparkLayer.sizeAttr.needsUpdate = true;
+      sparkLayer.alphaAttr.needsUpdate = true;
+      if (sparkLayer.colorDirty) {
+        sparkLayer.colAttr.needsUpdate = true;
+        sparkLayer.colorDirty = false;
       }
     }
 
-    // Integrate Nitro plasma trail puffs
+    // Integrate Nitro plasma trail puffs (1 GPU Points draw call)
+    let activePlasmas = 0;
     for (let i = 0; i < PLASMA_COUNT; i++) {
       const p = plasmas[i];
       if (p.life > 0) {
         p.life -= dt;
         const lifeRatio = Math.max(0, p.life / p.maxLife);
         p.pos.addScaledVector(p.vel, dt);
-        p.sprite.position.copy(p.pos);
-        const s = p.size * (1.25 - lifeRatio * 0.45);
-        p.sprite.scale.set(s, s, 1);
-        p.mat.opacity = lifeRatio * 0.85;
+        const i3 = i * 3;
+        plasmaLayer.positions[i3] = p.pos.x;
+        plasmaLayer.positions[i3 + 1] = p.pos.y;
+        plasmaLayer.positions[i3 + 2] = p.pos.z;
+        plasmaLayer.sizes[i] = p.size * (1.25 - lifeRatio * 0.45);
+        plasmaLayer.alphas[i] = lifeRatio * 0.85;
+        activePlasmas += 1;
       } else {
-        p.sprite.visible = false;
+        plasmaLayer.alphas[i] = 0;
+      }
+    }
+    plasmaLayer.points.visible = activePlasmas > 0;
+    if (activePlasmas > 0) {
+      plasmaLayer.posAttr.needsUpdate = true;
+      plasmaLayer.sizeAttr.needsUpdate = true;
+      plasmaLayer.alphaAttr.needsUpdate = true;
+      if (plasmaLayer.colorDirty) {
+        plasmaLayer.colAttr.needsUpdate = true;
+        plasmaLayer.colorDirty = false;
       }
     }
 
