@@ -49,6 +49,7 @@
           <span class="hud-label">TEMPO</span>
           <span id="hud-time-value" class="hud-value">00:00.0</span>
         </div>
+        <button id="btn-toggle-camera" class="hud-icon-btn" type="button" title="Trocar Câmera (C)">🎥</button>
         <button id="btn-photo-mode" class="hud-icon-btn" type="button" title="Modo Foto 360° (P)">📸</button>
         <button id="btn-toggle-sound" class="hud-icon-btn" type="button" title="Ligar/Desligar Som">🔊</button>
         <button id="btn-open-settings" class="hud-icon-btn" type="button" title="Configurações e Garagem">⚙️</button>
@@ -73,7 +74,7 @@
       class="hidden"
       style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:40;display:none;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;padding:12px 18px;border-radius:999px;background:rgba(15,23,42,0.88);border:1.5px solid rgba(56,189,248,0.65);box-shadow:0 12px 32px rgba(0,0,0,0.55);color:#f8fafc;backdrop-filter:blur(10px);"
     >
-      <span style="font-size:12.5px;font-weight:700;color:#cbd5e1;">📸 MODO FOTO 360° • Arraste para girar • Scroll = Zoom</span>
+      <span id="photo-mode-hint" style="font-size:12.5px;font-weight:700;color:#cbd5e1;">📸 MODO FOTO 360° • Arraste para girar • Scroll = Zoom</span>
       <button
         id="btn-photo-capture"
         type="button"
@@ -148,15 +149,16 @@
       </div>
     </div>
 
-    <!-- Mobile Touch Controls (auto-shown on touch devices) -->
+    <!-- Native Mobile Touch Controls (shown only on mobile/touch devices) -->
     <div id="touch-controls" class="hud-hidden">
-      <div class="touch-left">
-        <button type="button" class="touch-btn" data-touch="left">◀</button>
-        <button type="button" class="touch-btn" data-touch="right">▶</button>
+      <div id="touch-steer-pad" class="touch-left touch-steer-pad" aria-label="Direção por toque ou deslize">
+        <button type="button" class="touch-btn touch-steer-btn" data-touch="left" aria-label="Virar à esquerda">◀</button>
+        <button type="button" class="touch-btn touch-steer-btn" data-touch="right" aria-label="Virar à direita">▶</button>
       </div>
-      <div class="touch-right">
-        <button type="button" class="touch-btn touch-drift" data-touch="drift">DRIFT</button>
-        <button type="button" class="touch-btn touch-gas" data-touch="forward">ACELERAR</button>
+      <div class="touch-right touch-pedals">
+        <button type="button" class="touch-btn touch-brake" data-touch="backward" aria-label="Freio ou Ré">FREIO</button>
+        <button type="button" class="touch-btn touch-drift" data-touch="drift" aria-label="Drift">DRIFT</button>
+        <button id="touch-btn-gas" type="button" class="touch-btn touch-gas" data-touch="forward" aria-label="Acelerar">ACELERAR</button>
       </div>
     </div>
 
@@ -253,7 +255,7 @@
           />
         </div>
 
-        <div id="players-row" class="custom-row">
+        <div id="players-row" class="custom-row desktop-only-row">
           <span class="custom-label">👥 Jogadores (Local)</span>
           <div id="players-picker" class="seg-row seg-row-2">
             <button type="button" class="seg-btn active" data-players="1">👤 1 Jogador</button>
@@ -290,7 +292,15 @@
           </div>
         </div>
 
-        <div class="custom-row">
+        <div id="mobile-accel-row" class="custom-row mobile-only-row">
+          <span class="custom-label">📱 Controle no Celular</span>
+          <div id="auto-accel-picker" class="seg-row seg-row-2">
+            <button type="button" class="seg-btn active" data-autoaccel="true">⚡ Auto-Acelerar</button>
+            <button type="button" class="seg-btn" data-autoaccel="false">🦶 Pedal Manual</button>
+          </div>
+        </div>
+
+        <div id="resolution-row" class="custom-row desktop-only-row">
           <span class="custom-label">🔍 Nitidez / Bordas (Pixels): <strong id="selected-resolution-label">100% (Nativo + MSAA 4x)</strong></span>
           <div id="resolution-picker" class="seg-row" style="grid-template-columns:repeat(4,1fr);">
             <button type="button" class="seg-btn" data-resolution="75">75%</button>

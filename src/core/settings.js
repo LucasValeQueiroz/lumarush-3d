@@ -238,6 +238,7 @@ export const DEFAULT_SETTINGS = {
   playerName: 'Lucas',
   language: 'pt',
   soundEnabled: true,
+  autoAccelerate: true,
 };
 
 const STORAGE_KEY = 'lumarush3d_settings_v1';
@@ -257,6 +258,10 @@ export function normalizeSettings(raw = {}) {
   const language = raw && raw.language === 'en' ? 'en' : 'pt';
   const soundEnabled =
     raw && typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : DEFAULT_SETTINGS.soundEnabled;
+  const autoAccelerate =
+    raw && typeof raw.autoAccelerate === 'boolean'
+      ? raw.autoAccelerate
+      : DEFAULT_SETTINGS.autoAccelerate;
 
   return {
     carPreset,
@@ -269,6 +274,7 @@ export function normalizeSettings(raw = {}) {
     playerName,
     language,
     soundEnabled,
+    autoAccelerate,
   };
 }
 

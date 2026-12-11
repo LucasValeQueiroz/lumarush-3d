@@ -53,6 +53,11 @@ import {
   createDynamicResolutionGovernor,
   detectRecommendedGraphicsPreset,
 } from './core/dynamicResolution.js';
+import {
+  detectPlatformProfile,
+  getGraphicsPresetDisplayLabel,
+  computeSteerFromTouchZone,
+} from './core/platform.js';
 
 // Register PWA Service Worker for offline installability
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -117,7 +122,11 @@ const btnStart = document.getElementById('btn-start');
 const btnLanStart = document.getElementById('btn-lan-start');
 const btnRestart = document.getElementById('btn-restart');
 const btnOpenSettings = document.getElementById('btn-open-settings');
+const btnToggleCamera = document.getElementById('btn-toggle-camera');
 const btnToggleSound = document.getElementById('btn-toggle-sound');
+const touchSteerPadEl = document.getElementById('touch-steer-pad');
+const touchBtnGasEl = document.getElementById('touch-btn-gas');
+const photoModeHintEl = document.getElementById('photo-mode-hint');
 const btnPreviewVoice = document.getElementById('btn-preview-voice');
 const btnInstallApp = document.getElementById('btn-install-app');
 const lanStatusPill = document.getElementById('lan-status-pill');
@@ -168,15 +177,41 @@ const {
   renderFrame,
 } = createGameScene(canvas, track);
 
+const platformProfile = detectPlatformProfile({
+  userAgent: navigator.userAgent || '',
+  isCapacitorNative: Boolean(window.Capacitor?.isNativePlatform?.()),
+  hasAndroidGameBridge: Boolean(window.AndroidGameBridge),
+  androidGameMode: window.__ANDROID_GAME_MODE__,
+  coarsePointer: Boolean(window.matchMedia?.('(pointer: coarse)')?.matches),
+  maxTouchPoints: navigator.maxTouchPoints || 0,
+  screenWidth: window.screen?.width || window.innerWidth,
+  screenHeight: window.screen?.height || window.innerHeight,
+});
+const isMobilePlatform = platformProfile.isMobile;
+document.body.classList.toggle('platform-mobile', isMobilePlatform);
+document.body.classList.toggle('platform-desktop', !isMobilePlatform);
+
+function triggerHaptic(ms = 18) {
+  if (!isMobilePlatform) return;
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    // Ignore unsupported vibration API
+  }
+}
+
 // Auto-detect an optimal starting preset on first boot (never overrides user's saved choice)
 if (!hasSavedSettings) {
-  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
   settings.graphics = detectRecommendedGraphicsPreset({
-    isMobile,
+    isMobile: isMobilePlatform,
     hardwareConcurrency: navigator.hardwareConcurrency,
     deviceMemory: navigator.deviceMemory,
     maxTextureSize: renderer?.capabilities?.maxTextureSize,
   });
+}
+if (isMobilePlatform) {
+  settings.players = 1;
+  settings.resolutionScale = '100';
 }
 
 let drsGovernor = createDynamicResolutionGovernor();
@@ -349,7 +384,7 @@ cameraChase.snap(carState);
 updateWorld(0, carState.x, carState.z);
 
 function isSplitScreen() {
-  return settings.players === 2;
+  return !isMobilePlatform && settings.players === 2;
 }
 
 // --- Customization & Settings UI Sync ---
@@ -360,12 +395,36 @@ function syncSettingsUI() {
   const str = getStrings(settings.language);
 
   selectedCarNameEl.textContent = carSpec.name;
-  selectedGraphicsLabelEl.textContent = gfxSpec.label;
+  selectedGraphicsLabelEl.textContent = getGraphicsPresetDisplayLabel(gfxSpec, isMobilePlatform);
   if (selectedResolutionLabelEl) selectedResolutionLabelEl.textContent = resSpec.label;
   if (uiBadgeEl) uiBadgeEl.textContent = str.badge;
-  if (uiSubtitleEl) uiSubtitleEl.innerHTML = str.subtitle;
+  if (uiSubtitleEl) {
+    uiSubtitleEl.innerHTML = isMobilePlatform
+      ? settings.language === 'en'
+        ? 'Race <strong>11 friends</strong> in <strong>Sunny Valley</strong>! Tap <strong>DRIFT</strong> in corners to powerslide and fire <strong>Mini-Turbo</strong>!'
+        : 'Corra contra <strong>11 amigos</strong> no <strong>Vale Ensolarado</strong>! Toque em <strong>DRIFT</strong> nas curvas para derrapar e disparar o <strong>Mini-Turbo</strong>!'
+      : str.subtitle;
+  }
   if (btnPreviewVoice) btnPreviewVoice.textContent = str.btnPreviewVoice;
-  if (voiceIntroSkip) voiceIntroSkip.textContent = str.skipIntroHint;
+  if (voiceIntroSkip) {
+    voiceIntroSkip.textContent = isMobilePlatform
+      ? settings.language === 'en'
+        ? 'Tap anywhere to skip'
+        : 'Toque na tela para pular'
+      : str.skipIntroHint;
+  }
+  if (photoModeHintEl && isMobilePlatform) {
+    photoModeHintEl.textContent = '📸 MODO FOTO 360° • Arraste para girar';
+  }
+  if (btnPhotoExit && isMobilePlatform) {
+    btnPhotoExit.textContent = '▶ VOLTAR';
+  }
+  document.querySelectorAll('#auto-accel-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', (btn.dataset.autoaccel === 'true') === Boolean(settings.autoAccelerate));
+  });
+  if (touchBtnGasEl) {
+    touchBtnGasEl.classList.toggle('hidden', isMobilePlatform && Boolean(settings.autoAccelerate));
+  }
   if (!raceStartedOnce) btnStart.textContent = str.btnStart;
   btnRestart.textContent = str.btnRestart;
   wrongWayBanner.textContent = str.wrongWay;
@@ -612,21 +671,86 @@ window.addEventListener('blur', () => {
   audio.setHorn(false);
 });
 
-// Touch controls binding for mobile/tablets
+// Mobile Auto-Accelerate setting picker & Top HUD Camera button
+document.querySelectorAll('#auto-accel-picker .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    settings = saveSettings({ ...settings, autoAccelerate: btn.dataset.autoaccel === 'true' });
+    syncSettingsUI();
+  });
+});
+
+btnToggleCamera?.addEventListener('click', () => {
+  if (!raceActive || photoModeActive) return;
+  const nextMode = cameraChase.cycleMode();
+  carMesh.setCockpitView?.(nextMode === 'COCKPIT');
+  takedownBanner.textContent = `🎥 CÂMERA: ${nextMode}`;
+  takedownBanner.classList.remove('hidden');
+  takedownBannerTimer = 1.1;
+  triggerHaptic(12);
+});
+
+// Ergonomic Mobile Touch Controls: continuous thumb-slide steering + tactile pedals
+if (touchSteerPadEl) {
+  let steerPointerId = null;
+  const btnLeft = touchSteerPadEl.querySelector('[data-touch="left"]');
+  const btnRight = touchSteerPadEl.querySelector('[data-touch="right"]');
+
+  const updateSteerFromEvent = (e) => {
+    const rect = touchSteerPadEl.getBoundingClientRect();
+    const { left, right } = computeSteerFromTouchZone(e.clientX, rect.left, rect.width);
+    input.left = left;
+    input.right = right;
+    btnLeft?.classList.toggle('pressed', left);
+    btnRight?.classList.toggle('pressed', right);
+  };
+
+  const releaseSteer = () => {
+    steerPointerId = null;
+    input.left = false;
+    input.right = false;
+    btnLeft?.classList.remove('pressed');
+    btnRight?.classList.remove('pressed');
+  };
+
+  touchSteerPadEl.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    steerPointerId = e.pointerId;
+    touchSteerPadEl.setPointerCapture?.(e.pointerId);
+    updateSteerFromEvent(e);
+  });
+  touchSteerPadEl.addEventListener('pointermove', (e) => {
+    if (steerPointerId !== e.pointerId) return;
+    e.preventDefault();
+    updateSteerFromEvent(e);
+  });
+  touchSteerPadEl.addEventListener('pointerup', (e) => {
+    if (steerPointerId !== e.pointerId) return;
+    e.preventDefault();
+    releaseSteer();
+  });
+  touchSteerPadEl.addEventListener('pointercancel', (e) => {
+    if (steerPointerId !== e.pointerId) return;
+    releaseSteer();
+  });
+}
+
 if (touchControlsEl) {
-  touchControlsEl.querySelectorAll('.touch-btn').forEach((btn) => {
+  touchControlsEl.querySelectorAll('.touch-pedals .touch-btn').forEach((btn) => {
     const key = btn.dataset.touch;
     const onDown = (e) => {
       e.preventDefault();
+      btn.setPointerCapture?.(e.pointerId);
       input[key] = true;
+      btn.classList.add('pressed');
+      if (key === 'drift') triggerHaptic(18);
     };
     const onUp = (e) => {
       e.preventDefault();
       input[key] = false;
+      btn.classList.remove('pressed');
     };
     btn.addEventListener('pointerdown', onDown);
     btn.addEventListener('pointerup', onUp);
-    btn.addEventListener('pointerleave', onUp);
     btn.addEventListener('pointercancel', onUp);
   });
 }
@@ -1072,6 +1196,18 @@ function renderLoop(now) {
   const pad1 = gamepadManager.poll(0);
   const pad2 = split ? gamepadManager.poll(1) : null;
   const activeInput = mergeDriveInput(input, pad1);
+  if (
+    isMobilePlatform &&
+    settings.autoAccelerate &&
+    raceActive &&
+    countdownTimer <= 0 &&
+    !carState.finished &&
+    !activeInput.backward &&
+    !(activeInput.brake > 0)
+  ) {
+    activeInput.forward = true;
+    activeInput.throttle = Math.max(activeInput.throttle || 0, 1);
+  }
   const activeInputP2 = split ? mergeDriveInput(inputP2, pad2) : inputP2;
 
   // Gamepad edge-triggered actions (Start from menu, Camera, Horn, Realign)
@@ -1281,10 +1417,12 @@ function renderLoop(now) {
       if (carState.boostActive && !prevBoostActive) {
         audio.playMiniTurbo();
         gamepadManager.rumble(0, 0.55, 0.85, 220);
+        triggerHaptic(32);
       }
       if (carState.wallHit && !prevWallHit) {
         audio.playImpact(Math.max(0.35, carState.wallHitImpact || 0.6));
         gamepadManager.rumble(0, 0.9, 0.5, 170);
+        triggerHaptic(45);
       }
       if (carState.offTrack && Math.abs(carState.speed) > 5) {
         gamepadManager.rumble(0, 0.34, 0.56, 95);
@@ -1504,7 +1642,7 @@ function renderLoop(now) {
       // Drift / Mini-Turbo HUD bar & badge (GPU scaleX + dirty-checking)
       let tPct = 0;
       let tLvl2 = false;
-      let tLabel = 'DRIFT TURBO (SPACE)';
+      let tLabel = isMobilePlatform ? '⚡ DRIFT TURBO' : 'DRIFT TURBO (SPACE)';
       let dText = '';
       let dHidden = true;
       let dTurbo = false;

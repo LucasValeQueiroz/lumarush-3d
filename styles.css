@@ -1151,3 +1151,284 @@ body,
     background: rgba(15, 23, 42, 0.88);
   }
 }
+
+/* ==========================================================================
+   PR 1: Native Mobile App Experience (platform-mobile vs platform-desktop)
+   ========================================================================== */
+.mobile-only-row {
+  display: none;
+}
+
+body.platform-mobile .mobile-only-row {
+  display: flex;
+}
+
+body.platform-mobile .desktop-only-row,
+body.platform-mobile .hud-controls-hint,
+body.platform-mobile .hud-track,
+body.platform-mobile #btn-install-app,
+body.platform-mobile #btn-lan-start,
+body.platform-mobile #hud-light-cluster {
+  display: none !important;
+}
+
+/* Eliminate 100% of Chromium/Android WebView backdrop-filter readback stalls over WebGL */
+body.platform-mobile .hud-pill,
+body.platform-mobile .hud-icon-btn,
+body.platform-mobile .hud-turbo-box,
+body.platform-mobile .hud-minimap-card,
+body.platform-mobile #voice-intro-overlay,
+body.platform-mobile #amilton-radio-toast,
+body.platform-mobile #story-briefing-overlay,
+body.platform-mobile #photo-mode-bar,
+body.platform-mobile .overlay-card,
+body.platform-mobile .overlay-card.finish-broadcast {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.platform-mobile .hud-pill,
+body.platform-mobile .hud-icon-btn,
+body.platform-mobile .hud-turbo-box,
+body.platform-mobile .hud-minimap-card {
+  background: rgba(15, 23, 42, 0.84);
+}
+
+/* Compact, unobstructed Mobile Top HUD */
+body.platform-mobile #hud-top {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  gap: 6px;
+}
+
+body.platform-mobile .hud-left-group,
+body.platform-mobile .hud-right-group {
+  gap: 6px;
+}
+
+body.platform-mobile .hud-pill {
+  border-radius: 12px;
+  padding: 5px 10px;
+  border-width: 1.5px;
+}
+
+body.platform-mobile .hud-label {
+  font-size: 9px;
+}
+
+body.platform-mobile .hud-value {
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+body.platform-mobile .hud-fps-pill {
+  padding: 4px 7px;
+  font-size: 11px;
+  border-radius: 10px;
+}
+
+body.platform-mobile .hud-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  font-size: 17px;
+  border-width: 1.5px;
+}
+
+/* Reposition Minimap (top-left below HUD) and Speedometer (bottom-center between thumbs!) */
+body.platform-mobile #hud-bottom {
+  inset: 0;
+  pointer-events: none;
+}
+
+body.platform-mobile .hud-left-cluster {
+  position: fixed;
+  top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  left: max(10px, env(safe-area-inset-left));
+}
+
+body.platform-mobile .hud-minimap-card {
+  border-radius: 12px;
+  padding: 4px;
+  border-width: 1.5px;
+}
+
+body.platform-mobile #hud-minimap {
+  width: 82px;
+  height: 82px;
+}
+
+body.platform-mobile .hud-right-cluster {
+  position: fixed;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 5px;
+}
+
+body.platform-mobile .hud-turbo-box {
+  width: 144px;
+  padding: 4px 9px;
+  border-radius: 10px;
+  border-width: 1.5px;
+}
+
+body.platform-mobile .hud-turbo-label {
+  font-size: 9px;
+  margin-bottom: 3px;
+  text-align: center;
+}
+
+body.platform-mobile .hud-turbo-bar {
+  height: 7px;
+}
+
+body.platform-mobile .hud-speedometer {
+  min-width: 116px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  border-width: 2px;
+}
+
+body.platform-mobile #hud-speed-value {
+  font-size: 28px;
+}
+
+body.platform-mobile .hud-gear-badge {
+  min-width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+
+body.platform-mobile .hud-speed-unit {
+  font-size: 10px;
+}
+
+body.platform-mobile .hud-rpm-bar {
+  height: 5px;
+  margin-top: 4px;
+}
+
+body.platform-mobile #drift-status-badge {
+  bottom: 112px;
+  font-size: 13px;
+  padding: 5px 14px;
+}
+
+/* Ergonomic Mobile Touch Controls (guaranteed clear of minimap & speedometer) */
+body.platform-mobile #touch-controls:not(.hud-hidden) {
+  display: flex;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+}
+
+body.platform-mobile .touch-steer-pad {
+  display: flex;
+  gap: 10px;
+  padding: 4px;
+  border-radius: 22px;
+  background: rgba(15, 23, 42, 0.35);
+  touch-action: none;
+}
+
+body.platform-mobile .touch-steer-btn {
+  width: 74px;
+  height: 72px;
+  border-radius: 18px;
+  font-size: 24px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 2px solid rgba(255, 255, 255, 0.36);
+}
+
+body.platform-mobile .touch-pedals {
+  gap: 10px;
+  align-items: flex-end;
+}
+
+body.platform-mobile .touch-brake {
+  min-width: 66px;
+  height: 60px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: rgba(220, 38, 38, 0.80);
+  border-color: rgba(254, 202, 202, 0.6);
+}
+
+body.platform-mobile .touch-drift {
+  min-width: 82px;
+  height: 74px;
+  padding: 0 16px;
+  font-size: 15px;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.90), rgba(234, 88, 12, 0.90));
+  border-color: rgba(254, 240, 138, 0.78);
+}
+
+body.platform-mobile .touch-gas {
+  min-width: 86px;
+  height: 74px;
+  padding: 0 14px;
+  font-size: 13px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.88), rgba(14, 165, 233, 0.88));
+}
+
+body.platform-mobile .touch-btn.pressed {
+  transform: scale(0.93);
+  border-color: #fde047;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.55);
+}
+
+/* Compact 2-Column Landscape Start Menu on Mobile Phones */
+body.platform-mobile #start-overlay {
+  width: min(680px, 94vw);
+  max-height: calc(100vh - 16px);
+  padding: 14px 18px;
+  border-radius: 20px;
+}
+
+body.platform-mobile #start-overlay .game-title {
+  font-size: 28px;
+  margin-bottom: 4px;
+}
+
+body.platform-mobile #start-overlay .game-subtitle {
+  font-size: 12.5px;
+  margin-bottom: 10px;
+  line-height: 1.35;
+}
+
+body.platform-mobile #start-overlay .badge-pill {
+  font-size: 11px;
+  padding: 4px 10px;
+  margin-bottom: 6px;
+}
+
+body.platform-mobile #start-overlay .top-lang-bar {
+  margin-bottom: 6px;
+}
+
+body.platform-mobile #start-overlay .custom-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+body.platform-mobile #start-overlay .swatch {
+  width: 28px;
+  height: 28px;
+}
+
+body.platform-mobile #start-overlay .seg-btn {
+  padding: 6px 6px;
+  font-size: 11.5px;
+}
+
+body.platform-mobile #start-overlay .btn-primary {
+  padding: 11px 18px;
+  font-size: 16px;
+  border-radius: 14px;
+}

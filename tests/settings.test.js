@@ -43,6 +43,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     playerName: 'Marcelo',
     language: 'en',
     soundEnabled: false,
+    autoAccelerate: true,
   };
 
   saveSettings(custom, storage);
