@@ -241,14 +241,29 @@ export function createLivingFauna(scene, detailGroup, track, flowerPatches = [])
     });
   }
 
+  const BIRD_CULL_SQ = 240 * 240;
+  const BUTTERFLY_CULL_SQ = 85 * 85;
+  const LAKE_CULL_SQ = 145 * 145;
+  const LAKE_CENTER_X = 70;
+  const LAKE_CENTER_Z = 118;
+
   function update(elapsed, carX = 9999, carZ = 9999) {
-    // Update soaring alpine birds with realistic glide-flap rhythm & turn banking
+    const hasCarPos = carX < 9000;
+
+    // Update soaring alpine birds with distance culling (skips 7 sub-mesh draw calls per far bird)
     for (const b of birds) {
       const a = elapsed * b.speed + b.phase;
       const x = b.centerX + Math.cos(a) * b.radiusX;
       const z = b.centerZ + Math.sin(a) * b.radiusZ;
-      const y = b.height + Math.sin(elapsed * 0.9 + b.phase) * 2.4;
+      if (hasCarPos) {
+        const dxb = x - carX;
+        const dzb = z - carZ;
+        const visible = dxb * dxb + dzb * dzb <= BIRD_CULL_SQ;
+        b.root.visible = visible;
+        if (!visible) continue;
+      }
 
+      const y = b.height + Math.sin(elapsed * 0.9 + b.phase) * 2.4;
       const dx = -Math.sin(a) * b.radiusX;
       const dz = Math.cos(a) * b.radiusZ;
       b.root.position.set(x, y, z);
@@ -263,11 +278,18 @@ export function createLivingFauna(scene, detailGroup, track, flowerPatches = [])
       b.rightPivot.rotation.z = -flap;
     }
 
-    // Update foraging butterflies: alternate hovering -> landing on flowers -> startling when car passes!
+    // Update foraging butterflies with 85m proximity culling (skips ~80% of butterfly wing draw calls!)
     for (const bf of butterflies) {
       const dxCar = bf.baseX - carX;
       const dzCar = bf.baseZ - carZ;
-      const nearCar = dxCar * dxCar + dzCar * dzCar < 225; // within 15m of car!
+      const distSq = dxCar * dxCar + dzCar * dzCar;
+      if (hasCarPos && distSq > BUTTERFLY_CULL_SQ) {
+        bf.root.visible = false;
+        continue;
+      }
+      bf.root.visible = true;
+
+      const nearCar = distSq < 225; // within 15m of car!
       const targetScatter = nearCar ? 1 : 0;
       bf.scatterLift += (targetScatter - bf.scatterLift) * 0.12;
 
@@ -293,8 +315,14 @@ export function createLivingFauna(scene, detailGroup, track, flowerPatches = [])
       bf.rw.rotation.y = -flap;
     }
 
-    // Update darting iridescent dragonflies
+    // Distance-cull lake dragonflies (48 draw calls) & koi fish (10 draw calls) when far from the lake!
+    const dxLake = LAKE_CENTER_X - carX;
+    const dzLake = LAKE_CENTER_Z - carZ;
+    const nearLake = !hasCarPos || dxLake * dxLake + dzLake * dzLake <= LAKE_CULL_SQ;
+
     for (const df of dragonflies) {
+      df.root.visible = nearLake;
+      if (!nearLake) continue;
       const t = elapsed * df.speed + df.phase;
       const dart = Math.sin(t) + Math.sin(t * 2.3) * 0.35;
       const x = df.cx + dart * 2.6;
@@ -320,8 +348,10 @@ export function createLivingFauna(scene, detailGroup, track, flowerPatches = [])
     }
     pAttr.needsUpdate = true;
 
-    // Update gliding koi fish beneath lake surface
+    // Update gliding koi fish beneath lake surface (only when near the lake)
     for (const k of kois) {
+      k.mesh.visible = nearLake;
+      if (!nearLake) continue;
       const a = elapsed * k.speed + k.phase;
       const x = k.cx + Math.cos(a) * k.radius;
       const z = k.cz + Math.sin(a) * k.radius;
