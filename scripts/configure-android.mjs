@@ -163,9 +163,16 @@ public class MainActivity extends BridgeActivity {
         }
         window.setAttributes(lp);
 
-        // Android 14-16 (API 34+): keep LTPO display boosted to 120 Hz during touch gameplay
-        if (Build.VERSION.SDK_INT >= 34) {
-            window.setFrameRateBoostOnTouchEnabled(true);
+        // Android 15-16 (API 35+): keep LTPO display boosted to 120 Hz during touch gameplay
+        // Invoked via reflection so Capacitor's compileSdk 34 builds cleanly with zero symbol errors
+        if (Build.VERSION.SDK_INT >= 35) {
+            try {
+                Window.class
+                    .getMethod("setFrameRateBoostOnTouchEnabled", boolean.class)
+                    .invoke(window, true);
+            } catch (Throwable ignored) {
+                // Unsupported on older Android builds
+            }
         }
 
         // Android 11–16: minimize display post-processing for lowest touch-to-photon input latency

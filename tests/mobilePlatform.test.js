@@ -158,5 +158,5 @@ test('PR 5 unlocks native 120 FPS cap, 120 Hz physics stepping, and Android 14-1
 
   const androidCfg = fs.readFileSync(new URL('../scripts/configure-android.mjs', import.meta.url), 'utf8');
   assert.ok(androidCfg.includes('lp.preferredRefreshRate = Math.min(120f'), 'MainActivity must set preferredRefreshRate up to 120Hz');
-  assert.ok(androidCfg.includes('setFrameRateBoostOnTouchEnabled(true)'), 'MainActivity must enable Android 14-16 LTPO touch boost');
+  assert.ok(androidCfg.includes('setFrameRateBoostOnTouchEnabled'), 'MainActivity must enable Android 15-16 LTPO touch boost via reflection');
 });
