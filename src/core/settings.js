@@ -241,7 +241,8 @@ export const DEFAULT_SETTINGS = {
   autoAccelerate: true,
 };
 
-const STORAGE_KEY = 'lumarush3d_settings_v1';
+export const SETTINGS_STORAGE_KEY = 'lumarush3d_settings_v1';
+const STORAGE_KEY = SETTINGS_STORAGE_KEY;
 
 export function normalizeSettings(raw = {}) {
   const carPreset = raw && CAR_PRESETS[raw.carPreset] ? raw.carPreset : DEFAULT_SETTINGS.carPreset;

@@ -20,7 +20,8 @@ import { snapShadowCoord } from '../core/renderMath.js';
  * - Textured meadow ground + distant rolling hills & stylized mountains
  * - Lush 3-tier Pixar vegetation (broadleaf trees, layered pines, flowering bushes, rocks)
  */
-export function createGameScene(canvas, track) {
+export function createGameScene(canvas, track, options = {}) {
+  const isMobile = Boolean(options.isMobile);
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -29,10 +30,10 @@ export function createGameScene(canvas, track) {
     depth: true,
     preserveDrawingBuffer: false,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -50,12 +51,14 @@ export function createGameScene(canvas, track) {
     0.2,
     820,
   );
-  const cameraP2 = new THREE.PerspectiveCamera(
-    64,
-    (window.innerWidth * 0.5) / window.innerHeight,
-    0.2,
-    820,
-  );
+  const cameraP2 = isMobile
+    ? null
+    : new THREE.PerspectiveCamera(
+        64,
+        (window.innerWidth * 0.5) / window.innerHeight,
+        0.2,
+        820,
+      );
 
   // Cinematic Forza Golden-Daylight 3-point lighting (warm sun + deep cool sky/shadow contrast)
   const hemiLight = new THREE.HemisphereLight('#b8ddff', '#2b5e2e', 0.68);
@@ -259,6 +262,8 @@ export function createGameScene(canvas, track) {
   }
   let elapsed = 0;
   let shadowUpdateAccum = 0;
+  let ambientAnimAccum = 0;
+  let ambientInitialized = false;
   let currentWeatherId = 'sunny';
 
   // 7b. Lightweight GPU-Instanced 3D Rain Streaks (320 streaks in 1 draw call, active only in Rain weather!)
@@ -425,25 +430,6 @@ export function createGameScene(canvas, track) {
       scene.backgroundRotation.y = elapsed * 0.0035;
     }
 
-    // Real parallax drift for the volumetric 3D cumulus cloud layers
-    for (const c of clouds) {
-      c.mesh.position.x += c.speed * dt;
-      if (c.mesh.position.x > 360) c.mesh.position.x = -290;
-    }
-
-    // Festival hot-air balloons bobbing, swaying & firing periodic propane burner flames
-    festivalBalloons.update(elapsed, dt);
-
-    // Spinning windmill blades, cheering stadium crowd + flags, soaring valley birds, butterflies & koi
-    if (landmarks.windmillBlades) {
-      landmarks.windmillBlades.rotation.z -= dt * 0.72;
-    }
-    if (landmarks.updateCrowd) {
-      landmarks.updateCrowd(elapsed);
-    }
-    if (landmarks.updateLake) {
-      landmarks.updateLake(elapsed, dt);
-    }
     if (rainInst.visible) {
       for (let i = 0; i < RAIN_COUNT; i++) {
         const drop = rainDrops[i];
@@ -459,18 +445,48 @@ export function createGameScene(canvas, track) {
       }
       rainInst.instanceMatrix.needsUpdate = true;
     }
-    fauna.update(elapsed, carX, carZ);
-    for (const bird of landmarks.birds) {
-      const a = elapsed * bird.speed + bird.phase;
-      bird.mesh.position.set(
-        95 + Math.cos(a) * bird.radius,
-        bird.height + Math.sin(elapsed * 1.4 + bird.phase) * 1.8,
-        25 + Math.sin(a) * bird.radius,
-      );
-      bird.mesh.rotation.y = -a;
-      const flap = Math.sin(elapsed * 7.5 + bird.phase) * 0.42;
-      bird.lw.rotation.z = 0.2 + flap;
-      bird.rw.rotation.z = -0.2 - flap;
+
+    // On mobile, throttle distant ambient scenery animations (clouds, balloons, crowd, fauna, birds)
+    // to ~30 Hz while keeping accumulated dt accurate — cuts CPU/GPU matrix uploads by ~66% on 90/120 Hz screens!
+    ambientAnimAccum += dt;
+    const shouldStepAmbient = !isMobile || !ambientInitialized || ambientAnimAccum >= 0.033;
+    if (shouldStepAmbient) {
+      const ambientDt = isMobile ? ambientAnimAccum : dt;
+      ambientAnimAccum = 0;
+      ambientInitialized = true;
+
+      // Real parallax drift for the volumetric 3D cumulus cloud layers
+      for (const c of clouds) {
+        c.mesh.position.x += c.speed * ambientDt;
+        if (c.mesh.position.x > 360) c.mesh.position.x = -290;
+      }
+
+      // Festival hot-air balloons bobbing, swaying & firing periodic propane burner flames
+      festivalBalloons.update(elapsed, ambientDt);
+
+      // Spinning windmill blades, cheering stadium crowd + flags, soaring valley birds, butterflies & koi
+      if (landmarks.windmillBlades) {
+        landmarks.windmillBlades.rotation.z -= ambientDt * 0.72;
+      }
+      if (landmarks.updateCrowd) {
+        landmarks.updateCrowd(elapsed);
+      }
+      if (landmarks.updateLake) {
+        landmarks.updateLake(elapsed, ambientDt);
+      }
+      fauna.update(elapsed, carX, carZ);
+      for (const bird of landmarks.birds) {
+        const a = elapsed * bird.speed + bird.phase;
+        bird.mesh.position.set(
+          95 + Math.cos(a) * bird.radius,
+          bird.height + Math.sin(elapsed * 1.4 + bird.phase) * 1.8,
+          25 + Math.sin(a) * bird.radius,
+        );
+        bird.mesh.rotation.y = -a;
+        const flap = Math.sin(elapsed * 7.5 + bird.phase) * 0.42;
+        bird.lw.rotation.z = 0.2 + flap;
+        bird.rw.rotation.z = -0.2 - flap;
+      }
     }
   }
 
@@ -484,7 +500,7 @@ export function createGameScene(canvas, track) {
       currentPixelRatioCap < 1.0 && currentResolutionScale === 1.0
         ? currentPixelRatioCap
         : baseDpr * currentResolutionScale;
-    return Math.min(2.5, Math.max(0.5, userBase * dynamicResMultiplier));
+    return Math.min(isMobile ? 1.65 : 2.5, Math.max(0.5, userBase * dynamicResMultiplier));
   }
 
   function setDynamicResolutionScale(multiplier = 1.0) {
@@ -564,7 +580,7 @@ export function createGameScene(canvas, track) {
   function renderFrame(splitScreen = false) {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    if (splitScreen) {
+    if (splitScreen && cameraP2) {
       const halfW = Math.floor(w / 2);
       const splitAspect = Math.max(0.4, halfW / Math.max(1, h));
       if (Math.abs(camera.aspect - splitAspect) > 0.01) {
@@ -610,8 +626,10 @@ export function createGameScene(canvas, track) {
   function handleResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    cameraP2.aspect = (window.innerWidth * 0.5) / window.innerHeight;
-    cameraP2.updateProjectionMatrix();
+    if (cameraP2) {
+      cameraP2.aspect = (window.innerWidth * 0.5) / window.innerHeight;
+      cameraP2.updateProjectionMatrix();
+    }
     const pr = computeEffectivePixelRatio();
     renderer.setPixelRatio(pr);
     renderer.setSize(window.innerWidth, window.innerHeight);

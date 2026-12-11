@@ -21,6 +21,7 @@ import {
   GRAPHICS_PRESETS,
   RESOLUTION_PRESETS,
   WEATHER_PRESETS,
+  SETTINGS_STORAGE_KEY,
   loadSettings,
   saveSettings,
 } from './core/settings.js';
@@ -56,6 +57,7 @@ import {
 import {
   detectPlatformProfile,
   getGraphicsPresetDisplayLabel,
+  resolveEffectiveGraphicsPreset,
   computeSteerFromTouchZone,
 } from './core/platform.js';
 
@@ -156,26 +158,12 @@ const amiltonRadioText = document.getElementById('amilton-radio-text');
 // Load persisted player customization & graphics settings
 const hasSavedSettings = (() => {
   try {
-    return Boolean(window.localStorage?.getItem('lumarush_settings_v1'));
+    return Boolean(window.localStorage?.getItem(SETTINGS_STORAGE_KEY));
   } catch {
     return false;
   }
 })();
 let settings = loadSettings();
-
-// Initialize pure track, Three.js scene, and WebAudio synth
-const track = createTrack(SUNNY_VALLEY_TRACK);
-const {
-  renderer,
-  scene,
-  camera,
-  cameraP2,
-  updateWorld,
-  applyGraphicsPreset,
-  applyWeatherPreset,
-  setDynamicResolutionScale,
-  renderFrame,
-} = createGameScene(canvas, track);
 
 const platformProfile = detectPlatformProfile({
   userAgent: navigator.userAgent || '',
@@ -190,6 +178,20 @@ const platformProfile = detectPlatformProfile({
 const isMobilePlatform = platformProfile.isMobile;
 document.body.classList.toggle('platform-mobile', isMobilePlatform);
 document.body.classList.toggle('platform-desktop', !isMobilePlatform);
+
+// Initialize pure track, Three.js scene (with mobile engine profile when on phone), and WebAudio synth
+const track = createTrack(SUNNY_VALLEY_TRACK);
+const {
+  renderer,
+  scene,
+  camera,
+  cameraP2,
+  updateWorld,
+  applyGraphicsPreset,
+  applyWeatherPreset,
+  setDynamicResolutionScale,
+  renderFrame,
+} = createGameScene(canvas, track, { isMobile: isMobilePlatform });
 
 function triggerHaptic(ms = 18) {
   if (!isMobilePlatform) return;
@@ -269,7 +271,7 @@ let lastTakedownRivalName = null;
 const trackMesh = buildTrackMesh(track);
 scene.add(trackMesh);
 const initResSpec = RESOLUTION_PRESETS[settings.resolutionScale] || RESOLUTION_PRESETS['100'];
-applyGraphicsPreset(GRAPHICS_PRESETS[settings.graphics], trackMesh, initResSpec.scale);
+applyGraphicsPreset(resolveEffectiveGraphicsPreset(GRAPHICS_PRESETS[settings.graphics], isMobilePlatform), trackMesh, initResSpec.scale);
 
 const minimapCanvas = document.getElementById('hud-minimap');
 const minimap = minimapCanvas ? createMinimap(minimapCanvas, track) : null;
@@ -281,10 +283,14 @@ const carMesh = createCarMesh({
 });
 scene.add(carMesh.root);
 
-// Player 2 sculpted coupe (visible in 2-Player Local Split-Screen mode)
-const carMeshP2 = createCarMesh({ primaryColor: '#ff5c77', accentColor: '#fef08a' });
-carMeshP2.root.visible = false;
-scene.add(carMeshP2.root);
+// Player 2 sculpted coupe (Desktop 2-Player Split-Screen only — skipped on mobile to save GPU/VRAM!)
+const carMeshP2 = isMobilePlatform
+  ? null
+  : createCarMesh({ primaryColor: '#ff5c77', accentColor: '#fef08a' });
+if (carMeshP2) {
+  if (carMeshP2) carMeshP2.root.visible = false;
+  scene.add(carMeshP2.root);
+}
 
 // PWA Install Prompt ("Baixar / Instalar App" on Windows/Chrome/Edge/Android)
 let deferredInstallPrompt = null;
@@ -362,9 +368,9 @@ const botMeshes = bots.map((b) => {
 });
 
 const carFx = createCarEffects(scene);
-const carFxP2 = createCarEffects(scene);
+const carFxP2 = isMobilePlatform ? null : createCarEffects(scene);
 const cameraChase = createCameraChase(camera);
-const cameraChaseP2 = createCameraChase(cameraP2);
+const cameraChaseP2 = !isMobilePlatform && cameraP2 ? createCameraChase(cameraP2) : null;
 
 let carState = createCarState(track);
 let carStateP2 = createCarState(track, { lateralOffset: 3.4 });
@@ -436,17 +442,19 @@ function syncSettingsUI() {
   carMesh.setColors(carSpec.primaryColor, carSpec.accentColor);
 
   // Give P2 a contrasting color automatically if P1 picked coral & keep hidden in 1P mode!
-  const p2Spec = settings.carPreset === 'coral' ? CAR_PRESETS.cobalt : CAR_PRESETS.coral;
-  carMeshP2.setColors(p2Spec.primaryColor, p2Spec.accentColor);
-  carMeshP2.root.visible = isSplitScreen();
+  if (carMeshP2) {
+    const p2Spec = settings.carPreset === 'coral' ? CAR_PRESETS.cobalt : CAR_PRESETS.coral;
+    carMeshP2.setColors(p2Spec.primaryColor, p2Spec.accentColor);
+    carMeshP2.root.visible = isSplitScreen();
+  }
 
-  applyGraphicsPreset(gfxSpec, trackMesh, resSpec.scale);
+  applyGraphicsPreset(resolveEffectiveGraphicsPreset(gfxSpec, isMobilePlatform), trackMesh, resSpec.scale);
   const weatherSpec = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
   applyWeatherPreset(weatherSpec, trackMesh);
   const hlOpacity = weatherSpec.id === 'rain' ? 0.38 : weatherSpec.id === 'sunset' ? 0.22 : 0;
   const hlColor = weatherSpec.id === 'sunset' ? '#fef3c7' : '#e0f2fe';
   carMesh.setHeadlights?.(hlOpacity, hlColor);
-  carMeshP2.setHeadlights?.(hlOpacity, hlColor);
+  carMeshP2?.setHeadlights?.(hlOpacity, hlColor);
   for (const bm of botMeshes) {
     bm.setHeadlights?.(hlOpacity * 0.85, hlColor);
   }
@@ -615,7 +623,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyC') {
     cameraChase.toggleMode();
-    cameraChaseP2.toggleMode();
+    cameraChaseP2?.toggleMode();
     carMesh.setCockpitView?.(cameraChase.getMode() === 'COCKPIT');
   }
   if (e.code === 'KeyH') {
@@ -867,16 +875,16 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   lastTakedownRivalName = null;
 
   carMesh.syncFromState(carState, true);
-  carMeshP2.syncFromState(carStateP2, split);
+  carMeshP2?.syncFromState(carStateP2, split);
   bots.forEach((b, i) => botMeshes[i].syncFromState(b, true));
 
   cameraChase.setMode('CHASE');
   cameraChase.snap(carState);
-  cameraChaseP2.snap(carStateP2);
+  cameraChaseP2?.snap(carStateP2);
   trackMesh.userData.setStartLights?.('idle');
   trackMesh.userData.resetGuardrails?.();
   carFx.resetSkids?.();
-  carFxP2.resetSkids?.();
+  carFxP2?.resetSkids?.();
   track.brokenGuardrails = [];
   smashSlowMoTimer = 0;
 
@@ -922,7 +930,7 @@ function resumeRace() {
   audio.unlock();
   notifyAndroidGameState('gameplay');
   const split = isSplitScreen();
-  carMeshP2.root.visible = split;
+  if (carMeshP2) carMeshP2.root.visible = split;
   splitDivider.classList.toggle('hidden', !split);
   hudP2Panel.classList.toggle('hidden', !split);
   gameRoot.classList.toggle('split-mode', split);
@@ -1222,10 +1230,10 @@ function renderLoop(now) {
       cameraChase.snap(carState);
     }
     if (split && pad2) {
-      if (pad2.cameraPressed) cameraChaseP2.toggleMode();
+      if (pad2.cameraPressed) cameraChaseP2?.toggleMode();
       if (pad2.realignPressed) {
         resetCarToTrack(carStateP2, track);
-        cameraChaseP2.snap(carStateP2);
+        cameraChaseP2?.snap(carStateP2);
       }
     }
   }
@@ -1268,11 +1276,11 @@ function renderLoop(now) {
         setTimeout(() => trackMesh.userData.setStartLights?.('idle'), 2400);
       }
       carMesh.syncFromState(carState, true);
-      if (split) carMeshP2.syncFromState(carStateP2, true);
+      if (split && carMeshP2) carMeshP2?.syncFromState(carStateP2, true);
       bots.forEach((b, i) => botMeshes[i].syncFromState(b));
       updateWorld(frameDt, carState.x, carState.z);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
-      if (split) cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+      if (split && cameraChaseP2) cameraChaseP2?.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       audio.update({
         speed: 0,
         maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
@@ -1349,11 +1357,11 @@ function renderLoop(now) {
 
       if (split) {
         carStateP2.isRaining = Boolean(activeWeather.rain);
-        carMeshP2.syncFromState(carStateP2, true);
-        carFxP2.update(simFrameDt, carStateP2);
-        cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+        carMeshP2?.syncFromState(carStateP2, true);
+        carFxP2?.update(simFrameDt, carStateP2);
+        cameraChaseP2?.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       } else {
-        carMeshP2.root.visible = false;
+        if (carMeshP2) carMeshP2.root.visible = false;
       }
 
       bots.forEach((b, i) => botMeshes[i].syncFromState(b, true, carState.x, carState.z));
@@ -1394,8 +1402,8 @@ function renderLoop(now) {
       }
       if (split && carStateP2.justBrokeGuardrail) {
         trackMesh.userData.shatterGuardrailAt?.(carStateP2.justBrokeGuardrail);
-        carFxP2.triggerGuardrailSmash(carStateP2.justBrokeGuardrail);
-        cameraChaseP2.triggerImpactPunch(1.1);
+        carFxP2?.triggerGuardrailSmash(carStateP2.justBrokeGuardrail);
+        cameraChaseP2?.triggerImpactPunch(1.1);
         audio.playGuardrailSmash();
         gamepadManager.rumble(1, 0.95, 0.85, 280);
       }
@@ -1514,7 +1522,7 @@ function renderLoop(now) {
         reversing: Boolean(carState.reversing),
       });
       const hlTint = settings.weather === 'sunset' ? '#fef3c7' : '#e0f2fe';
-      const activeGfx = GRAPHICS_PRESETS[settings.graphics] || GRAPHICS_PRESETS.medium;
+      const activeGfx = resolveEffectiveGraphicsPreset(GRAPHICS_PRESETS[settings.graphics] || GRAPHICS_PRESETS.medium, isMobilePlatform);
       const envRig = computeEnvironmentLightRig(lightSnap, {
         weatherId: settings.weather || 'sunny',
         enabled: Boolean(activeGfx.dynamicCarLights),
@@ -1745,7 +1753,7 @@ function renderLoop(now) {
     } else {
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
     }
-    if (split) cameraChaseP2.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+    if (split && cameraChaseP2) cameraChaseP2?.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
     if (speedLinesEl) speedLinesEl.style.opacity = '0';
     audio.update({ active: false });
   }
