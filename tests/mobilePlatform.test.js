@@ -110,3 +110,29 @@ test('PR 2 engine optimizations: lazy cockpit interior, mobile P2 skip, 30Hz amb
   assert.ok(sceneSrc.includes('ambientAnimAccum >= 0.033'), 'scene.js must throttle distant ambient animations on mobile');
   assert.ok(sceneSrc.includes('isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap'));
 });
+
+test('main.js has no Temporal Dead Zone (TDZ) references inside syncSettingsUI()', () => {
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const lines = mainSrc.split(/\r?\n/);
+  const firstCallIdx = lines.findIndex((l) => l.trim() === 'syncSettingsUI();');
+  assert.ok(firstCallIdx > 0, 'syncSettingsUI() call must exist');
+
+  const fnStart = lines.findIndex((l) => l.startsWith('function syncSettingsUI()'));
+  assert.ok(fnStart > 0 && fnStart < firstCallIdx);
+  const syncBody = lines.slice(fnStart, firstCallIdx).join('\n');
+
+  const lateDecls = [];
+  for (let i = firstCallIdx + 1; i < lines.length; i++) {
+    const m = lines[i].match(/^(?:const|let)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=/);
+    if (m) lateDecls.push({ name: m[1], line: i + 1 });
+  }
+
+  for (const decl of lateDecls) {
+    const re = new RegExp(`\\b${decl.name}\\b`);
+    assert.equal(
+      re.test(syncBody),
+      false,
+      `TDZ bug: '${decl.name}' is declared at line ${decl.line} (after first syncSettingsUI() call) but referenced inside syncSettingsUI()`,
+    );
+  }
+});
