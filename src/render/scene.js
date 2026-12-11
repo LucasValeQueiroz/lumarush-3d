@@ -144,7 +144,7 @@ export function createGameScene(canvas, track, options = {}) {
   }
 
   // 5b. Scalable multi-species wind-animated undergrowth (grass, ferns, wild wheat, wildflowers & shrubs)
-  const grassField = createGrassField(scene, track);
+  const grassField = createGrassField(scene, track, { isMobile });
 
   // 5c. Living Valley Fauna integrated directly with grassField.flowerPatches!
   const fauna = createLivingFauna(scene, detailFoliageGroup, track, grassField.flowerPatches);

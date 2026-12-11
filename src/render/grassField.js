@@ -370,21 +370,24 @@ function createLowShrubGeometry() {
   return geo;
 }
 
-export function createGrassField(scene, track) {
+export function createGrassField(scene, track, options = {}) {
+  const isMobile = Boolean(options.isMobile);
+  const grassFadeStart = isMobile ? 118.0 : 135.0;
+  const grassFadeEnd = isMobile ? 168.0 : 195.0;
   const timeUniform = { value: 0 };
   const carPosUniform = { value: new THREE.Vector3(9999, 0, 9999) };
 
   const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  applyWindAndWakeShader(grassMat, timeUniform, carPosUniform, 0.28, 0.9);
+  applyWindAndWakeShader(grassMat, timeUniform, carPosUniform, 0.28, 0.9, grassFadeStart, grassFadeEnd);
 
   const fernMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  applyWindAndWakeShader(fernMat, timeUniform, carPosUniform, 0.16, 0.55);
+  applyWindAndWakeShader(fernMat, timeUniform, carPosUniform, 0.16, 0.55, grassFadeStart, grassFadeEnd);
 
   const wheatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  applyWindAndWakeShader(wheatMat, timeUniform, carPosUniform, 0.34, 1.05);
+  applyWindAndWakeShader(wheatMat, timeUniform, carPosUniform, 0.34, 1.05, grassFadeStart, grassFadeEnd);
 
   const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  applyWindAndWakeShader(flowerMat, timeUniform, carPosUniform, 0.22, 0.75);
+  applyWindAndWakeShader(flowerMat, timeUniform, carPosUniform, 0.22, 0.75, grassFadeStart, grassFadeEnd);
 
   const shrubMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
 
@@ -400,7 +403,7 @@ export function createGrassField(scene, track) {
     m.visible = false;
     scene.add(m);
   }
-  shrubMesh.receiveShadow = true;
+  shrubMesh.receiveShadow = !isMobile;
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -523,13 +526,22 @@ export function createGrassField(scene, track) {
     chunkMesh.boundingSphere = new THREE.Sphere();
     box.getBoundingSphere(chunkMesh.boundingSphere);
     chunkMesh.frustumCulled = true;
-    chunkMesh.receiveShadow = true;
+    chunkMesh.receiveShadow = !isMobile;
+    chunkMesh.matrixAutoUpdate = false;
+    chunkMesh.updateMatrix();
     chunkMesh.count = 0;
     chunkMesh.visible = false;
     chunkMesh.instanceMatrix.needsUpdate = true;
     if (chunkMesh.instanceColor) chunkMesh.instanceColor.needsUpdate = true;
     scene.add(chunkMesh);
-    grassChunks.push({ mesh: chunkMesh, maxCount: list.length });
+    grassChunks.push({
+      mesh: chunkMesh,
+      maxCount: list.length,
+      activeCount: 0,
+      cx: chunkMesh.boundingSphere.center.x,
+      cz: chunkMesh.boundingSphere.center.z,
+      maxDistSq: (grassFadeEnd + chunkMesh.boundingSphere.radius) ** 2,
+    });
   }
 
   // 3. Scatter Sculpted Woodland Ferns along forest edges & outer roadside embankments
@@ -596,6 +608,8 @@ export function createGrassField(scene, track) {
   }
 
   for (const m of [fernMesh, wheatMesh, flowerMesh, shrubMesh]) {
+    m.matrixAutoUpdate = false;
+    m.updateMatrix();
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
@@ -609,6 +623,7 @@ export function createGrassField(scene, track) {
 
     for (const chunk of grassChunks) {
       const chunkCount = grassActive ? Math.min(chunk.maxCount, Math.ceil(chunk.maxCount * ratio)) : 0;
+      chunk.activeCount = chunkCount;
       chunk.mesh.count = chunkCount;
       chunk.mesh.visible = chunkCount > 0;
     }
@@ -631,6 +646,17 @@ export function createGrassField(scene, track) {
     if (grassActive) {
       timeUniform.value += dt;
       carPosUniform.value.set(carX, GROUND_Y, carZ);
+      // O(16) CPU spatial chunk culling: skip GPU vertex work for distant grass chunks beyond fadeEnd
+      for (let i = 0; i < grassChunks.length; i++) {
+        const chunk = grassChunks[i];
+        if (chunk.activeCount <= 0) {
+          chunk.mesh.visible = false;
+          continue;
+        }
+        const dx = chunk.cx - carX;
+        const dz = chunk.cz - carZ;
+        chunk.mesh.visible = dx * dx + dz * dz <= chunk.maxDistSq;
+      }
     }
   }
 
