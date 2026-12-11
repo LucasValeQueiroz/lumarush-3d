@@ -129,6 +129,7 @@ const btnToggleSound = document.getElementById('btn-toggle-sound');
 const touchSteerPadEl = document.getElementById('touch-steer-pad');
 const touchBtnGasEl = document.getElementById('touch-btn-gas');
 const photoModeHintEl = document.getElementById('photo-mode-hint');
+const btnPhotoExit = document.getElementById('btn-photo-exit');
 const btnPreviewVoice = document.getElementById('btn-preview-voice');
 const btnInstallApp = document.getElementById('btn-install-app');
 const lanStatusPill = document.getElementById('lan-status-pill');
@@ -1001,7 +1002,6 @@ btnOpenSettings.addEventListener('click', openSettingsPause);
 const btnPhotoMode = document.getElementById('btn-photo-mode');
 const photoModeBar = document.getElementById('photo-mode-bar');
 const btnPhotoCapture = document.getElementById('btn-photo-capture');
-const btnPhotoExit = document.getElementById('btn-photo-exit');
 const photoShutterFlash = document.getElementById('photo-shutter-flash');
 
 let photoModeActive = false;
