@@ -182,7 +182,7 @@ export function createCarMesh(options = {}) {
   eyesTex.colorSpace = THREE.SRGBColorSpace;
   eyesTex.anisotropy = isMobile ? 4 : 8;
 
-  const windshieldMat = !isHero
+  const windshieldMat = isRival
     ? new THREE.MeshStandardMaterial({
         map: eyesTex,
         roughness: 0.14,
@@ -272,7 +272,7 @@ export function createCarMesh(options = {}) {
     emissiveIntensity: 1.85,
     roughness: 0.08,
   });
-  const headlightGlassMat = !isHero
+  const headlightGlassMat = isRival
     ? new THREE.MeshStandardMaterial({
         color: '#dbeafe',
         transparent: true,
@@ -432,7 +432,7 @@ export function createCarMesh(options = {}) {
   const crestTex = createLumairamCrestTexture();
   const crestMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(0.15, 0.18),
-    !isHero
+    isRival
       ? new THREE.MeshStandardMaterial({
           map: crestTex,
           transparent: true,
@@ -1259,14 +1259,22 @@ export function createCarMesh(options = {}) {
       }
 
       rivalEyeAccum += eyeDt;
-      if (rivalEyeAccum < 0.1 || rivalDistSq > 70 * 70) {
+      const rivalInterval = isMobile ? 0.16 : 0.1;
+      const rivalMaxDistSq = isMobile ? 45 * 45 : 70 * 70;
+      if (rivalEyeAccum < rivalInterval || rivalDistSq > rivalMaxDistSq) {
+        shouldUpdateEyes = false;
+      }
+    } else if (isMobile) {
+      // Cap hero car Canvas->GPU texImage2D uploads to ~20 Hz on 120 Hz mobile screens (>83% fewer uploads!)
+      rivalEyeAccum += eyeDt;
+      if (rivalEyeAccum < 0.05) {
         shouldUpdateEyes = false;
       }
     }
 
     if (shouldUpdateEyes) {
-      const stepDt = isRival ? Math.min(0.15, rivalEyeAccum) : eyeDt;
-      if (isRival) rivalEyeAccum = 0;
+      const stepDt = isRival || isMobile ? Math.min(0.18, rivalEyeAccum) : eyeDt;
+      if (isRival || isMobile) rivalEyeAccum = 0;
       const eyeState = eyesController.step(stepDt, carState);
       if (eyeState.needsRedraw) {
         renderPixarEyesCanvas(eyesCanvas, currentBodyHex, eyeState, lidPalette);

@@ -25,9 +25,9 @@ test('carMesh.js batches procedural body & wheel sub-meshes and removes MeshPhys
   const src = readRel('src/render/carMesh.js');
   assert.match(src, /batchStaticGroupByMaterial\(spinGroup\)/);
   assert.match(src, /batchStaticGroupByMaterial\(proceduralBodyGroup\)/);
-  // Windshield, headlight glass & crest should guard MeshPhysicalMaterial with !isHero
-  const physicalGuards = src.match(/!isHero\s*\?\s*new THREE\.MeshStandardMaterial/g) || [];
-  assert.ok(physicalGuards.length >= 3, `Expected >=3 !isHero guards for rival materials, found ${physicalGuards.length}`);
+  // Windshield, headlight glass & crest should guard MeshPhysicalMaterial with isRival
+  const physicalGuards = src.match(/isRival\s*\?\s*new THREE\.MeshStandardMaterial/g) || [];
+  assert.ok(physicalGuards.length >= 5, `Expected >=5 isRival guards for rival materials, found ${physicalGuards.length}`);
 });
 
 test('worldArt.js, valleyLandmarks.js, and trackMesh.js batch static scenery and freeze static transforms', () => {
@@ -95,9 +95,30 @@ test('hotAirBalloons.js batches static balloon parts while keeping animated flam
   assert.match(bSrc, /batchStaticGroupByMaterial\(group\)/);
 });
 
-test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v15', () => {
+test('fauna.js distance-culls distant birds, butterflies, dragonflies and koi fish', () => {
+  const fSrc = readRel('src/render/fauna.js');
+  assert.match(fSrc, /BIRD_CULL_SQ/);
+  assert.match(fSrc, /BUTTERFLY_CULL_SQ/);
+  assert.match(fSrc, /LAKE_CULL_SQ/);
+  assert.match(fSrc, /df\.root\.visible = nearLake/);
+  assert.match(fSrc, /k\.mesh\.visible = nearLake/);
+});
+
+test('carMesh.js throttles mobile Canvas->GPU Pixar eye texture uploads', () => {
+  const cSrc = readRel('src/render/carMesh.js');
+  assert.match(cSrc, /const rivalInterval = isMobile \? 0\.16 : 0\.1/);
+  assert.match(cSrc, /rivalEyeAccum < 0\.05/);
+});
+
+test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v16', () => {
   const swSrc = readRel('sw.js');
-  assert.match(swSrc, /lumarush-3d-v15/);
+  assert.match(swSrc, /lumarush-3d-v16/);
   assert.match(swSrc, /staticBatcher\.js/);
   assert.match(swSrc, /BufferGeometryUtils\.js/);
+});
+
+test('carMesh.js uses defined isRival flag without undefined isHero references', () => {
+  const src = readRel('src/render/carMesh.js');
+  assert.match(src, /const isRival = Boolean\(options\.isRival\)/);
+  assert.equal(src.includes('isHero'), false, 'carMesh.js must not reference undefined isHero');
 });
