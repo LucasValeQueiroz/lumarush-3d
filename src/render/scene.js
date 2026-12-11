@@ -24,7 +24,7 @@ export function createGameScene(canvas, track, options = {}) {
   const isMobile = Boolean(options.isMobile);
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !isMobile,
     powerPreference: 'high-performance',
     stencil: false,
     depth: true,
@@ -48,8 +48,8 @@ export function createGameScene(canvas, track, options = {}) {
   const camera = new THREE.PerspectiveCamera(
     64,
     window.innerWidth / window.innerHeight,
-    0.2,
-    820,
+    isMobile ? 0.35 : 0.2,
+    isMobile ? 620 : 820,
   );
   const cameraP2 = isMobile
     ? null
@@ -419,7 +419,7 @@ export function createGameScene(canvas, track, options = {}) {
     // Cadence shadow-map redraws at 60 Hz even on 90/120 Hz mobile displays (halves shadow GPU cost!)
     if (renderer.shadowMap.enabled) {
       shadowUpdateAccum += dt;
-      if (shadowUpdateAccum >= 0.0165) {
+      if (shadowUpdateAccum >= (isMobile ? 0.033 : 0.0165)) {
         shadowUpdateAccum = 0;
         renderer.shadowMap.needsUpdate = true;
       }
@@ -552,6 +552,11 @@ export function createGameScene(canvas, track, options = {}) {
     renderer.toneMappingExposure = 0.96;
     sunLight.intensity = preset.envMap ? 2.65 : 2.15;
     detailFoliageGroup.visible = preset.foliageDetail !== false;
+    if (isMobile) {
+      detailFoliageGroup.traverse((obj) => {
+        if (obj.isMesh) obj.castShadow = false;
+      });
+    }
     grassField.setGrassCount(preset.grassCount ?? 0);
 
     // Anisotropic filtering & Forza PBR asphalt normal/roughness maps

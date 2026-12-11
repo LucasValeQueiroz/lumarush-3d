@@ -12,7 +12,7 @@ test('scene.js uses mobile-friendly WebGLRenderer flags, 60Hz shadow cadence and
   assert.match(src, /stencil:\s*false/);
   assert.match(src, /preserveDrawingBuffer:\s*false/);
   assert.match(src, /renderer\.shadowMap\.autoUpdate\s*=\s*false/);
-  assert.match(src, /shadowUpdateAccum\s*>=\s*0\.0165/);
+  assert.match(src, /shadowUpdateAccum\s*>=\s*.*0\.0165/);
   assert.match(src, /fallbackEnvRT\.dispose\(\)/);
   assert.match(src, /ground\.matrixAutoUpdate\s*=\s*false/);
 });

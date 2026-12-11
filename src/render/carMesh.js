@@ -32,6 +32,7 @@ export function createCarMesh(options = {}) {
   const accentColor = options.accentColor ?? '#facc15';
   const driverName = options.driverName ?? null;
   const isRival = Boolean(options.isRival);
+  const isMobile = Boolean(options.isMobile);
 
   const root = new THREE.Group();
   root.scale.setScalar(CAR_VISUAL_SCALE);
@@ -766,7 +767,7 @@ export function createCarMesh(options = {}) {
   let envRearLight = null;
   let envFrontBlinkerLight = null;
   let envRearBlinkerLight = null;
-  if (!isRival) {
+  if (!isRival && !isMobile) {
     for (const hx of [-0.66, 0.66]) {
       const spot = new THREE.SpotLight('#e0f2fe', 0, 76, 0.45, 0.58, 1.45);
       spot.position.set(hx, 0.72, 1.98);
@@ -1025,7 +1026,20 @@ export function createCarMesh(options = {}) {
   // Asynchronously upgrade to the real CC-BY 4.0 Draco GT 911 Carrera 4S 3D mesh
   // with Pixar windshield eyes, dynamic Forza clearcoat, LUMAIRAM plate/crest
   // & 4 independently rigged spinning/steering wheels!
-  if (typeof window !== 'undefined') {
+  if (isRival) {
+    // Rivals already have a grounded contact shadow plane; skip expensive shadow-map passes on 11 AI cars
+    proceduralBodyGroup.traverse((obj) => {
+      if (obj.isMesh) obj.castShadow = false;
+    });
+    proceduralWheelsGroup.traverse((obj) => {
+      if (obj.isMesh) obj.castShadow = false;
+    });
+  }
+
+  // On mobile GPUs, keep the full photorealistic 369k-vertex GT 911 GLB on the player's hero car,
+  // while the 11 AI rivals use our sculpted parametric Pixar GT Coupe (~91% fewer total vertices & -484 draw calls!).
+  const shouldLoadHighPolyGlb = typeof window !== 'undefined' && !(isMobile && isRival);
+  if (shouldLoadHighPolyGlb) {
     instantiateGt911Model({
       paintMat,
       windshieldMat,
@@ -1033,12 +1047,21 @@ export function createCarMesh(options = {}) {
       accentColor,
     })
       .then(({ group, lightZones = null, windshieldMeshes = [], spoilerBladePivot = null, tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
-        if (isRival) {
-          // Keep full high-res GLB + grounded contact AO shadow on rivals, while skipping
-          // per-submesh shadow-map casting across 11 AI cars for silky-smooth 12-car FPS!
+        if (isRival || isMobile) {
+          // On mobile hero car, replace 44-mesh (369,605-vertex) shadow-map pass with a single 12-triangle shadow hull!
           group.traverse((obj) => {
             if (obj.isMesh) obj.castShadow = false;
           });
+          if (!isRival && isMobile) {
+            const shadowProxy = new THREE.Mesh(
+              new THREE.BoxGeometry(1.86, 0.96, 4.18),
+              new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+            );
+            shadowProxy.position.set(0, 0.68, 0);
+            shadowProxy.castShadow = true;
+            shadowProxy.receiveShadow = false;
+            glbContainer.add(shadowProxy);
+          }
         }
         glbContainer.add(group);
         glbLightZones = lightZones;

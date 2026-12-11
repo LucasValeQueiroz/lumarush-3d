@@ -281,6 +281,7 @@ const initialCarSpec = CAR_PRESETS[settings.carPreset];
 const carMesh = createCarMesh({
   primaryColor: initialCarSpec.primaryColor,
   accentColor: initialCarSpec.accentColor,
+  isMobile: isMobilePlatform,
 });
 scene.add(carMesh.root);
 
@@ -362,6 +363,7 @@ const botMeshes = bots.map((b) => {
     accentColor: b.accentColor,
     driverName: b.name,
     isRival: true,
+    isMobile: isMobilePlatform,
   });
   m.syncFromState(b);
   scene.add(m.root);
