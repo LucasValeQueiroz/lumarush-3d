@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumarush-3d-v16';
+const CACHE_NAME = 'lumarush-3d-v17';
 const ASSETS = [
   "./",
   "./index.html",

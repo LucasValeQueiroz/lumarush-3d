@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { createAsphaltNormalMap, createAsphaltRoughnessMap } from './pbrTextures.js';
-import { batchStaticGroupByMaterial, freezeStaticHierarchy } from './staticBatcher.js';
+import { batchStaticGroupByMaterial, batchStaticGroupToVertexColor, freezeStaticHierarchy, optimizeSceneryForMobile } from './staticBatcher.js';
 
 /**
  * Generates procedural 3D road geometry, red/white racing curbs, colorful
  * guardrails, checkered start line, and the "LumaRush 3D • Lucas & Lumairam" start arch.
  */
-export function buildTrackMesh(track) {
+export function buildTrackMesh(track, options = {}) {
+  const isMobile = Boolean(options.isMobile);
   const group = new THREE.Group();
   const samples = track.samples;
   const n = samples.length;
@@ -31,6 +32,7 @@ export function buildTrackMesh(track) {
 
   const roadMesh = buildRibbonMesh(samples, -(track.halfWidth + 0.15), track.halfWidth + 0.15, 0.06, roadMat);
   roadMesh.receiveShadow = true;
+  roadMesh.userData.keepReceiveShadow = true;
   group.add(roadMesh);
 
   // 2. Sculpted 3D FIA beveled concrete curbs with PBR rumble-strip normal map & tire rubber wear
@@ -71,10 +73,12 @@ export function buildTrackMesh(track) {
     ],
     curbMat,
   );
-  leftCurb.castShadow = true;
+  leftCurb.castShadow = !isMobile;
   leftCurb.receiveShadow = true;
-  rightCurb.castShadow = true;
+  leftCurb.userData.keepReceiveShadow = true;
+  rightCurb.castShadow = !isMobile;
   rightCurb.receiveShadow = true;
+  rightCurb.userData.keepReceiveShadow = true;
   group.add(leftCurb, rightCurb);
 
   // 3. Realistic Double-Tier Corrugated Armco Steel Guardrails + I-Beam Posts + Reflectors
@@ -140,8 +144,18 @@ export function buildTrackMesh(track) {
   // 9. Glowing 3D Forza-style Checkpoint Portal Gates along the ~2.1km circuit
   addCheckpointGates(group, track);
 
-  // Merge ~200+ static track props (start arch trusses, bridges, ramps, signs, gates) by material & freeze static matrices!
+  // Merge ~200+ static track props (start arch trusses, bridges, ramps, signs, gates) & freeze static matrices!
+  if (isMobile) {
+    batchStaticGroupToVertexColor(group, {
+      useLambert: true,
+      disableCastShadow: true,
+      disableReceiveShadow: true,
+    });
+  }
   batchStaticGroupByMaterial(group);
+  if (isMobile) {
+    optimizeSceneryForMobile(group, { maxAnisotropy: 2, disableReceiveShadow: true });
+  }
   freezeStaticHierarchy(group);
 
   group.userData.setAnisotropy = (value) => {
