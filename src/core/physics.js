@@ -147,6 +147,7 @@ export function createCarState(track, options = {}) {
     lapTimes: [],
     bestLapTime: null,
     finished: false,
+    finishTime: null,
   };
 }
 
@@ -385,15 +386,16 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     state.launchBurnoutTimer = Math.max(0, state.launchBurnoutTimer - safeDt);
   }
 
-  if (brakeOrReverse > 0 && !state.finished) {
+  const allowDrive = !state.finished || Boolean(input.autopilot);
+  if (brakeOrReverse > 0 && allowDrive) {
     state.boostActive = false;
     state.boostTimer = 0;
     state.launchBurnoutTimer = 0;
     if (vForward > 0.5) {
       state.braking = true;
-      state.hardBraking = vForward > 14 && !state.airborne && !state.offTrack;
-      vForward = Math.max(0, vForward - config.braking * safeDt);
-    } else {
+      state.hardBraking = !state.finished && vForward > 14 && !state.airborne && !state.offTrack;
+      vForward = Math.max(0, vForward - config.braking * brakeOrReverse * safeDt);
+    } else if (!state.finished) {
       vForward = Math.max(-config.reverseMaxSpeed, vForward - config.acceleration * 0.85 * safeDt);
     }
   } else if (state.boostActive && !state.finished) {
@@ -401,7 +403,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       effectiveMaxSpeed,
       vForward + (config.acceleration + config.boostAcceleration) * safeDt,
     );
-  } else if (throttle > 0 && !state.finished) {
+  } else if (throttle > 0 && allowDrive) {
     if (vForward > effectiveMaxSpeed) {
       vForward = Math.max(effectiveMaxSpeed, vForward - config.coastDecel * 1.4 * safeDt);
     } else {
@@ -964,6 +966,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
 
       if (state.lap >= state.totalLaps) {
         state.finished = true;
+        state.finishTime = state.totalTime;
       } else {
         state.lap += 1;
       }

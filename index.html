@@ -305,22 +305,31 @@
       <button id="btn-lan-start" class="btn-primary hidden" type="button" style="margin-top:8px;background:linear-gradient(135deg,#0284c7,#10b981);">🚦 LARGAR TODOS NA LAN (3-2-1-JÁ!)</button>
     </section>
 
-    <!-- Finish Overlay -->
-    <section id="finish-overlay" class="overlay-card hidden">
-      <div class="badge-pill">🏆 Bandeira Quadriculada • LUMAIRAM</div>
-      <h2 id="finish-rank-title" class="finish-title">🥇 1º Lugar!</h2>
-      <div class="finish-stats">
-        <div class="stat-box">
-          <span class="stat-label">Tempo Total</span>
-          <span id="finish-total-time" class="stat-value">00:00.0</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-label">Melhor Volta</span>
-          <span id="finish-best-lap" class="stat-value">00:00.0</span>
-        </div>
+    <!-- Live Finish Broadcast Scoreboard (non-blocking; race continues live) -->
+    <section id="finish-overlay" class="overlay-card finish-broadcast hidden" aria-live="polite">
+      <div class="finish-header-row">
+        <div class="badge-pill finish-live-pill">🏆 Bandeira Quadriculada • AO VIVO</div>
+        <button id="btn-finish-toggle" class="finish-toggle-btn" type="button" title="Minimizar ou expandir placar">👁️</button>
       </div>
-      <div id="finish-leaderboard" style="width:100%;max-height:175px;overflow-y:auto;margin:10px 0 14px;padding:8px 12px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.22);font-size:13px;text-align:left;"></div>
-      <button id="btn-restart" class="btn-primary" type="button">🔄 CORRER NOVAMENTE</button>
+      <div id="finish-board-body" class="finish-board-body">
+        <div id="finish-live-status" class="finish-live-status">
+          <span class="live-dot"></span>
+          <span>🤖 Piloto Automático • Acompanhando chegadas...</span>
+        </div>
+        <h2 id="finish-rank-title" class="finish-title">🥇 1º Lugar!</h2>
+        <div class="finish-stats">
+          <div class="stat-box">
+            <span class="stat-label">Tempo Total</span>
+            <span id="finish-total-time" class="stat-value">00:00.0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Melhor Volta</span>
+            <span id="finish-best-lap" class="stat-value">00:00.0</span>
+          </div>
+        </div>
+        <div id="finish-leaderboard" class="finish-leaderboard"></div>
+        <button id="btn-restart" class="btn-primary finish-restart-btn" type="button">🔄 CORRER NOVAMENTE</button>
+      </div>
     </section>
   </div>
 

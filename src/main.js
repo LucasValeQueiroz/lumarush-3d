@@ -7,6 +7,7 @@ import {
   stepCarPhysics,
   triggerLaunchControl,
 } from './core/physics.js';
+import { computeAutopilotInput, buildLiveScoreboardRows } from './core/autopilot.js';
 import {
   applySlipstreamDrafting,
   computeRaceStandings,
@@ -110,6 +111,8 @@ const finishRankEl = document.getElementById('finish-rank-title');
 const finishTotalEl = document.getElementById('finish-total-time');
 const finishBestEl = document.getElementById('finish-best-lap');
 const finishLeaderboardEl = document.getElementById('finish-leaderboard');
+const finishLiveStatusEl = document.getElementById('finish-live-status');
+const btnFinishToggle = document.getElementById('btn-finish-toggle');
 const btnStart = document.getElementById('btn-start');
 const btnLanStart = document.getElementById('btn-lan-start');
 const btnRestart = document.getElementById('btn-restart');
@@ -322,6 +325,10 @@ const cameraChaseP2 = createCameraChase(cameraP2);
 let carState = createCarState(track);
 let carStateP2 = createCarState(track, { lateralOffset: 3.4 });
 let raceActive = false;
+let postFinishMode = false;
+let finishBoardAccum = 0;
+let lastFinishBoardHtml = '';
+let lastFinishStatusText = '';
 let raceStartedOnce = false;
 let countdownTimer = 0;
 let lastCountdownInt = 0;
@@ -740,6 +747,12 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   smashSlowMoTimer = 0;
 
   raceActive = false;
+  postFinishMode = false;
+  finishBoardAccum = 0;
+  lastFinishBoardHtml = '';
+  lastFinishStatusText = '';
+  finishOverlay.classList.remove('collapsed');
+  if (btnFinishToggle) btnFinishToggle.textContent = '👁️';
   raceStartedOnce = true;
   btnStart.textContent = getStrings(settings.language).btnStart;
 
@@ -795,6 +808,49 @@ btnLanStart?.addEventListener('click', () => {
   lanClient.requestLanRaceStart();
 });
 btnRestart.addEventListener('click', () => startNewRace(false));
+btnFinishToggle?.addEventListener('click', () => {
+  const collapsed = finishOverlay.classList.toggle('collapsed');
+  btnFinishToggle.textContent = collapsed ? '📊' : '👁️';
+});
+
+function renderLiveFinishScoreboard(raceEntries) {
+  if (!finishLeaderboardEl || !Array.isArray(raceEntries)) return;
+  const { rows, finishedCount, totalCount, allFinished } = buildLiveScoreboardRows(raceEntries, formatTime);
+  if (finishLiveStatusEl) {
+    const statusText = allFinished
+      ? `✅ Todos os ${totalCount} pilotos cruzaram a linha de chegada!`
+      : `🤖 Piloto Automático Ativo • ${finishedCount}/${totalCount} concluíram (ao vivo)`;
+    if (lastFinishStatusText !== statusText) {
+      lastFinishStatusText = statusText;
+      finishLiveStatusEl.classList.toggle('all-done', allFinished);
+      finishLiveStatusEl.innerHTML = `<span class="live-dot"></span><span>${statusText}</span>`;
+    }
+  }
+  const html = rows
+    .map((row) => {
+      const rowClasses = ['finish-row'];
+      if (row.isPlayer || row.isPlayer2) rowClasses.push('is-player');
+      if (row.finished) rowClasses.push('is-finished');
+      const youBadge = row.isPlayer
+        ? '<span class="finish-you-tag">Você</span>'
+        : row.isPlayer2
+          ? '<span class="finish-you-tag">J2</span>'
+          : '';
+      const rightHtml = row.finished
+        ? `<span class="finish-time">${row.timeLabel}</span>${
+            row.gapLabel
+              ? `<span class="finish-gap${row.gapLabel.startsWith('+') ? ' is-delta' : ''}">${row.gapLabel}</span>`
+              : ''
+          }`
+        : `<span class="finish-racing-pill">${row.statusLabel}</span>`;
+      return `<div class="${rowClasses.join(' ')}"><span class="finish-driver"><span>${row.medal}</span><span>${row.name}</span>${youBadge}</span><span class="finish-result">${rightHtml}</span></div>`;
+    })
+    .join('');
+  if (lastFinishBoardHtml !== html) {
+    lastFinishBoardHtml = html;
+    finishLeaderboardEl.innerHTML = html;
+  }
+}
 btnOpenSettings.addEventListener('click', openSettingsPause);
 
 // --- Forza-Style 360° Cinematic Photo Mode (Freeze-Frame + Free Orbit + PNG Watermark Export!) ---
@@ -1102,9 +1158,21 @@ function renderLoop(now) {
       activePhysicsConfig.weatherGripFactor = activeWeather.gripFactor ?? 1.0;
       accumulator += simFrameDt;
       while (accumulator >= FIXED_DT) {
-        stepCarPhysics(carState, activeInput, track, FIXED_DT, activePhysicsConfig);
+        const driveInputP1 = carState.finished
+          ? computeAutopilotInput(carState, track, {
+              targetLane: split ? -3.0 : 0,
+              maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
+            })
+          : activeInput;
+        stepCarPhysics(carState, driveInputP1, track, FIXED_DT, activePhysicsConfig);
         if (split) {
-          stepCarPhysics(carStateP2, activeInputP2, track, FIXED_DT, activePhysicsConfig);
+          const driveInputP2 = carStateP2.finished
+            ? computeAutopilotInput(carStateP2, track, {
+                targetLane: 3.0,
+                maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
+              })
+            : activeInputP2;
+          stepCarPhysics(carStateP2, driveInputP2, track, FIXED_DT, activePhysicsConfig);
         }
         for (const bot of bots) {
           stepBotRacer(bot, carState, track, FIXED_DT, settings.difficulty);
@@ -1147,7 +1215,7 @@ function renderLoop(now) {
         speed: carState.speed,
         maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
         rpm,
-        throttle: activeInput.throttle ?? (activeInput.forward ? 1 : 0),
+        throttle: carState.finished ? 0.32 : (activeInput.throttle ?? (activeInput.forward ? 1 : 0)),
         isBraking: Boolean(carState.braking),
         isDrifting: Boolean(carState.drifting),
         isWheelspinning: (carState.wheelspin || 0) > 0.25,
@@ -1484,28 +1552,27 @@ function renderLoop(now) {
         driftBadgeEl.classList.toggle('turbo-active', dTurbo);
       }
 
-      if (carState.finished || (split && carStateP2.finished)) {
-        raceActive = false;
-        audio.update({ active: false });
+      if (!postFinishMode && (carState.finished || (split && carStateP2.finished))) {
+        postFinishMode = true;
+        finishBoardAccum = 0;
         audio.playVictoryFanfare();
         driftBadgeEl.classList.add('hidden');
+        touchControlsEl?.classList.add('hud-hidden');
         const winnerIsP2 = split && carStateP2.finished && !carState.finished;
         finishRankEl.textContent = winnerIsP2
           ? formatRankTitle(player2Rank, 'J2')
           : formatRankTitle(playerRank, split ? 'J1' : '');
         const winState = winnerIsP2 ? carStateP2 : carState;
-        finishTotalEl.textContent = formatTime(winState.totalTime);
+        finishTotalEl.textContent = formatTime(winState.finishTime ?? winState.totalTime);
         finishBestEl.textContent = formatTime(winState.bestLapTime ?? winState.totalTime);
-        if (finishLeaderboardEl && Array.isArray(raceEntries)) {
-          finishLeaderboardEl.innerHTML = raceEntries
-            .map((entry, idx) => {
-              const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}º`;
-              const highlight = entry.isPlayer || entry.isPlayer2 ? 'color:#fde047;font-weight:800;' : 'color:#e2e8f0;';
-              return `<div style="display:flex;justify-content:space-between;padding:3px 2px;border-bottom:1px solid rgba(148,163,184,0.12);${highlight}"><span>${medal} ${entry.name}</span><span>${entry.isPlayer ? '★ Você' : `Volta ${entry.state?.lap ?? 1}`}</span></div>`;
-            })
-            .join('');
-        }
+        renderLiveFinishScoreboard(raceEntries);
         finishOverlay.classList.remove('hidden');
+      } else if (postFinishMode) {
+        finishBoardAccum += frameDt;
+        if (finishBoardAccum >= 0.18) {
+          finishBoardAccum = 0;
+          renderLiveFinishScoreboard(raceEntries);
+        }
       }
     }
   } else if (photoModeActive) {

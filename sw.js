@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumarush-3d-v5';
+const CACHE_NAME = 'lumarush-3d-v6';
 const ASSETS = [
   "./",
   "./index.html",
@@ -26,6 +26,7 @@ const ASSETS = [
   "./src/audio/voiceIntro.js",
   "./src/core/ai.js",
   "./src/core/armIk.js",
+  "./src/core/autopilot.js",
   "./src/core/dynamicResolution.js",
   "./src/core/i18n.js",
   "./src/core/physics.js",
