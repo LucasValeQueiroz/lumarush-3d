@@ -110,9 +110,9 @@ test('carMesh.js throttles mobile Canvas->GPU Pixar eye texture uploads', () => 
   assert.match(cSrc, /rivalEyeAccum < 0\.05/);
 });
 
-test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v17', () => {
+test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v18', () => {
   const swSrc = readRel('sw.js');
-  assert.match(swSrc, /lumarush-3d-v17/);
+  assert.match(swSrc, /lumarush-3d-v18/);
   assert.match(swSrc, /staticBatcher\.js/);
   assert.match(swSrc, /BufferGeometryUtils\.js/);
 });
@@ -154,4 +154,11 @@ test('mobile skips alpha-tested ez-tree forest, hides fauna on Potato, and caps 
   assert.match(mainSrc, /const physicsStepDt = isMobilePlatform \? \(1 \/ 60\) : FIXED_DT;/);
   assert.match(mainSrc, /const maxSubsteps = isMobilePlatform \? 2 : 6;/);
   assert.match(mainSrc, /buildTrackMesh\(track, \{ isMobile: isMobilePlatform \}\)/);
+});
+
+test('worldArt.js updates frozen grandstand & windmill matrices after positioning and avoids black back-face leaves on mobile', () => {
+  const wa = readRel('src/render/worldArt.js');
+  assert.match(wa, /stand\.updateMatrix\(\);\s*stand\.updateMatrixWorld\(true\);/);
+  assert.match(wa, /windmill\.updateMatrix\(\);\s*windmill\.updateMatrixWorld\(true\);/);
+  assert.match(wa, /side:\s*isMobile \? THREE\.FrontSide : THREE\.DoubleSide/);
 });

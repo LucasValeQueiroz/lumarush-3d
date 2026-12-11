@@ -377,16 +377,16 @@ export function createGrassField(scene, track, options = {}) {
   const timeUniform = { value: 0 };
   const carPosUniform = { value: new THREE.Vector3(9999, 0, 9999) };
 
-  const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#143d14', emissiveIntensity: 0.48 });
   applyWindAndWakeShader(grassMat, timeUniform, carPosUniform, 0.28, 0.9, grassFadeStart, grassFadeEnd);
 
-  const fernMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const fernMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#103814', emissiveIntensity: 0.45 });
   applyWindAndWakeShader(fernMat, timeUniform, carPosUniform, 0.16, 0.55, grassFadeStart, grassFadeEnd);
 
-  const wheatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const wheatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#3b2e0e', emissiveIntensity: 0.4 });
   applyWindAndWakeShader(wheatMat, timeUniform, carPosUniform, 0.34, 1.05, grassFadeStart, grassFadeEnd);
 
-  const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#262626', emissiveIntensity: 0.32 });
   applyWindAndWakeShader(flowerMat, timeUniform, carPosUniform, 0.22, 0.75, grassFadeStart, grassFadeEnd);
 
   const shrubMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });

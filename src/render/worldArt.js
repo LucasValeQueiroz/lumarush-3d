@@ -606,7 +606,7 @@ export function addPixarVegetation(scene, detailGroup, track, options = {}) {
       new THREE.MeshStandardMaterial({
         map: tex,
         alphaTest: 0.42,
-        side: THREE.DoubleSide,
+        side: isMobile ? THREE.FrontSide : THREE.DoubleSide,
         roughness: 0.78,
       }),
   );
@@ -619,7 +619,7 @@ export function addPixarVegetation(scene, detailGroup, track, options = {}) {
       new THREE.MeshStandardMaterial({
         map: tex,
         alphaTest: 0.42,
-        side: THREE.DoubleSide,
+        side: isMobile ? THREE.FrontSide : THREE.DoubleSide,
         roughness: 0.72,
       }),
   );
@@ -640,7 +640,7 @@ export function addPixarVegetation(scene, detailGroup, track, options = {}) {
   const bushLeafMat = new THREE.MeshStandardMaterial({
     map: createLeafClusterTexture(['#196f3d', '#27ae60', '#58d68d']),
     alphaTest: 0.42,
-    side: THREE.DoubleSide,
+    side: isMobile ? THREE.FrontSide : THREE.DoubleSide,
     roughness: 0.8,
   });
 
@@ -1169,6 +1169,8 @@ export function addValleyLandmarks(scene, detailGroup, track, options = {}) {
     const { group: stand, update: updateCrowd } = buildProGrandstand();
     stand.position.set(sx, startS.y - 0.15, sz);
     stand.rotation.y = Math.atan2(startS.tx, startS.tz) - Math.PI / 2;
+    stand.updateMatrix();
+    stand.updateMatrixWorld(true);
     detailGroup.add(stand);
     animated.updateCrowd = updateCrowd;
   }
@@ -1180,6 +1182,8 @@ export function addValleyLandmarks(scene, detailGroup, track, options = {}) {
     windmill.position.set(millPos.x, -0.35, millPos.z);
     // Face the spinning lattice sails directly toward cars accelerating down the main straight!
     windmill.rotation.y = 2.48;
+    windmill.updateMatrix();
+    windmill.updateMatrixWorld(true);
     detailGroup.add(windmill);
     animated.windmillBlades = bladesGroup;
   }
