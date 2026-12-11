@@ -81,9 +81,23 @@ test('minimap.js bakes static track silhouette to an offscreen canvas layer in R
   assert.match(minimapSrc, /ctx\.drawImage\(staticLayer, 0, 0\)/);
 });
 
-test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v14', () => {
+test('fx.js batches 146 smoke/spark/plasma particles into 3 GPU THREE.Points layers', () => {
+  const fxSrc = readRel('src/render/fx.js');
+  assert.match(fxSrc, /function createGpuParticleLayer\(/);
+  assert.match(fxSrc, /new THREE\.Points\(geo, mat\)/);
+  assert.match(fxSrc, /THREE\.DynamicDrawUsage/);
+  assert.doesNotMatch(fxSrc, /new THREE\.Sprite\(/);
+});
+
+test('hotAirBalloons.js batches static balloon parts while keeping animated flame dynamic', () => {
+  const bSrc = readRel('src/render/hotAirBalloons.js');
+  assert.match(bSrc, /flame\.userData\.noBatch = true/);
+  assert.match(bSrc, /batchStaticGroupByMaterial\(group\)/);
+});
+
+test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v15', () => {
   const swSrc = readRel('sw.js');
-  assert.match(swSrc, /lumarush-3d-v14/);
+  assert.match(swSrc, /lumarush-3d-v15/);
   assert.match(swSrc, /staticBatcher\.js/);
   assert.match(swSrc, /BufferGeometryUtils\.js/);
 });
