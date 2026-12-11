@@ -1137,8 +1137,10 @@ function handleCollisionFeedback(collision, fxEngine) {
   }
 }
 
-// Fixed-timestep simulation loop + live FPS meter
-const FIXED_DT = 1 / 60;
+// High-refresh 120Hz simulation loop (capped cleanly at 120 FPS) + live FPS meter
+const MAX_FPS = 120;
+const MIN_FRAME_INTERVAL_MS = 1000 / MAX_FPS;
+const FIXED_DT = 1 / 120;
 let accumulator = 0;
 let smashSlowMoTimer = 0;
 let lastTimestamp = performance.now();
@@ -1180,7 +1182,11 @@ const hudCache = {
 
 function renderLoop(now) {
   const rawFrameMs = now - lastTimestamp;
-  const frameDt = Math.min(0.05, rawFrameMs / 1000);
+  if (rawFrameMs < MIN_FRAME_INTERVAL_MS - 0.35) {
+    requestAnimationFrame(renderLoop);
+    return;
+  }
+  const frameDt = Math.min(0.05, Math.max(0, rawFrameMs / 1000));
   lastTimestamp = now;
 
   // Dynamic Resolution Scaling (active during live racing; full native 1.0 in Photo Mode & menus)
@@ -1315,7 +1321,9 @@ function renderLoop(now) {
       const activeWeather = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
       activePhysicsConfig.weatherGripFactor = activeWeather.gripFactor ?? 1.0;
       accumulator += simFrameDt;
-      while (accumulator >= FIXED_DT) {
+      let substeps = 0;
+      while (accumulator >= FIXED_DT && substeps < 6) {
+        substeps += 1;
         const driveInputP1 = carState.finished
           ? computeAutopilotInput(carState, track, {
               targetLane: split ? -3.0 : 0,
