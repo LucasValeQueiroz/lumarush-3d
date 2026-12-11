@@ -176,7 +176,22 @@ if (!hasSavedSettings) {
   });
 }
 
-const drsGovernor = createDynamicResolutionGovernor();
+let drsGovernor = createDynamicResolutionGovernor();
+
+function applyAndroidGameMode(mode) {
+  if (mode === 'performance') {
+    drsGovernor = createDynamicResolutionGovernor({ minScale: 0.88, highFrameMs: 21.0, lowFrameMs: 16.0 });
+    setDynamicResolutionScale(1.0);
+  } else if (mode === 'battery') {
+    drsGovernor = createDynamicResolutionGovernor({ minScale: 0.66, highFrameMs: 17.5, lowFrameMs: 13.0 });
+  } else {
+    drsGovernor = createDynamicResolutionGovernor({ minScale: 0.72 });
+  }
+}
+if (window.__ANDROID_GAME_MODE__) {
+  applyAndroidGameMode(window.__ANDROID_GAME_MODE__);
+}
+window.addEventListener('androidgamemode', (e) => applyAndroidGameMode(e.detail));
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
 const gamepadManager = createGamepadManager({
   onStatusChange: ({ count }) => {
