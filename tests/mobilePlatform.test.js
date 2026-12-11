@@ -150,3 +150,13 @@ test('PR 4 mobile 60 FPS GPU breakthrough: rival vertex budget, hero shadow prox
   const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.ok(mainSrc.includes('isMobile: isMobilePlatform'), 'main.js must pass isMobile to createCarMesh');
 });
+
+test('PR 5 unlocks native 120 FPS cap, 120 Hz physics stepping, and Android 14-16 120 Hz LTPO boost', () => {
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(mainSrc.includes('const MAX_FPS = 120;'), 'main.js must cap frame pacing at 120 FPS');
+  assert.ok(mainSrc.includes('const FIXED_DT = 1 / 120;'), 'physics must step at 120 Hz for silky 120 FPS motion');
+
+  const androidCfg = fs.readFileSync(new URL('../scripts/configure-android.mjs', import.meta.url), 'utf8');
+  assert.ok(androidCfg.includes('lp.preferredRefreshRate = Math.min(120f'), 'MainActivity must set preferredRefreshRate up to 120Hz');
+  assert.ok(androidCfg.includes('setFrameRateBoostOnTouchEnabled(true)'), 'MainActivity must enable Android 14-16 LTPO touch boost');
+});

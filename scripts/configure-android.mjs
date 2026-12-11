@@ -143,7 +143,7 @@ public class MainActivity extends BridgeActivity {
         lp.layoutInDisplayCutoutMode =
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
 
-        // Request the highest native refresh rate available at current resolution (60/90/120Hz)
+        // Request native high refresh rate up to 120 Hz at current resolution (60/90/120Hz)
         Display display = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
             ? getDisplay()
             : getWindowManager().getDefaultDisplay();
@@ -153,13 +153,20 @@ public class MainActivity extends BridgeActivity {
             for (Display.Mode mode : display.getSupportedModes()) {
                 if (mode.getPhysicalWidth() == current.getPhysicalWidth()
                     && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                    && mode.getRefreshRate() <= 120.5f
                     && mode.getRefreshRate() > best.getRefreshRate()) {
                     best = mode;
                 }
             }
             lp.preferredDisplayModeId = best.getModeId();
+            lp.preferredRefreshRate = Math.min(120f, best.getRefreshRate());
         }
         window.setAttributes(lp);
+
+        // Android 14-16 (API 34+): keep LTPO display boosted to 120 Hz during touch gameplay
+        if (Build.VERSION.SDK_INT >= 34) {
+            window.setFrameRateBoostOnTouchEnabled(true);
+        }
 
         // Android 11–16: minimize display post-processing for lowest touch-to-photon input latency
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

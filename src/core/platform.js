@@ -5,7 +5,7 @@
 
 export const MOBILE_GRAPHICS_LABELS = {
   potato: '🥔 Economia (Bateria)',
-  low: '⚡ Leve (60 FPS)',
+  low: '⚡ Leve (Até 120 FPS)',
   medium: '✨ Equilibrado (Mobile)',
   high: '💎 Alto (Celular Top)',
   ultra: '🔥 Máximo (Flagship)',
