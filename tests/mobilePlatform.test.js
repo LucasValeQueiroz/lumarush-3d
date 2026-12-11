@@ -136,3 +136,17 @@ test('main.js has no Temporal Dead Zone (TDZ) references inside syncSettingsUI()
     );
   }
 });
+
+test('PR 4 mobile 60 FPS GPU breakthrough: rival vertex budget, hero shadow proxy, zero global car lights & no mobile MSAA', () => {
+  const carMeshSrc = fs.readFileSync(new URL('../src/render/carMesh.js', import.meta.url), 'utf8');
+  assert.ok(carMeshSrc.includes('!(isMobile && isRival)'), 'mobile must skip 369k-vertex GLB on 11 AI rivals');
+  assert.ok(carMeshSrc.includes('if (!isRival && !isMobile)'), 'mobile must skip 5 dynamic SpotLights/PointLights');
+  assert.ok(carMeshSrc.includes('colorWrite: false, depthWrite: false'), 'mobile hero car must use 12-triangle shadow proxy');
+
+  const sceneSrc = fs.readFileSync(new URL('../src/render/scene.js', import.meta.url), 'utf8');
+  assert.ok(sceneSrc.includes('antialias: !isMobile'), 'mobile must disable 4x MSAA on 400+ PPI displays');
+  assert.ok(sceneSrc.includes('isMobile ? 0.033 : 0.0165'), 'mobile must cadence texel-snapped shadows at 30 Hz');
+
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(mainSrc.includes('isMobile: isMobilePlatform'), 'main.js must pass isMobile to createCarMesh');
+});
