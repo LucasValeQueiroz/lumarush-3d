@@ -651,14 +651,14 @@ export async function instantiateGt911Model({
   pylonGeo.rotateY(Math.PI / 2);
   for (const sx of [-0.36, 0.36]) {
     const pylon = new THREE.Mesh(pylonGeo, pylonMat);
-    pylon.position.set(sx - 0.012, 0.85, -1.62);
+    pylon.position.set(sx - 0.012, 0.76, -1.62);
     pylon.castShadow = true;
     spoilerWingGroup.add(pylon);
   }
 
   // Active Aero Airfoil Blade Pivot (flattens in Nitro DRS, pitches up as Active Airbrake on hard braking!)
   const spoilerBladePivot = new THREE.Group();
-  spoilerBladePivot.position.set(0, 1.08, -1.78);
+  spoilerBladePivot.position.set(0, 1.0, -1.78);
   spoilerWingGroup.add(spoilerBladePivot);
 
   // Sculpted NACA-style curved GT-RS airfoil profile
