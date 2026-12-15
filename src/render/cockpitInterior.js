@@ -201,6 +201,19 @@ export function createCockpitInterior() {
   let rightPaddle = null;
 
   let driver = null;
+  let interiorLoaded = false;
+  let avatarLoaded = false;
+  let resolveReady = null;
+  const readyPromise = new Promise((resolve) => {
+    resolveReady = resolve;
+  });
+  function checkReady() {
+    if (interiorLoaded && avatarLoaded && resolveReady) {
+      const done = resolveReady;
+      resolveReady = null;
+      done(true);
+    }
+  }
 
   function mountWheelAnchors() {
     if (!realSteeringWheel || wheelMounted) return;
@@ -270,6 +283,8 @@ export function createCockpitInterior() {
       url: AVATAR_MODEL_URL,
       onLoaded: () => {
         if (wheelMounted) driver.seat(swCenterLocal);
+        avatarLoaded = true;
+        checkReady();
       },
     });
 
@@ -347,9 +362,14 @@ export function createCockpitInterior() {
 
         group.add(interiorRoot);
         mountWheelAnchors();
+        interiorLoaded = true;
+        checkReady();
       },
       undefined,
-      () => {},
+      () => {
+        interiorLoaded = true;
+        checkReady();
+      },
     );
 
     // Avatar and interior load independently; whichever finishes last seats the driver.
@@ -572,5 +592,5 @@ export function createCockpitInterior() {
     }
   }
 
-  return { group, update };
+  return { group, update, readyPromise };
 }

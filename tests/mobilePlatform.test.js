@@ -181,3 +181,17 @@ test('PR 95 mobile flagship quality: additive ground light pools, full alpine ho
   const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
   assert.match(css, /body\.platform-mobile \.mobile-car-actions/);
 });
+
+test('PR 102 LUMA ESPORTES drift boot splash preloads cockpit & driver seamlessly', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="boot-splash"'), 'index.html must include LUMA ESPORTES boot splash');
+  assert.ok(html.includes('LUMA <span>ESPORTES</span>'), 'boot splash must feature LUMA ESPORTES branding');
+  assert.ok(html.includes('class="boot-drift-car"'), 'boot splash must include lightweight drifting car animation');
+
+  const carMeshSrc = fs.readFileSync(new URL('../src/render/carMesh.js', import.meta.url), 'utf8');
+  assert.ok(carMeshSrc.includes('function preloadCockpit()'), 'carMesh must expose preloadCockpit()');
+  assert.ok(carMeshSrc.includes('heroReadyPromise'), 'carMesh must expose heroReadyPromise');
+
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(mainSrc.includes('runBootPreloadSequence'), 'main.js must run boot preload sequence during splash');
+});
