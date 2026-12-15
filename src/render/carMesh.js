@@ -68,14 +68,14 @@ export function createCarMesh(options = {}) {
   const _origBodyAdd = bodyGroup.add.bind(bodyGroup);
   const procTarget = proceduralBodyGroup;
 
-  // Hero car uses full dual-lobe MeshPhysicalMaterial clearcoat; distant rivals use calibrated
-  // MeshStandardMaterial with matched envMapIntensity (~45% lighter fragment shader on mobile GPUs)
+  // Hero car uses full dual-lobe MeshPhysicalMaterial clearcoat; rivals use high-gloss
+  // MeshStandardMaterial calibrated to match showroom clearcoat depth (~45% lighter mobile shader)
   const paintMat = isRival
     ? new THREE.MeshStandardMaterial({
         color: primaryColor,
-        roughness: 0.15,
-        metalness: 0.76,
-        envMapIntensity: 1.95,
+        roughness: 0.13,
+        metalness: 0.78,
+        envMapIntensity: 2.15,
       })
     : new THREE.MeshPhysicalMaterial({
         color: primaryColor,
@@ -518,9 +518,10 @@ export function createCarMesh(options = {}) {
   );
   ledBlade.scale.set(1, 0.72, 1);
   ledBlade.position.set(0, 0.77, -2.092);
+  ledBlade.userData.noBatch = true;
   bodyGroup.add(ledBlade);
 
-  // 10. Sleek Curved Active GT Rear Spoiler + Integrated 3rd Brake Light Strip
+  // 10. Sleek Curved Active GT-RS Carbon Rear Spoiler + Endplates + Integrated 3rd Brake Light Strip
   const wingCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.78, -0.045, 0.12),
     new THREE.Vector3(-0.42, -0.008, 0.02),
@@ -530,10 +531,18 @@ export function createCarMesh(options = {}) {
   ]);
   const wingBladeGeo = new THREE.TubeGeometry(wingCurve, 24, 0.068, 10, false);
   wingBladeGeo.scale(1, 0.34, 1.72);
-  const wingBlade = new THREE.Mesh(wingBladeGeo, paintMat);
+  const wingBlade = new THREE.Mesh(wingBladeGeo, darkTrimMat);
   wingBlade.position.set(0, 1.03, -1.94);
   wingBlade.castShadow = true;
   bodyGroup.add(wingBlade);
+
+  // GT-RS Carbon Wing Endplates matching the hero Luma701 GT-RS silhouette
+  const endplateGeo = new THREE.BoxGeometry(0.032, 0.16, 0.28);
+  for (const ex of [-0.79, 0.79]) {
+    const plate = new THREE.Mesh(endplateGeo, darkTrimMat);
+    plate.position.set(ex, 1.0, -1.82);
+    bodyGroup.add(plate);
+  }
 
   // Sculpted black active-wing risers (tucked cleanly beneath the curved airfoil)
   for (const sx of [-0.52, 0.52]) {
@@ -546,6 +555,7 @@ export function createCarMesh(options = {}) {
   // Center high-mounted red 3rd brake light strip tucked right under spoiler
   const thirdBrake = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.024, 0.03), tailMat);
   thirdBrake.position.set(0, 0.96, -1.98);
+  thirdBrake.userData.noBatch = true;
   bodyGroup.add(thirdBrake);
 
   // 11. Sculpted Rear Diffuser Valance + Dual Large Oval Chrome Exhaust Pipes
@@ -717,13 +727,13 @@ export function createCarMesh(options = {}) {
       proceduralBodyGroup.add(child);
     }
   }
-  // Merge ~65 static procedural body sub-meshes: on mobile rivals collapse all solid parts into 1 glossy metallic-sheen mesh (1 draw call!) + crisp windshield!
+  // Merge ~65 static procedural body sub-meshes: on mobile rivals collapse solid parts into 1 showroom glossy mesh + glowing LED lightbar + crisp windshield!
   if (isRival && isMobile) {
     batchStaticGroupToVertexColor(proceduralBodyGroup, {
       materialType: 'standard',
-      roughness: 0.24,
-      metalness: 0.56,
-      envMapIntensity: 1.45,
+      roughness: 0.14,
+      metalness: 0.74,
+      envMapIntensity: 2.05,
       disableCastShadow: false,
       disableReceiveShadow: true,
     });
@@ -1369,14 +1379,39 @@ export function createCarMesh(options = {}) {
     const tailIntensity = carState.braking ? 3.6 : carState.boostActive ? 2.2 : 1.15;
     tailMat.emissiveIntensity = tailIntensity;
     // When full interactive lightZones are driven by applyLightState (hero car), skip overwriting them here;
-    // for AI rivals without a manual light controller, keep dynamic brake & reverse lights active automatically!
+    // for AI rivals without a manual light controller, drive ALL 8 LED zones (DRLs, headlights, full-width lightbar, brake & reverse)!
     if (!lastLightSnap) {
+      const rivalTailIntensity = carState.braking ? 5.2 : carState.boostActive ? 2.4 : 1.35;
       for (const tm of glbTailMaterials) {
         tm.emissive.set('#ff1128');
-        tm.emissiveIntensity = carState.braking ? 4.6 : carState.boostActive ? 1.8 : 0.9;
+        tm.emissiveIntensity = rivalTailIntensity;
       }
-      if (glbLightZones && glbLightZones.rearReverse) {
-        for (const rm of glbLightZones.rearReverse) {
+      if (glbLightZones) {
+        for (const m of glbLightZones.rearCenterBrake || []) {
+          m.emissive.set('#ff1128');
+          m.emissiveIntensity = carState.braking ? 4.8 : 1.25;
+        }
+        for (const m of glbLightZones.rearLeftTurn || []) {
+          m.emissive.set('#ff1128');
+          m.emissiveIntensity = carState.braking ? 4.4 : 1.15;
+        }
+        for (const m of glbLightZones.rearRightTurn || []) {
+          m.emissive.set('#ff1128');
+          m.emissiveIntensity = carState.braking ? 4.4 : 1.15;
+        }
+        for (const m of glbLightZones.frontLeftTurn || []) {
+          m.emissive.set('#f1f5f9');
+          m.emissiveIntensity = 1.45;
+        }
+        for (const m of glbLightZones.frontRightTurn || []) {
+          m.emissive.set('#f1f5f9');
+          m.emissiveIntensity = 1.45;
+        }
+        for (const m of glbLightZones.headlights || []) {
+          m.emissive.set(lastHeadlightColor || '#e0f2fe');
+          m.emissiveIntensity = lastHeadlightOpacity > 0.01 ? 3.4 : 0.65;
+        }
+        for (const rm of glbLightZones.rearReverse || []) {
           rm.emissive.set(isReversing ? '#ffffff' : '#111111');
           rm.emissiveIntensity = isReversing ? 5.2 : 0.0;
         }
