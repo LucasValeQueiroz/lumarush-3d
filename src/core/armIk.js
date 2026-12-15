@@ -53,3 +53,43 @@ export function solveTwoBoneElbow(S, T, P, L1, L2) {
     clampedDist: d,
   };
 }
+
+function smoothstep01(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * Pure gear-shift animation curve for the driver's right hand & console shifter lever:
+ *   - 0.00 -> 0.28: right hand smoothly lifts off the 3h wheel rim down onto the GT shift knob
+ *   - 0.28 -> 0.62: hand holds the knob (handBlend = 1) and throws the lever in `shiftDir`
+ *   - 0.62 -> 1.00: hand smoothly returns to the steering wheel rim while lever settles
+ */
+export function computeGearShiftBlend(remainingSec, durationSec = 0.46, shiftDir = 1) {
+  if (!Number.isFinite(remainingSec) || remainingSec <= 0 || durationSec <= 0) {
+    return { handBlend: 0, leverPitch: 0 };
+  }
+  const u = Math.max(0, Math.min(1, 1 - remainingSec / durationSec));
+  const dir = shiftDir >= 0 ? 1 : -1;
+
+  let handBlend = 0;
+  if (u < 0.28) {
+    handBlend = smoothstep01(u / 0.28);
+  } else if (u < 0.62) {
+    handBlend = 1;
+  } else {
+    handBlend = 1 - smoothstep01((u - 0.62) / 0.38);
+  }
+
+  let leverThrow = 0;
+  if (u >= 0.26 && u < 0.52) {
+    leverThrow = smoothstep01((u - 0.26) / 0.26);
+  } else if (u >= 0.52 && u < 0.78) {
+    leverThrow = 1 - smoothstep01((u - 0.52) / 0.26);
+  }
+
+  return {
+    handBlend,
+    leverPitch: dir * leverThrow * 0.28,
+  };
+}

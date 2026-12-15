@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { createDriverAvatar } from './driverAvatar.js';
+import { computeGearShiftBlend } from '../core/armIk.js';
 
 /**
  * Photorealistic 3D GT cockpit for the Luma701:
@@ -44,8 +45,43 @@ export function createCockpitInterior() {
   let realWipersBaseRot = 0;
   let leftGripTarget = null;
   let rightGripTarget = null;
+  let shifterPivot = null;
+  let shifterGripTarget = null;
   let wheelMounted = false;
   const swCenterLocal = new THREE.Vector3(0.34, 0.78, 0.35);
+
+  // Sculpted 3D GT Center-Console Gear Shifter (leather gaiter + aluminum shaft + red-ringed GT knob)
+  const shifterBase = new THREE.Group();
+  const bootMat = new THREE.MeshStandardMaterial({ color: '#171c24', roughness: 0.72, metalness: 0.12 });
+  const shaftMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.88 });
+  const knobMat = new THREE.MeshStandardMaterial({ color: '#11161f', roughness: 0.45, metalness: 0.28 });
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: '#ef4444',
+    emissive: new THREE.Color('#ef4444'),
+    emissiveIntensity: 0.35,
+    roughness: 0.3,
+    metalness: 0.4,
+  });
+  const bootMesh = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.075, 16), bootMat);
+  bootMesh.position.y = 0.035;
+  shifterBase.add(bootMesh);
+
+  shifterPivot = new THREE.Group();
+  shifterPivot.position.set(0, 0.03, 0);
+  const shaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.011, 0.115, 12), shaftMat);
+  shaftMesh.position.y = 0.058;
+  const knobMesh = new THREE.Mesh(new THREE.SphereGeometry(0.028, 16, 14), knobMat);
+  knobMesh.scale.set(1.0, 1.12, 1.0);
+  knobMesh.position.y = 0.128;
+  const knobRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0032, 8, 20), ringMat);
+  knobRing.rotation.x = Math.PI / 2;
+  knobRing.position.y = 0.145;
+  shifterGripTarget = new THREE.Object3D();
+  shifterGripTarget.position.set(0, 0.132, 0);
+  shifterPivot.add(shaftMesh, knobMesh, knobRing, shifterGripTarget);
+  shifterBase.add(shifterPivot);
+  shifterBase.position.set(swCenterLocal.x - 0.24, swCenterLocal.y - 0.17, swCenterLocal.z + 0.04);
+  group.add(shifterBase);
 
   // Backlit 3-dial gauge cluster
   const gaugeCanvas = document.createElement('canvas');
@@ -78,15 +114,16 @@ export function createCockpitInterior() {
 
     gaugeScreen.position.set(swCenterLocal.x, swCenterLocal.y + 0.055, swCenterLocal.z + 0.21);
     cabinLight.position.set(swCenterLocal.x - 0.1, swCenterLocal.y + 0.28, swCenterLocal.z - 0.12);
+    shifterBase.position.set(swCenterLocal.x - 0.24, swCenterLocal.y - 0.17, swCenterLocal.z + 0.04);
 
-    // 9 o'clock (+X) and 3 o'clock (-X) outer rim grip anchors parented to the wheel so they rotate with it.
+    // 9:30 (+X) and 2:30 (-X) outer rim grip anchors (right above horizontal spokes!) parented to the wheel.
     leftGripTarget = new THREE.Object3D();
     rightGripTarget = new THREE.Object3D();
     const leftWorld = group.localToWorld(
-      new THREE.Vector3(swCenterLocal.x + 0.168, swCenterLocal.y + 0.002, swCenterLocal.z + 0.005),
+      new THREE.Vector3(swCenterLocal.x + 0.163, swCenterLocal.y + 0.028, swCenterLocal.z + 0.008),
     );
     const rightWorld = group.localToWorld(
-      new THREE.Vector3(swCenterLocal.x - 0.168, swCenterLocal.y + 0.002, swCenterLocal.z + 0.005),
+      new THREE.Vector3(swCenterLocal.x - 0.163, swCenterLocal.y + 0.028, swCenterLocal.z + 0.008),
     );
     realSteeringWheel.worldToLocal(leftWorld);
     realSteeringWheel.worldToLocal(rightWorld);
@@ -276,6 +313,16 @@ export function createCockpitInterior() {
   drawGauges({});
 
   let wiperPhase = 0;
+  let prevGearStr = null;
+  let shiftTimer = 0;
+  let shiftDir = 1;
+  const SHIFT_DURATION = 0.46;
+
+  function parseGearNum(g) {
+    if (String(g) === 'R') return 0;
+    const n = Number(g);
+    return Number.isFinite(n) ? n : 1;
+  }
 
   function update({
     steerAngle = 0,
@@ -291,7 +338,26 @@ export function createCockpitInterior() {
     const active = Boolean(isCockpit);
     group.visible = active;
     cabinLight.intensity = active ? 2.5 : 0;
-    if (!active) return;
+    if (!active) {
+      prevGearStr = String(gear);
+      shiftTimer = 0;
+      return;
+    }
+
+    const gearStr = String(gear);
+    if (prevGearStr !== null && gearStr !== prevGearStr) {
+      shiftDir = parseGearNum(gearStr) >= parseGearNum(prevGearStr) ? 1 : -1;
+      shiftTimer = SHIFT_DURATION;
+    }
+    prevGearStr = gearStr;
+    if (shiftTimer > 0) {
+      shiftTimer = Math.max(0, shiftTimer - dt);
+    }
+    const { handBlend: shiftBlend, leverPitch } = computeGearShiftBlend(shiftTimer, SHIFT_DURATION, shiftDir);
+    if (shifterPivot) {
+      shifterPivot.rotation.x = leverPitch;
+      shifterPivot.updateMatrixWorld(true);
+    }
 
     // Left steer (+steerAngle) turns the wheel counter-clockwise (left); ~32° quick-ratio GT lock.
     const wheelTurn = Math.max(-0.56, Math.min(0.56, steerAngle * 1.35));
@@ -300,7 +366,10 @@ export function createCockpitInterior() {
       realSteeringWheel.updateMatrixWorld(true);
     }
     if (driver && driver.state.ready && realSteeringWheel) {
-      driver.update(leftGripTarget, rightGripTarget, realSteeringWheel);
+      driver.update(leftGripTarget, rightGripTarget, realSteeringWheel, {
+        shiftBlend,
+        shifterTarget: shifterGripTarget,
+      });
     }
 
     if (realShiftLightMat) {

@@ -19,8 +19,8 @@ import { solveTwoBoneElbow } from '../core/armIk.js';
 
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
-const FINGER_CURL = [0.92, 1.08, 0.72];
-const THUMB_CURL = [0.18, 0.24, 0.18];
+const FINGER_CURL = [0.96, 1.12, 0.78];
+const THUMB_TIP_CURL = [0.16, 0.22];
 
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
@@ -203,9 +203,14 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
   const _pMid = new THREE.Vector3();
   const _pIdx = new THREE.Vector3();
   const _pPnk = new THREE.Vector3();
+  const _shiftPos = new THREE.Vector3();
+  const _shiftWrist = new THREE.Vector3();
+  const _qWheelHand = new THREE.Quaternion();
+  const _qShiftHand = new THREE.Quaternion();
+  const _upAxis = new THREE.Vector3(0, 1, 0);
   const _tmp = new THREE.Vector3();
 
-  function solveArm(side, sideSign, gripTarget, wheelObj) {
+  function solveArm(side, sideSign, gripTarget, wheelObj, shiftBlend = 0, shifterTarget = null) {
     const bones = state.bones[side];
     if (!bones.arm || !bones.fore || !bones.hand || !gripTarget) return;
 
@@ -218,9 +223,19 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(bones.arm, _shoulder);
     groupLocalPos(gripTarget, _grip);
 
-    // Ruler-calibrated wrist pocket: Hand->Middle1 is ~8.5cm, so placing wrist 7.2cm behind & 2.2cm
-    // outside the rim puts the palm center flush on the outer-back rim and knuckles right on the front rim!
-    _wrist.set(_grip.x + sideSign * 0.022, _grip.y - 0.024, _grip.z - 0.072);
+    // Ruler-calibrated 9:30/2:30 wrist pocket: Hand->Middle1 is ~8.5cm, so placing wrist 7.2cm behind
+    // & 2.6cm outside the rim puts the palm center flush on the outer leather and knuckles over the front!
+    _wrist.set(_grip.x + sideSign * 0.026, _grip.y - 0.022, _grip.z - 0.072);
+
+    const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
+    if (isShifting) {
+      groupLocalPos(shifterTarget, _shiftPos);
+      // Right hand reaches cleanly over the top-rear of the GT spherical shift knob
+      _shiftWrist.set(_shiftPos.x - 0.01, _shiftPos.y + 0.036, _shiftPos.z - 0.058);
+      _wrist.lerp(_shiftWrist, shiftBlend);
+      // Gentle natural arc so the hand clears the steering wheel rim on its way down & back
+      _wrist.y += 0.036 * Math.sin(shiftBlend * Math.PI);
+    }
 
     groupLocalPos(bones.fore, _tmp);
     const L1 = _shoulder.distanceTo(_tmp) || 0.29;
@@ -249,22 +264,11 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
       bones.index1.getWorldPosition(_pIdx);
       bones.pinky1.getWorldPosition(_pPnk);
 
-      // Current hand orthonormal basis in world space:
-      // _curFwd    = wrist -> middle knuckle
-      // _curAcross = pinky -> index (thumb side)
-      // _curPalm   = right-handed cross(_curFwd, _curAcross) -> points OUT of right palm, INTO left palm
       _curFwd.subVectors(_pMid, _pHand).normalize();
       _curAcross.subVectors(_pIdx, _pPnk).normalize();
       _curPalm.crossVectors(_curFwd, _curAcross).normalize();
-      // Re-orthogonalize _curAcross so basis is strictly orthonormal
       _curAcross.crossVectors(_curPalm, _curFwd).normalize();
 
-      // Desired hand orthonormal basis on the steering wheel rim in world space:
-      // _wheelFwd   = car forward (+Z in group space)
-      // _radial     = wheel center -> grip point (outward from hub)
-      // _wantAcross = upward tangent along rim at grip point (thumb side points UP!)
-      // _wantPalm   = inward toward hub (-radial) for Right hand, outward (+radial) for Left hand
-      //               (matching the exact handedness of cross(_curFwd, _curAcross)!)
       wheelObj.updateWorldMatrix(true, false);
       wheelObj.getWorldPosition(_wheelCenter);
       gripTarget.getWorldPosition(_radial);
@@ -278,42 +282,68 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
 
       _wantFwd.copy(_wheelFwd);
       _wantAcross.copy(_tangent);
-      // Right hand (sideSign = -1): cross(fwd, across) points inward toward hub (-radial)
-      // Left hand  (sideSign = +1): cross(fwd, across) points outward from hub (+radial)
       _wantPalm.crossVectors(_wantFwd, _wantAcross).normalize();
-      // Ensure palm actually faces INWARD toward wheel hub (flip _wantAcross sign if inverted? No, _wantFwd is forward & _wantAcross is up, so cross(_wantFwd, _wantAcross) is ALWAYS driver's RIGHT (-X)!)
-      // Check: Left hand (+X): driver's RIGHT (-X) IS inward toward hub!
-      //        Right hand (-X): driver's RIGHT (-X) IS outward from hub!
-      // Therefore: for Left hand, _curPalm = cross(fwd, across) points INTO palm (or OUT of palm) — matching _wantPalm cleanly!
+
+      // Slight natural 20° outward roll around _wantFwd so the back of the hand angles outward/upward
+      // matching real 9:30 / 2:30 racing hands!
+      _q1.setFromAxisAngle(_wantFwd, -sideSign * 0.34);
+      _wantAcross.applyQuaternion(_q1).normalize();
+      _wantPalm.crossVectors(_wantFwd, _wantAcross).normalize();
+
       _mCur.makeBasis(_curFwd, _curAcross, _curPalm);
       _mWant.makeBasis(_wantFwd, _wantAcross, _wantPalm);
       _mDelta.copy(_mWant).multiply(_mCur.transpose());
 
       _q1.setFromRotationMatrix(_mDelta);
-      bones.hand.getWorldQuaternion(_q2);
-      _q2.premultiply(_q1);
-      setWorldQuaternion(bones.hand, _q2);
+      bones.hand.getWorldQuaternion(_qWheelHand);
+      _qWheelHand.premultiply(_q1);
 
-      // 3. Curl every finger INWARD toward the palm around `_wantAcross`!
-      // Rotating `_wantFwd` toward `-radial` (inward around rim):
-      // For Left hand (rim on +X, inward is -X = +_wantPalm): cross(_wantFwd, _wantPalm) = -_wantAcross -> curl around -_wantAcross!
-      // For Right hand (rim on -X, inward is +X = -_wantPalm): cross(_wantFwd, -_wantPalm) = +_wantAcross -> curl around +_wantAcross!
+      if (isShifting) {
+        // Palm-down grip over the spherical GT gear shift knob (fingers forward, palm facing -Y)
+        _tmp.set(0, 1, 0).transformDirection(group.matrixWorld).normalize();
+        const knobFwd = _wheelFwd.clone().addScaledVector(_tmp, -0.35).normalize();
+        const knobAcross = new THREE.Vector3().crossVectors(_tmp, knobFwd).normalize(); // points toward driver's left (+X)
+        const knobPalm = new THREE.Vector3().crossVectors(knobFwd, knobAcross).normalize();
+        _mWant.makeBasis(knobFwd, knobAcross, knobPalm);
+        _mDelta.copy(_mWant).multiply(_mCur.transpose());
+        _q1.setFromRotationMatrix(_mDelta);
+        bones.hand.getWorldQuaternion(_qShiftHand);
+        _qShiftHand.premultiply(_q1);
+        _qWheelHand.slerp(_qShiftHand, shiftBlend);
+      }
+
+      setWorldQuaternion(bones.hand, _qWheelHand);
+
+      // 3. Curl the 4 fingers firmly around the rim (or spherical shift knob)
       _curlAxis.copy(_wantAcross).multiplyScalar(-sideSign);
       for (const chain of bones.fingers) {
         for (let i = 0; i < chain.length; i++) {
           if (chain[i]) rotateBoneWorld(chain[i], _curlAxis, FINGER_CURL[i]);
         }
       }
-      for (let i = 0; i < bones.thumb.length; i++) {
-        if (bones.thumb[i]) rotateBoneWorld(bones.thumb[i], _curlAxis, THUMB_CURL[i]);
+
+      // 4. Anatomical Thumb Placement: `_wantPalm` points to driver's right (-X) for BOTH hands,
+      // so a negative rotation around `_wantPalm` seats BOTH thumbs symmetrically onto the inner rim bolster!
+      const thumbRimWeight = isShifting ? 1 - shiftBlend : 1;
+      if (bones.thumb[0] && thumbRimWeight > 0.05) {
+        rotateBoneWorld(bones.thumb[0], _wantPalm, -0.58 * thumbRimWeight);
+      }
+      if (bones.thumb[1]) {
+        rotateBoneWorld(bones.thumb[1], _wantPalm, -0.24 * thumbRimWeight);
+        rotateBoneWorld(bones.thumb[1], _curlAxis, THUMB_TIP_CURL[0]);
+      }
+      if (bones.thumb[2]) {
+        rotateBoneWorld(bones.thumb[2], _curlAxis, THUMB_TIP_CURL[1]);
       }
     }
   }
 
-  function update(gripLeft, gripRight, wheelObj) {
+  function update(gripLeft, gripRight, wheelObj, options = {}) {
     if (!state.ready || !wheelObj) return;
-    solveArm('Left', 1, gripLeft, wheelObj);
-    solveArm('Right', -1, gripRight, wheelObj);
+    const shiftBlend = options.shiftBlend || 0;
+    const shifterTarget = options.shifterTarget || null;
+    solveArm('Left', 1, gripLeft, wheelObj, 0, null);
+    solveArm('Right', -1, gripRight, wheelObj, shiftBlend, shifterTarget);
   }
 
   return { load, seat, update, state };
