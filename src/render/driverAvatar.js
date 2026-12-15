@@ -19,8 +19,8 @@ import { solveTwoBoneElbow } from '../core/armIk.js';
 
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
-const FINGER_CURL = [0.95, 1.15, 0.85];
-const THUMB_CURL = [0.32, 0.45, 0.35];
+const FINGER_CURL = [0.92, 1.08, 0.72];
+const THUMB_CURL = [0.18, 0.24, 0.18];
 
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
@@ -218,8 +218,9 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(bones.arm, _shoulder);
     groupLocalPos(gripTarget, _grip);
 
-    // Place wrist ~5.5cm behind the outer rim contact point (toward driver's side, NOT inward into hub!)
-    _wrist.set(_grip.x + sideSign * 0.012, _grip.y - 0.012, _grip.z - 0.055);
+    // Ruler-calibrated wrist pocket: Hand->Middle1 is ~8.5cm, so placing wrist 7.2cm behind & 2.2cm
+    // outside the rim puts the palm center flush on the outer-back rim and knuckles right on the front rim!
+    _wrist.set(_grip.x + sideSign * 0.022, _grip.y - 0.024, _grip.z - 0.072);
 
     groupLocalPos(bones.fore, _tmp);
     const L1 = _shoulder.distanceTo(_tmp) || 0.29;
@@ -269,7 +270,7 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
       gripTarget.getWorldPosition(_radial);
       _radial.sub(_wheelCenter).normalize();
 
-      // Wheel forward axis (toward hood / +Z of cabin)
+      // Wheel forward axis (toward hood / +Z of cabin; wheelObj uses Blender Z-up local space!)
       _wheelFwd.set(0, 0, 1).transformDirection(group.matrixWorld).normalize();
       // Upward rim tangent perpendicular to radial & wheelFwd
       _tangent.crossVectors(_wheelFwd, _radial).normalize();
