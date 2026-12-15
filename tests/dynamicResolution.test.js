@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createDynamicResolutionGovernor,
+  detectMobileGpuTier,
   detectRecommendedGraphicsPreset,
 } from '../src/core/dynamicResolution.js';
 
@@ -75,5 +76,37 @@ test('detectRecommendedGraphicsPreset picks safe tiers across mobile and desktop
   assert.equal(
     detectRecommendedGraphicsPreset({ isMobile: true, hardwareConcurrency: 8, deviceMemory: 8, maxTextureSize: 2048 }),
     'potato',
+  );
+});
+
+test('detectMobileGpuTier classifies flagship mobile GPUs and unlocks High/Ultra on first boot', () => {
+  assert.equal(detectMobileGpuTier('Adreno (TM) 830'), 'flagship');
+  assert.equal(detectMobileGpuTier('Adreno (TM) 750'), 'flagship');
+  assert.equal(detectMobileGpuTier('Immortalis-G720 MC12'), 'flagship');
+  assert.equal(detectMobileGpuTier('Apple GPU'), 'flagship');
+  assert.equal(detectMobileGpuTier('Samsung Xclipse 940'), 'flagship');
+  assert.equal(detectMobileGpuTier('Adreno (TM) 660'), 'midrange');
+  assert.equal(detectMobileGpuTier('Mali-G78'), 'midrange');
+  assert.equal(detectMobileGpuTier('PowerVR Rogue GE8320'), 'entry');
+
+  assert.equal(
+    detectRecommendedGraphicsPreset({
+      isMobile: true,
+      hardwareConcurrency: 8,
+      deviceMemory: 8,
+      maxTextureSize: 16384,
+      rendererString: 'Adreno (TM) 830',
+    }),
+    'ultra',
+  );
+  assert.equal(
+    detectRecommendedGraphicsPreset({
+      isMobile: true,
+      hardwareConcurrency: 6,
+      deviceMemory: 6,
+      maxTextureSize: 8192,
+      rendererString: 'Apple GPU',
+    }),
+    'high',
   );
 });

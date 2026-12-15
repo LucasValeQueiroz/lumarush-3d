@@ -27,7 +27,8 @@ export function detectPlatformProfile(env = {}) {
   const screenMin = Math.min(Number(env.screenWidth) || 1920, Number(env.screenHeight) || 1080);
 
   const isMobile = Boolean(
-    isCapacitorNative ||
+    env.forceMobile ||
+      isCapacitorNative ||
       uaMobile ||
       (coarsePointer && maxTouchPoints > 0 && screenMin <= 900),
   );

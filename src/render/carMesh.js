@@ -17,6 +17,26 @@ import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAni
 export const CAR_VISUAL_SCALE = 1.70;
 
 let sharedContactShadowTex = null;
+let sharedGroundLightPoolTex = null;
+
+function getGroundLightPoolTexture() {
+  if (sharedGroundLightPoolTex) return sharedGroundLightPoolTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  grad.addColorStop(0.32, 'rgba(255, 255, 255, 0.58)');
+  grad.addColorStop(0.68, 'rgba(255, 255, 255, 0.16)');
+  grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  sharedGroundLightPoolTex = tex;
+  return tex;
+}
 
 function disposeGroupGeometries(group) {
   if (!group) return;
@@ -859,6 +879,50 @@ export function createCarMesh(options = {}) {
     bodyGroup.add(envRearBlinkerLight);
   }
 
+  // Zero-Shader-Cost Additive Ground-Projected Light Pools (Asphalt 9 / Real Racing 3 technique):
+  // Restores real asphalt headlight beams, red brake / white reverse glow, and pulsing amber
+  // turn-signal reflections on mobile GPUs (and desktop Low/Potato presets) with 0 extra fragment
+  // shader lights!
+  let groundHeadlightPool = null;
+  let groundRearPool = null;
+  let groundBlinkerPool = null;
+  if (!isRival) {
+    const poolTex = getGroundLightPoolTexture();
+    const makePoolMat = (hex) =>
+      new THREE.MeshBasicMaterial({
+        map: poolTex,
+        color: hex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+
+    groundHeadlightPool = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 19.5), makePoolMat('#e0f2fe'));
+    groundHeadlightPool.rotation.x = -Math.PI / 2;
+    groundHeadlightPool.position.set(0, 0.08, 10.6);
+    groundHeadlightPool.visible = false;
+    groundHeadlightPool.renderOrder = 3;
+    bodyGroup.add(groundHeadlightPool);
+
+    groundRearPool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 5.4), makePoolMat('#ff142c'));
+    groundRearPool.rotation.x = -Math.PI / 2;
+    groundRearPool.position.set(0, 0.08, -3.9);
+    groundRearPool.visible = false;
+    groundRearPool.renderOrder = 3;
+    bodyGroup.add(groundRearPool);
+
+    groundBlinkerPool = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 5.8), makePoolMat('#ff9500'));
+    groundBlinkerPool.rotation.x = -Math.PI / 2;
+    groundBlinkerPool.position.set(1.5, 0.085, 0.1);
+    groundBlinkerPool.visible = false;
+    groundBlinkerPool.renderOrder = 3;
+    bodyGroup.add(groundBlinkerPool);
+  }
+
   let glbLightZones = null;
   let glbWindshieldMeshes = [];
   let glbSpoilerBladePivot = null;
@@ -955,6 +1019,70 @@ export function createCarMesh(options = {}) {
           envRearBlinkerLight.color.set(bl.color);
           envRearBlinkerLight.distance = bl.distance;
           envRearBlinkerLight.position.x = bl.offsetX;
+        }
+      }
+    }
+
+    // Drive zero-shader-cost additive ground light pools whenever real dynamic lights are skipped
+    // (mobile GPUs or Low/Potato presets) so headlights, brakes, reverse & turn signals illuminate the road!
+    if (groundHeadlightPool && groundRearPool && groundBlinkerPool) {
+      const useGroundPools =
+        isMobile ||
+        envSpotLights.length === 0 ||
+        !envRig ||
+        (!envRig.headlights?.active && !envRig.rear?.active && !envRig.blinker?.active);
+
+      if (!useGroundPools) {
+        groundHeadlightPool.visible = false;
+        groundRearPool.visible = false;
+        groundBlinkerPool.visible = false;
+      } else {
+        // 1. Headlight beam wash projected onto asphalt ahead
+        groundHeadlightPool.visible = active;
+        if (active) {
+          const isHigh = hlLevel >= 2;
+          groundHeadlightPool.material.color.set(isHigh ? '#ffffff' : colorHex);
+          groundHeadlightPool.material.opacity = isHigh ? 0.62 : 0.40;
+          groundHeadlightPool.scale.set(isHigh ? 1.24 : 1.0, isHigh ? 1.48 : 1.0, 1);
+          groundHeadlightPool.position.z = isHigh ? 13.8 : 10.6;
+        }
+
+        // 2. Rear red brake / pure-white reverse glow projected behind bumper
+        const brakeLvlPool = snap.brakeLevel ?? 0;
+        if (snap.reversing) {
+          groundRearPool.visible = true;
+          groundRearPool.material.color.set('#f8fafc');
+          groundRearPool.material.opacity = 0.56;
+          groundRearPool.scale.set(1.12, 1.20, 1);
+        } else if (brakeLvlPool >= 2) {
+          groundRearPool.visible = true;
+          groundRearPool.material.color.set('#ff142c');
+          groundRearPool.material.opacity = 0.60;
+          groundRearPool.scale.set(1.18, 1.26, 1);
+        } else if (brakeLvlPool === 1) {
+          groundRearPool.visible = true;
+          groundRearPool.material.color.set('#ff1c34');
+          groundRearPool.material.opacity = 0.44;
+          groundRearPool.scale.set(1.06, 1.12, 1);
+        } else if (active) {
+          groundRearPool.visible = true;
+          groundRearPool.material.color.set('#ff142c');
+          groundRearPool.material.opacity = 0.22;
+          groundRearPool.scale.set(0.92, 0.90, 1);
+        } else {
+          groundRearPool.visible = false;
+        }
+
+        // 3. Pulsing amber turn-signal / 4-way hazard ground reflection
+        const leftOn = Boolean(snap.leftBlink);
+        const rightOn = Boolean(snap.rightBlink);
+        if (leftOn || rightOn) {
+          groundBlinkerPool.visible = true;
+          groundBlinkerPool.material.opacity = leftOn && rightOn ? 0.44 : 0.38;
+          groundBlinkerPool.position.x = leftOn && rightOn ? 0 : leftOn ? 1.55 : -1.55;
+          groundBlinkerPool.scale.set(leftOn && rightOn ? 1.85 : 1.0, 1.0, 1);
+        } else {
+          groundBlinkerPool.visible = false;
         }
       }
     }
