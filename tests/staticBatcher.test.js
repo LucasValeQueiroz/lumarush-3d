@@ -110,9 +110,9 @@ test('carMesh.js throttles mobile Canvas->GPU Pixar eye texture uploads', () => 
   assert.match(cSrc, /rivalEyeAccum < 0\.05/);
 });
 
-test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v18', () => {
+test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v19', () => {
   const swSrc = readRel('sw.js');
-  assert.match(swSrc, /lumarush-3d-v18/);
+  assert.match(swSrc, /lumarush-3d-v19/);
   assert.match(swSrc, /staticBatcher\.js/);
   assert.match(swSrc, /BufferGeometryUtils\.js/);
 });
@@ -139,9 +139,11 @@ test('staticBatcher.js exports batchStaticGroupToVertexColor and carMesh/trackMe
   assert.match(track, /optimizeSceneryForMobile\(group/);
 });
 
-test('mobile skips alpha-tested ez-tree forest, hides fauna on Potato, and caps mobile physics substeps', () => {
+test('mobile uses lightweight ez-tree leaf budget, hides fauna on Potato, and caps mobile physics substeps', () => {
   const wa = readRel('src/render/worldArt.js');
-  assert.match(wa, /if \(!isMobile && typeof window !== 'undefined' && ezPlacements\.length > 0\)/);
+  assert.match(wa, /buildEzTreeForest\(ezPlacements, \{ isMobile \}\)/);
+  const ez = readRel('src/render/ezTreeFlora.js');
+  assert.match(ez, /inst\.castShadow = !isMobile && part\.castShadow;/);
 
   const fauna = readRel('src/render/fauna.js');
   assert.match(fauna, /function setVisible\(visible\)/);

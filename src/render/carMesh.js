@@ -99,7 +99,7 @@ export function createCarMesh(options = {}) {
   });
 
   const gunmetalMat = new THREE.MeshStandardMaterial({
-    color: '#2c313a',
+    color: isRival && isMobile ? '#94a3b8' : '#2c313a',
     metalness: 0.82,
     roughness: 0.24,
   });
@@ -324,7 +324,10 @@ export function createCarMesh(options = {}) {
       [0.075, -0.088],
     ];
     for (const [dx, dy] of drlOffsets) {
-      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.018, 0.016), drlMat);
+      const dot = new THREE.Mesh(
+        new THREE.BoxGeometry(isRival && isMobile ? 0.026 : 0.038, isRival && isMobile ? 0.013 : 0.018, 0.016),
+        drlMat,
+      );
       dot.position.set(dx, dy, 0.018);
       dot.rotation.z = Math.atan2(dy, dx);
       hlGroup.add(dot);
@@ -668,10 +671,12 @@ export function createCarMesh(options = {}) {
     centerCap.position.x = outerX + sideSign * 0.02;
     spinGroup.add(centerCap);
 
-    // Merge 17 wheel sub-meshes: 1 single vertex-colored Lambert draw call per wheel on mobile rivals, ~4 by material on desktop/hero!
+    // Merge 17 wheel sub-meshes: 1 single glossy vertex-colored Phong draw call per wheel on mobile rivals!
     if (isRival && isMobile) {
       batchStaticGroupToVertexColor(spinGroup, {
-        useLambert: true,
+        materialType: 'phong',
+        shininess: 90,
+        specular: '#e2e8f0',
         disableCastShadow: true,
         disableReceiveShadow: true,
       });
@@ -692,15 +697,22 @@ export function createCarMesh(options = {}) {
       proceduralBodyGroup.add(child);
     }
   }
-  // Merge ~65 static procedural body sub-meshes: on mobile rivals collapse all solid parts into 1 vertex-colored Lambert mesh + Lambert windshield!
+  // Merge ~65 static procedural body sub-meshes: on mobile rivals collapse all solid parts into 1 glossy metallic-sheen mesh (1 draw call!) + crisp windshield!
   if (isRival && isMobile) {
     batchStaticGroupToVertexColor(proceduralBodyGroup, {
-      useLambert: true,
+      materialType: 'standard',
+      roughness: 0.24,
+      metalness: 0.56,
+      envMapIntensity: 1.45,
       disableCastShadow: false,
       disableReceiveShadow: true,
     });
     batchStaticGroupByMaterial(proceduralBodyGroup);
-    optimizeSceneryForMobile(proceduralBodyGroup, { maxAnisotropy: 2, disableReceiveShadow: true });
+    windshield.material = new THREE.MeshPhongMaterial({
+      map: eyesTex,
+      shininess: 110,
+      specular: new THREE.Color('#ffffff'),
+    });
   } else {
     batchStaticGroupByMaterial(proceduralBodyGroup);
   }

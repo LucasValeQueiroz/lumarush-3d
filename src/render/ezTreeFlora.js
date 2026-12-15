@@ -21,7 +21,8 @@ const SPECIES_CONFIG = {
  * Builds an instanced EZ-Tree forest Group from placement records:
  * `[{ x, y, z, scale, rotY, species }]`.
  */
-export async function buildEzTreeForest(placements) {
+export async function buildEzTreeForest(placements, options = {}) {
+  const isMobile = Boolean(options.isMobile);
   const { Tree } = await import('@dgreenheck/ez-tree');
 
   // Bucket placements by species
@@ -45,10 +46,12 @@ export async function buildEzTreeForest(placements) {
     // Dense, lush, sunlit full canopies while keeping GPU instancing blazing fast!
     if (tree.options.leaves) {
       if (typeof tree.options.leaves.count === 'number') {
-        tree.options.leaves.count = Math.min(36, Math.max(tree.options.leaves.count, 26));
+        tree.options.leaves.count = isMobile
+          ? Math.min(18, Math.max(tree.options.leaves.count, 14))
+          : Math.min(36, Math.max(tree.options.leaves.count, 26));
       }
       if (typeof tree.options.leaves.size === 'number') {
-        tree.options.leaves.size *= 1.65;
+        tree.options.leaves.size *= isMobile ? 1.32 : 1.65;
       }
     }
     tree.generate();
@@ -87,8 +90,8 @@ export async function buildEzTreeForest(placements) {
 
     for (const part of parts) {
       const inst = new THREE.InstancedMesh(part.geo, part.mat, list.length);
-      inst.castShadow = part.castShadow;
-      inst.receiveShadow = true;
+      inst.castShadow = !isMobile && part.castShadow;
+      inst.receiveShadow = !isMobile;
 
       for (let i = 0; i < list.length; i++) {
         const p = list[i];

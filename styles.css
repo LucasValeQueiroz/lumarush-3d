@@ -1325,53 +1325,105 @@ body.platform-mobile #touch-controls:not(.hud-hidden) {
   right: max(14px, env(safe-area-inset-right));
 }
 
+/* Compact, non-intrusive mobile banners & copilot radio (never blocks the road!) */
+body.platform-mobile #takedown-banner {
+  top: 50px;
+  padding: 5px 14px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  border-width: 1.5px;
+  max-width: 72vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.45);
+}
+
+body.platform-mobile #wrong-way-banner {
+  top: 52px;
+  padding: 5px 14px;
+  font-size: 12px;
+  border-width: 1.5px;
+}
+
+body.platform-mobile #countdown-banner {
+  font-size: 56px;
+}
+
+body.platform-mobile #amilton-radio-toast {
+  top: 48px;
+  padding: 6px 12px;
+  max-width: min(350px, 74vw);
+  border-radius: 14px;
+  gap: 2px;
+}
+
+body.platform-mobile #amilton-radio-toast .radio-header {
+  font-size: 10px;
+}
+
+body.platform-mobile #amilton-radio-toast .radio-text {
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+body.platform-mobile #photo-mode-bar {
+  bottom: 10px;
+  padding: 8px 14px;
+  font-size: 12px;
+  gap: 8px;
+}
+
 body.platform-mobile .touch-steer-pad {
   display: flex;
-  gap: 10px;
-  padding: 4px;
-  border-radius: 22px;
+  gap: 12px;
+  padding: 6px;
+  border-radius: 26px;
   background: rgba(15, 23, 42, 0.35);
   touch-action: none;
 }
 
 body.platform-mobile .touch-steer-btn {
-  width: 74px;
-  height: 72px;
-  border-radius: 18px;
-  font-size: 24px;
+  width: clamp(88px, 12.5vw, 110px);
+  height: clamp(82px, 21vh, 102px);
+  border-radius: 22px;
+  font-size: 30px;
   background: rgba(15, 23, 42, 0.78);
-  border: 2px solid rgba(255, 255, 255, 0.36);
+  border: 2px solid rgba(255, 255, 255, 0.38);
 }
 
 body.platform-mobile .touch-pedals {
-  gap: 10px;
+  gap: 12px;
   align-items: flex-end;
 }
 
 body.platform-mobile .touch-brake {
-  min-width: 66px;
-  height: 60px;
-  padding: 0 12px;
-  font-size: 13px;
-  background: rgba(220, 38, 38, 0.80);
-  border-color: rgba(254, 202, 202, 0.6);
+  min-width: clamp(78px, 11vw, 96px);
+  height: clamp(72px, 18vh, 88px);
+  padding: 0 14px;
+  border-radius: 20px;
+  font-size: 15px;
+  background: rgba(220, 38, 38, 0.84);
+  border-color: rgba(254, 202, 202, 0.65);
 }
 
 body.platform-mobile .touch-drift {
-  min-width: 82px;
-  height: 74px;
-  padding: 0 16px;
-  font-size: 15px;
-  background: linear-gradient(135deg, rgba(249, 115, 22, 0.90), rgba(234, 88, 12, 0.90));
-  border-color: rgba(254, 240, 138, 0.78);
+  min-width: clamp(96px, 14vw, 120px);
+  height: clamp(86px, 22vh, 106px);
+  padding: 0 18px;
+  border-radius: 22px;
+  font-size: 18px;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.92), rgba(234, 88, 12, 0.92));
+  border-color: rgba(254, 240, 138, 0.82);
 }
 
 body.platform-mobile .touch-gas {
-  min-width: 86px;
-  height: 74px;
-  padding: 0 14px;
-  font-size: 13px;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.88), rgba(14, 165, 233, 0.88));
+  min-width: clamp(96px, 14vw, 120px);
+  height: clamp(86px, 22vh, 106px);
+  padding: 0 16px;
+  border-radius: 22px;
+  font-size: 15px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.90), rgba(14, 165, 233, 0.90));
 }
 
 body.platform-mobile .touch-btn.pressed {
