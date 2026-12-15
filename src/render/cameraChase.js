@@ -19,9 +19,14 @@ export function createCameraChase(camera) {
   let cockpitLatG = 0;
   let cockpitLongG = 0;
   let cockpitLookYaw = 0;
+  let cockpitShiftKick = 0;
 
   function triggerImpactPunch(strength = 1.0) {
     impactPunch = Math.max(impactPunch, Math.min(1.5, strength));
+  }
+
+  function triggerShiftKick(strength = 1.0) {
+    cockpitShiftKick = Math.max(cockpitShiftKick, Math.min(1.4, strength));
   }
 
   function getMode() {
@@ -86,9 +91,16 @@ export function createCameraChase(camera) {
       const steerNorm = carState.steerInput || 0;
       const gAlpha = 1 - Math.exp(-8.5 * dt);
       const targetLatG = -steerNorm * Math.min(1, speedRatio) * 0.055;
-      // Subtle headrest push-back on Nitro/speed (much gentler than exterior chase camera for realistic immersion!)
-      const targetLongG = (isBoosting ? -0.028 : 0) + (carState.hardBraking ? 0.036 : carState.braking ? 0.018 : 0);
-      const targetLookYaw = steerNorm * Math.min(1, speedRatio) * 0.11;
+      // Subtle headrest push-back on Nitro/speed + crisp upshift torque kick + forward dip on braking!
+      cockpitShiftKick *= Math.exp(-11.5 * dt);
+      if (cockpitShiftKick < 0.004) cockpitShiftKick = 0;
+      const targetLongG =
+        (isBoosting ? -0.028 : 0) -
+        cockpitShiftKick * 0.024 +
+        (carState.hardBraking ? 0.036 : carState.braking ? 0.018 : 0);
+      // Drift-aware Look-to-Apex: head turns smoothly into turns & drift slides so you see the apex!
+      const driftApex = (carState.driftAngle || 0) * 0.42;
+      const targetLookYaw = Math.max(-0.22, Math.min(0.22, steerNorm * Math.min(1, speedRatio) * 0.13 + driftApex));
       cockpitLatG += (targetLatG - cockpitLatG) * gAlpha;
       cockpitLongG += (targetLongG - cockpitLongG) * gAlpha;
       cockpitLookYaw += (targetLookYaw - cockpitLookYaw) * gAlpha;
@@ -101,11 +113,15 @@ export function createCameraChase(camera) {
       const lfX = Math.sin(lookYaw);
       const lfZ = Math.cos(lookYaw);
       const suspY = (carState.suspensionOffset || 0) * 1.70;
-      const pitchOff = -(carState.chassisPitch || 0) * 4.2;
+      const surfaceRumble =
+        carState.onCurb || carState.offTrack
+          ? Math.sin(shakeTime * (carState.onCurb ? 76 : 44)) * (carState.onCurb ? 0.014 : 0.018) * Math.min(1, speedRatio)
+          : 0;
+      const pitchOff = -(carState.chassisPitch || 0) * 4.2 + cockpitShiftKick * 0.28;
 
-      // Exact LHD driver head local (+0.33, 0.96, -0.05) * 1.70 + G-force head shift
+      // Exact LHD driver head local (+0.33, 0.96, -0.05) * 1.70 + G-force head shift + curb rumble
       const eyeLeft = (0.33 + cockpitLatG) * 1.70;
-      const eyeUp = 0.965 * 1.70 + suspY;
+      const eyeUp = 0.965 * 1.70 + suspY + surfaceRumble;
       const eyeFwd = (-0.05 + cockpitLongG) * 1.70;
 
       targetPos.set(
@@ -237,5 +253,15 @@ export function createCameraChase(camera) {
     initialized = false;
   }
 
-  return { update, updateShowroomOrbit, updatePhotoOrbit, snap, toggleMode, setMode, getMode, triggerImpactPunch };
+  return {
+    update,
+    updateShowroomOrbit,
+    updatePhotoOrbit,
+    snap,
+    toggleMode,
+    setMode,
+    getMode,
+    triggerImpactPunch,
+    triggerShiftKick,
+  };
 }

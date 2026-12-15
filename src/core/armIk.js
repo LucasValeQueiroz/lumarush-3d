@@ -93,3 +93,22 @@ export function computeGearShiftBlend(remainingSec, durationSec = 0.46, shiftDir
     leverPitch: dir * leverThrow * 0.28,
   };
 }
+
+/**
+ * Computes sequential 9-LED F1/GT3 RPM shift-light strip state:
+ * LEDs 0..2 = green (0.55..0.68), 3..5 = amber (0.68..0.81), 6..8 = red (0.81..0.92).
+ * Above 0.90 RPM all 9 LEDs flash together as an urgent shift-now cue.
+ */
+export function computeShiftLightState(rpm = 0, timeSec = 0) {
+  const clamped = Math.max(0, Math.min(1, Number(rpm) || 0));
+  const redline = clamped >= 0.9;
+  const flashOn = redline ? Math.floor(timeSec * 14) % 2 === 0 : false;
+  const litCount = redline
+    ? flashOn
+      ? 9
+      : 0
+    : clamped < 0.52
+      ? 0
+      : Math.min(9, Math.floor(((clamped - 0.52) / 0.38) * 9) + 1);
+  return { litCount, redline, flashOn };
+}

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { createDriverAvatar } from './driverAvatar.js';
-import { computeGearShiftBlend } from '../core/armIk.js';
+import { computeGearShiftBlend, computeShiftLightState } from '../core/armIk.js';
 
 /**
  * Photorealistic 3D GT cockpit for the Luma701:
@@ -103,6 +103,34 @@ export function createCockpitInterior() {
   gaugeScreen.rotation.x = 0.08;
   group.add(gaugeScreen);
 
+  // 9-LED Sequential F1/GT3 RPM Shift-Light Strip mounted right along the top gauge bezel!
+  const shiftLedGroup = new THREE.Group();
+  const shiftLedColors = ['#22c55e', '#22c55e', '#22c55e', '#f59e0b', '#f59e0b', '#f59e0b', '#ef4444', '#ef4444', '#ef4444'];
+  const shiftLedMats = [];
+  const shiftLedBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.155, 0.011, 0.012),
+    new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.45, metalness: 0.5 }),
+  );
+  shiftLedGroup.add(shiftLedBar);
+  const ledDotGeo = new THREE.BoxGeometry(0.011, 0.006, 0.006);
+  for (let i = 0; i < 9; i++) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      emissive: new THREE.Color(shiftLedColors[i]),
+      emissiveIntensity: 0.05,
+      roughness: 0.2,
+    });
+    const dot = new THREE.Mesh(ledDotGeo, mat);
+    dot.position.set(-0.064 + i * 0.016, 0, -0.005);
+    shiftLedGroup.add(dot);
+    shiftLedMats.push(mat);
+  }
+  shiftLedGroup.position.set(0.35, 0.902, 0.552);
+  group.add(shiftLedGroup);
+
+  let leftPaddle = null;
+  let rightPaddle = null;
+
   let driver = null;
 
   function mountWheelAnchors() {
@@ -113,8 +141,34 @@ export function createCockpitInterior() {
     group.worldToLocal(swCenterLocal);
 
     gaugeScreen.position.set(swCenterLocal.x, swCenterLocal.y + 0.055, swCenterLocal.z + 0.21);
+    shiftLedGroup.position.set(swCenterLocal.x, swCenterLocal.y + 0.098, swCenterLocal.z + 0.205);
     cabinLight.position.set(swCenterLocal.x - 0.1, swCenterLocal.y + 0.28, swCenterLocal.z - 0.12);
     shifterBase.position.set(swCenterLocal.x - 0.24, swCenterLocal.y - 0.17, swCenterLocal.z + 0.04);
+
+    // 3D Carbon-Fiber Paddle Shifters (+ right / - left) visibly peeking through upper wheel cutouts
+    const paddleCarbonMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.32, metalness: 0.55 });
+    const paddleTipMat = new THREE.MeshStandardMaterial({
+      color: '#ef4444',
+      emissive: new THREE.Color('#ef4444'),
+      emissiveIntensity: 0.55,
+      roughness: 0.25,
+    });
+    const buildPaddle = (sideSign) => {
+      const p = new THREE.Group();
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.082, 0.006), paddleCarbonMat);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.014, 0.007), paddleTipMat);
+      tip.position.y = 0.038;
+      p.add(blade, tip);
+      const pWorld = group.localToWorld(
+        new THREE.Vector3(swCenterLocal.x + sideSign * 0.088, swCenterLocal.y + 0.052, swCenterLocal.z + 0.036),
+      );
+      realSteeringWheel.worldToLocal(pWorld);
+      p.position.copy(pWorld);
+      realSteeringWheel.add(p);
+      return p;
+    };
+    leftPaddle = buildPaddle(1);
+    rightPaddle = buildPaddle(-1);
 
     // 9:30 (+X) and 2:30 (-X) outer rim grip anchors (right above horizontal spokes!) parented to the wheel.
     leftGripTarget = new THREE.Object3D();
@@ -313,6 +367,8 @@ export function createCockpitInterior() {
   drawGauges({});
 
   let wiperPhase = 0;
+  let cockpitClock = 0;
+  let smoothWheelTurn = 0;
   let prevGearStr = null;
   let shiftTimer = 0;
   let shiftDir = 1;
@@ -359,11 +415,18 @@ export function createCockpitInterior() {
       shifterPivot.updateMatrixWorld(true);
     }
 
-    // Left steer (+steerAngle) turns the wheel counter-clockwise (left); ~32° quick-ratio GT lock.
-    const wheelTurn = Math.max(-0.56, Math.min(0.56, steerAngle * 1.35));
+    cockpitClock += dt;
+    // Left steer (+steerAngle) turns the wheel counter-clockwise; wide ±110° (±1.92 rad) silky-spring GT lock!
+    const targetWheelTurn = Math.max(-1.92, Math.min(1.92, steerAngle * 3.1));
+    smoothWheelTurn += (targetWheelTurn - smoothWheelTurn) * (1 - Math.exp(-13.5 * dt));
     if (realSteeringWheel) {
-      realSteeringWheel.rotation.y = realSteeringBaseRotY - wheelTurn;
+      realSteeringWheel.rotation.y = realSteeringBaseRotY - smoothWheelTurn;
       realSteeringWheel.updateMatrixWorld(true);
+    }
+    if (leftPaddle && rightPaddle) {
+      const paddleFlick = shiftTimer > 0.22 ? Math.sin(((shiftTimer - 0.22) / 0.24) * Math.PI) * 0.22 : 0;
+      rightPaddle.rotation.z = shiftDir >= 0 ? paddleFlick : 0;
+      leftPaddle.rotation.z = shiftDir < 0 ? -paddleFlick : 0;
     }
     if (driver && driver.state.ready && realSteeringWheel) {
       driver.update(leftGripTarget, rightGripTarget, realSteeringWheel, {
@@ -372,6 +435,12 @@ export function createCockpitInterior() {
       });
     }
 
+    // Drive 9-LED Sequential F1/GT3 RPM Shift-Light Strip + wheel red lights
+    const ledState = computeShiftLightState(rpm, cockpitClock);
+    for (let i = 0; i < shiftLedMats.length; i++) {
+      const lit = i < ledState.litCount;
+      shiftLedMats[i].emissiveIntensity = lit ? (ledState.redline ? 5.2 : 3.2) : 0.04;
+    }
     if (realShiftLightMat) {
       realShiftLightMat.emissiveIntensity = rpm > 0.72 ? 1.8 + (rpm - 0.72) * 8.0 : 0.15;
     }

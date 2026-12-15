@@ -1476,9 +1476,12 @@ function renderLoop(now) {
         active: true,
       });
 
-      // Visual exhaust backfire pop flashes synced with Flat-6 overrun pops & upshift bark!
+      // Visual exhaust backfire pop flashes + Cockpit torque shift-kick synced with Flat-6 shifts!
       if (audioEvents && (audioEvents.didBackfire || audioEvents.didShift)) {
         carFx.triggerBackfire(carState);
+        if (audioEvents.didShift) {
+          cameraChase.triggerShiftKick?.(0.95);
+        }
       }
 
       if (carState.justBrokeGuardrail) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solveTwoBoneElbow, computeGearShiftBlend } from '../src/core/armIk.js';
+import { solveTwoBoneElbow, computeGearShiftBlend, computeShiftLightState } from '../src/core/armIk.js';
 
 test('solveTwoBoneElbow preserves exact upperArm and foreArm bone lengths and bends toward pole hint', () => {
   const S = { x: 0.2, y: 0.7, z: -0.1 };
@@ -37,4 +37,15 @@ test('computeGearShiftBlend smoothly reaches to shifter, throws lever, and retur
 
   const returning = computeGearShiftBlend(0.46 * 0.15, 0.46, 1); // u = 0.85
   assert.ok(returning.handBlend > 0.1 && returning.handBlend < 0.6);
+});
+
+test('computeShiftLightState climbs 0..9 LEDs with RPM and flashes at redline', () => {
+  assert.equal(computeShiftLightState(0.35, 0).litCount, 0);
+  const mid = computeShiftLightState(0.72, 0);
+  assert.ok(mid.litCount >= 4 && mid.litCount <= 6 && !mid.redline);
+  const redOn = computeShiftLightState(0.95, 0.0);
+  const redOff = computeShiftLightState(0.95, 0.08);
+  assert.equal(redOn.redline, true);
+  assert.equal(redOn.litCount, 9);
+  assert.equal(redOff.litCount, 0);
 });
