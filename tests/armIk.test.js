@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solveTwoBoneElbow, computeGearShiftBlend, computeShiftLightState } from '../src/core/armIk.js';
+import {
+  solveTwoBoneElbow,
+  computeGearShiftBlend,
+  computeShiftLightState,
+  computeContinuousRimTangent,
+} from '../src/core/armIk.js';
 
 test('solveTwoBoneElbow preserves exact upperArm and foreArm bone lengths and bends toward pole hint', () => {
   const S = { x: 0.2, y: 0.7, z: -0.1 };
@@ -48,4 +53,20 @@ test('computeShiftLightState climbs 0..9 LEDs with RPM and flashes at redline', 
   assert.equal(redOn.redline, true);
   assert.equal(redOn.litCount, 9);
   assert.equal(redOff.litCount, 0);
+});
+
+test('computeContinuousRimTangent stays continuous past ±90° steering lock without 180° hand flips', () => {
+  const fwd = { x: 0, y: 0, z: 1 };
+  // Straight ahead: Left (+X) and Right (-X) both have upward (+Y) tangent
+  const tLeft0 = computeContinuousRimTangent(fwd, { x: 1, y: 0, z: 0 }, 1);
+  const tRight0 = computeContinuousRimTangent(fwd, { x: -1, y: 0, z: 0 }, -1);
+  assert.ok(tLeft0.y > 0.99 && tRight0.y > 0.99);
+
+  // Sweep left hand from 85° to 105° past top dead center: dot product between adjacent steps must stay > 0.9!
+  const rad85 = { x: Math.cos(1.48), y: Math.sin(1.48), z: 0 };
+  const rad105 = { x: Math.cos(1.83), y: Math.sin(1.83), z: 0 };
+  const t85 = computeContinuousRimTangent(fwd, rad85, 1);
+  const t105 = computeContinuousRimTangent(fwd, rad105, 1);
+  const dot = t85.x * t105.x + t85.y * t105.y + t85.z * t105.z;
+  assert.ok(dot > 0.9, `Expected continuous tangent across 90° (dot=${dot.toFixed(3)}, no 180° flip)`);
 });

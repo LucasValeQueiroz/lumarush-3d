@@ -112,3 +112,21 @@ export function computeShiftLightState(rpm = 0, timeSec = 0) {
       : Math.min(9, Math.floor(((clamped - 0.52) / 0.38) * 9) + 1);
   return { litCount, redline, flashOn };
 }
+
+/**
+ * Computes a continuous, singularity-free steering-wheel rim tangent vector for
+ * Left (+1) or Right (-1) hand. Unlike `if (tangent.y < 0) negate()`, multiplying
+ * `cross(wheelFwd, radial)` by `sideSign` stays 100% continuous even past ±90°
+ * steering lock, eliminating 180° wrist flips!
+ */
+export function computeContinuousRimTangent(wheelFwd, radial, sideSign = 1) {
+  const cx = wheelFwd.y * radial.z - wheelFwd.z * radial.y;
+  const cy = wheelFwd.z * radial.x - wheelFwd.x * radial.z;
+  const cz = wheelFwd.x * radial.y - wheelFwd.y * radial.x;
+  const s = sideSign >= 0 ? 1 : -1;
+  const tx = cx * s;
+  const ty = cy * s;
+  const tz = cz * s;
+  const len = Math.hypot(tx, ty, tz) || 1;
+  return { x: tx / len, y: ty / len, z: tz / len };
+}
