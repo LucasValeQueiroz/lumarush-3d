@@ -90,6 +90,38 @@ export function createDynamicResolutionGovernor(options = {}) {
 }
 
 /**
+ * Classifies a mobile WebGL renderer string into 'flagship', 'midrange', or 'entry'.
+ * Recognizes modern Snapdragon 8 Gen 2/3/Elite (Adreno 7xx/8xx), MediaTek Dimensity
+ * flagship (Immortalis / Mali-G710/G715/G720), Samsung Exynos flagship (Xclipse 9xx),
+ * and Apple Silicon mobile GPUs (Apple GPU).
+ */
+export function detectMobileGpuTier(rendererString = '') {
+  const s = String(rendererString || '').trim();
+  if (!s) return 'unknown';
+
+  if (
+    /\bAdreno\s*\(TM\)\s*[78]\d\d\b/i.test(s) ||
+    /\bAdreno\s*[78]\d\d\b/i.test(s) ||
+    /\bImmortalis\b/i.test(s) ||
+    /\bMali-G7(?:10|15|20|25)\b/i.test(s) ||
+    /\bXclipse\s*9\d\d\b/i.test(s) ||
+    /\bApple\s+GPU\b/i.test(s)
+  ) {
+    return 'flagship';
+  }
+
+  if (
+    /\bAdreno\s*(?:\(TM\)\s*)?6[45689]\d\b/i.test(s) ||
+    /\bMali-G(?:77|78|610|615)\b/i.test(s) ||
+    /\bXclipse\s*5\d\d\b/i.test(s)
+  ) {
+    return 'midrange';
+  }
+
+  return 'entry';
+}
+
+/**
  * Recommends an initial graphics preset based on hardware signals (only used on
  * first boot when no saved user preference exists).
  */
@@ -98,9 +130,15 @@ export function detectRecommendedGraphicsPreset(caps = {}) {
   const cores = Number(caps.hardwareConcurrency) || 4;
   const mem = Number(caps.deviceMemory) || 4;
   const maxTex = Number(caps.maxTextureSize) || 4096;
+  const gpuTier = isMobile ? detectMobileGpuTier(caps.rendererString) : 'unknown';
 
   if (maxTex < 4096) return 'potato';
   if (isMobile) {
+    if (gpuTier === 'flagship') {
+      if (mem >= 8 && cores >= 8 && maxTex >= 8192) return 'ultra';
+      if (mem >= 6 && cores >= 6) return 'high';
+      return 'medium';
+    }
     if (mem <= 3 || cores <= 4) return 'low';
     return 'medium';
   }

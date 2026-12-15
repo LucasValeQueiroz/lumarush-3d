@@ -128,6 +128,11 @@ const btnToggleCamera = document.getElementById('btn-toggle-camera');
 const btnToggleSound = document.getElementById('btn-toggle-sound');
 const touchSteerPadEl = document.getElementById('touch-steer-pad');
 const touchBtnGasEl = document.getElementById('touch-btn-gas');
+const mobileCarActionsEl = document.getElementById('mobile-car-actions');
+const mobileActLeftBtn = mobileCarActionsEl?.querySelector('[data-car-action="turn-left"]') || null;
+const mobileActRightBtn = mobileCarActionsEl?.querySelector('[data-car-action="turn-right"]') || null;
+const mobileActHazardBtn = mobileCarActionsEl?.querySelector('[data-car-action="hazard"]') || null;
+const mobileActHeadlightBtn = mobileCarActionsEl?.querySelector('[data-car-action="headlights"]') || null;
 const photoModeHintEl = document.getElementById('photo-mode-hint');
 const btnPhotoExit = document.getElementById('btn-photo-exit');
 const btnPreviewVoice = document.getElementById('btn-preview-voice');
@@ -166,7 +171,9 @@ const hasSavedSettings = (() => {
 })();
 let settings = loadSettings();
 
+const urlSearchParams = new URLSearchParams(window.location.search || '');
 const platformProfile = detectPlatformProfile({
+  forceMobile: urlSearchParams.get('mobile') === '1',
   userAgent: navigator.userAgent || '',
   isCapacitorNative: Boolean(window.Capacitor?.isNativePlatform?.()),
   hasAndroidGameBridge: Boolean(window.AndroidGameBridge),
@@ -206,11 +213,22 @@ function triggerHaptic(ms = 18) {
 
 // Auto-detect an optimal starting preset on first boot (never overrides user's saved choice)
 if (!hasSavedSettings) {
+  let gpuRendererString = '';
+  try {
+    const gl = renderer?.getContext?.();
+    const dbg = gl?.getExtension?.('WEBGL_debug_renderer_info');
+    if (gl && dbg) {
+      gpuRendererString = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+    }
+  } catch {
+    // Ignore restricted WebGL debug extension
+  }
   settings.graphics = detectRecommendedGraphicsPreset({
     isMobile: isMobilePlatform,
     hardwareConcurrency: navigator.hardwareConcurrency,
     deviceMemory: navigator.deviceMemory,
     maxTextureSize: renderer?.capabilities?.maxTextureSize,
+    rendererString: gpuRendererString,
   });
 }
 if (isMobilePlatform) {
@@ -771,6 +789,56 @@ if (touchControlsEl) {
     btn.addEventListener('pointerdown', onDown);
     btn.addEventListener('pointerup', onUp);
     btn.addEventListener('pointercancel', onUp);
+  });
+}
+
+// Mobile Quick-Action Car Bar: restores turn signals, hazards, headlights, horn & realign on phones
+if (mobileCarActionsEl) {
+  mobileCarActionsEl.querySelectorAll('.mobile-action-btn').forEach((btn) => {
+    const action = btn.dataset.carAction;
+    if (action === 'horn') {
+      const hornDown = (e) => {
+        e.preventDefault();
+        btn.setPointerCapture?.(e.pointerId);
+        audio.unlock();
+        audio.setHorn(true);
+        btn.classList.add('pressed');
+        triggerHaptic(12);
+      };
+      const hornUp = (e) => {
+        e.preventDefault();
+        audio.setHorn(false);
+        btn.classList.remove('pressed');
+      };
+      btn.addEventListener('pointerdown', hornDown);
+      btn.addEventListener('pointerup', hornUp);
+      btn.addEventListener('pointercancel', hornUp);
+      return;
+    }
+
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      btn.classList.add('pressed');
+      setTimeout(() => btn.classList.remove('pressed'), 130);
+      audio.unlock();
+      if (action === 'turn-left') {
+        toggleLeftTurn(vehicleLights);
+        triggerHaptic(10);
+      } else if (action === 'turn-right') {
+        toggleRightTurn(vehicleLights);
+        triggerHaptic(10);
+      } else if (action === 'hazard') {
+        toggleHazard(vehicleLights);
+        triggerHaptic(12);
+      } else if (action === 'headlights') {
+        cycleHeadlights(vehicleLights);
+        triggerHaptic(10);
+      } else if (action === 'realign' && raceActive && countdownTimer <= 0) {
+        resetCarToTrack(carState, track);
+        cameraChase.snap(carState);
+        triggerHaptic(16);
+      }
+    });
   });
 }
 
@@ -1571,11 +1639,18 @@ function renderLoop(now) {
         hudCache.leftBlink = Boolean(lightSnap.leftBlink);
         hudIndLeftEl.style.opacity = hudCache.leftBlink ? '1' : '0.2';
         hudIndLeftEl.style.textShadow = hudCache.leftBlink ? '0 0 10px #22c55e' : 'none';
+        mobileActLeftBtn?.classList.toggle('active-blink', hudCache.leftBlink);
       }
       if (hudIndRightEl && hudCache.rightBlink !== Boolean(lightSnap.rightBlink)) {
         hudCache.rightBlink = Boolean(lightSnap.rightBlink);
         hudIndRightEl.style.opacity = hudCache.rightBlink ? '1' : '0.2';
         hudIndRightEl.style.textShadow = hudCache.rightBlink ? '0 0 10px #22c55e' : 'none';
+        mobileActRightBtn?.classList.toggle('active-blink', hudCache.rightBlink);
+      }
+      const hazardActive = Boolean(lightSnap.leftBlink && lightSnap.rightBlink);
+      if (mobileActHazardBtn && hudCache.hazardActive !== hazardActive) {
+        hudCache.hazardActive = hazardActive;
+        mobileActHazardBtn.classList.toggle('active-hazard', hazardActive);
       }
       if (hudIndHeadlightEl) {
         const hlLabel =
@@ -1595,10 +1670,14 @@ function renderLoop(now) {
         if (hudCache.hlActive !== hlActive) {
           hudCache.hlActive = hlActive;
           hudIndHeadlightEl.style.opacity = hlActive ? '1' : '0.36';
+          mobileActHeadlightBtn?.classList.toggle('active-light', hlActive);
         }
         if (hudCache.hlHigh !== hlHigh) {
           hudCache.hlHigh = hlHigh;
           hudIndHeadlightEl.style.color = hlHigh ? '#60a5fa' : '#38bdf8';
+          if (mobileActHeadlightBtn) {
+            mobileActHeadlightBtn.textContent = hlHigh ? '🔦' : '💡';
+          }
         }
       }
       if (rpmFillEl) {

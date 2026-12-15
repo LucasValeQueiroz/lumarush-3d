@@ -160,3 +160,24 @@ test('PR 5 unlocks native 120 FPS cap, 120 Hz physics stepping, and Android 14-1
   assert.ok(androidCfg.includes('lp.preferredRefreshRate = Math.min(120f'), 'MainActivity must set preferredRefreshRate up to 120Hz');
   assert.ok(androidCfg.includes('setFrameRateBoostOnTouchEnabled'), 'MainActivity must enable Android 15-16 LTPO touch boost via reflection');
 });
+
+test('PR 95 mobile flagship quality: additive ground light pools, full alpine horizon & quick-action pill bar', () => {
+  const carMeshSrc = fs.readFileSync(new URL('../src/render/carMesh.js', import.meta.url), 'utf8');
+  assert.ok(carMeshSrc.includes('groundHeadlightPool'), 'hero car must include zero-shader-cost ground headlight pool');
+  assert.ok(carMeshSrc.includes('groundRearPool'), 'hero car must include zero-shader-cost ground brake/reverse pool');
+  assert.ok(carMeshSrc.includes('groundBlinkerPool'), 'hero car must include zero-shader-cost ground amber blinker pool');
+
+  const sceneSrc = fs.readFileSync(new URL('../src/render/scene.js', import.meta.url), 'utf8');
+  assert.ok(sceneSrc.includes('isMobile ? 780 : 820'), 'mobile camera.far must preserve distant snowy alpine peaks');
+
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="mobile-car-actions"'), 'index.html must include mobile car quick-action pill bar');
+  assert.ok(html.includes('data-car-action="turn-left"'));
+  assert.ok(html.includes('data-car-action="hazard"'));
+  assert.ok(html.includes('data-car-action="headlights"'));
+  assert.ok(html.includes('data-car-action="horn"'));
+  assert.ok(html.includes('data-car-action="realign"'));
+
+  const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+  assert.match(css, /body\.platform-mobile \.mobile-car-actions/);
+});

@@ -50,7 +50,7 @@ export function createGameScene(canvas, track, options = {}) {
     64,
     window.innerWidth / window.innerHeight,
     isMobile ? 0.35 : 0.2,
-    isMobile ? 620 : 820,
+    isMobile ? 780 : 820,
   );
   const cameraP2 = isMobile
     ? null
