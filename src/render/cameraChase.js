@@ -112,28 +112,38 @@ export function createCameraChase(camera) {
       const lookYaw = carYaw + cockpitLookYaw;
       const lfX = Math.sin(lookYaw);
       const lfZ = Math.cos(lookYaw);
-      const suspY = (carState.suspensionOffset || 0) * 1.70;
+      // Clamp suspension & pitch inside cockpit so big jumps, bumps or wrecks never clip roof/dash into camera lens!
+      const clampedSusp = Math.max(-0.18, Math.min(0.22, carState.suspensionOffset || 0));
+      const suspY = clampedSusp * 1.70;
+      const clampedPitch = Math.max(-0.22, Math.min(0.22, carState.chassisPitch || 0));
+      const clampedRoll = Math.max(-0.14, Math.min(0.14, carState.chassisRoll || 0));
       const surfaceRumble =
         carState.onCurb || carState.offTrack
-          ? Math.sin(shakeTime * (carState.onCurb ? 76 : 44)) * (carState.onCurb ? 0.014 : 0.018) * Math.min(1, speedRatio)
+          ? Math.sin(shakeTime * (carState.onCurb ? 76 : 44)) * (carState.onCurb ? 0.012 : 0.015) * Math.min(1, speedRatio)
           : 0;
-      const pitchOff = -(carState.chassisPitch || 0) * 4.2 + cockpitShiftKick * 0.28;
+      const pitchOff = -clampedPitch * 3.8 + cockpitShiftKick * 0.24;
 
-      // Exact LHD driver head local (+0.33, 0.96, -0.05) * 1.70 + G-force head shift + curb rumble
-      const eyeLeft = (0.33 + cockpitLatG) * 1.70;
-      const eyeUp = 0.965 * 1.70 + suspY + surfaceRumble;
+      // Exact LHD driver head local (+0.33, 0.965, -0.05) * 1.70 synced with cabin pitch/roll so camera never clips interior!
+      const eyeLeft = (0.33 + cockpitLatG - clampedRoll * 0.22) * 1.70;
+      const eyeUp = (0.965 - clampedPitch * 0.08) * 1.70 + suspY + surfaceRumble;
       const eyeFwd = (-0.05 + cockpitLongG) * 1.70;
 
-      targetPos.set(
-        carState.x + leftX * eyeLeft + fX * eyeFwd,
-        carState.y + eyeUp,
-        carState.z + leftZ * eyeLeft + fZ * eyeFwd,
-      );
-      targetLook.set(
-        carState.x + leftX * (eyeLeft * 0.92) + lfX * 26,
-        carState.y + eyeUp - 0.56 + pitchOff,
-        carState.z + leftZ * (eyeLeft * 0.92) + lfZ * 26,
-      );
+      // During a wreck spin, pull slightly outside/above to prevent spinning cabin meshes from clipping the lens
+      if (carState.wrecked) {
+        targetPos.set(carState.x - fX * 4.5, carState.y + 2.6, carState.z - fZ * 4.5);
+        targetLook.set(carState.x, carState.y + 1.2, carState.z);
+      } else {
+        targetPos.set(
+          carState.x + leftX * eyeLeft + fX * eyeFwd,
+          carState.y + eyeUp,
+          carState.z + leftZ * eyeLeft + fZ * eyeFwd,
+        );
+        targetLook.set(
+          carState.x + leftX * (eyeLeft * 0.92) + lfX * 26,
+          carState.y + eyeUp - 0.56 + pitchOff,
+          carState.z + leftZ * (eyeLeft * 0.92) + lfZ * 26,
+        );
+      }
       currentPos.copy(targetPos);
       currentLook.copy(targetLook);
       initialized = true;

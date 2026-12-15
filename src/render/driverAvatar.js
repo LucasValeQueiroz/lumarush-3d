@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { solveTwoBoneElbow } from '../core/armIk.js';
+import { solveTwoBoneElbow, computeContinuousRimTangent } from '../core/armIk.js';
 
 /**
  * Realistic first-person racing driver built on a full skinned human avatar
@@ -276,9 +276,9 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
 
       // Wheel forward axis (toward hood / +Z of cabin; wheelObj uses Blender Z-up local space!)
       _wheelFwd.set(0, 0, 1).transformDirection(group.matrixWorld).normalize();
-      // Upward rim tangent perpendicular to radial & wheelFwd
-      _tangent.crossVectors(_wheelFwd, _radial).normalize();
-      if (_tangent.y < 0) _tangent.negate();
+      // Continuous rim tangent (NEVER flips 180° when wheel rotates past ±90°!)
+      const contTan = computeContinuousRimTangent(_wheelFwd, _radial, sideSign);
+      _tangent.set(contTan.x, contTan.y, contTan.z);
 
       _wantFwd.copy(_wheelFwd);
       _wantAcross.copy(_tangent);
