@@ -516,6 +516,12 @@ export async function instantiateGt911Model({
         clonedMat.roughness = 0.06;
         clonedMat.metalness = 0.2;
         clonedMat.envMapIntensity = 2.0;
+      } else if (matName.includes('material.001')) {
+        // Real polished mirror glass on exterior side mirrors (reflects sky & clouds in all cameras!)
+        clonedMat.color = new THREE.Color('#e2e8f0');
+        clonedMat.metalness = 1.0;
+        clonedMat.roughness = 0.02;
+        clonedMat.envMapIntensity = 2.8;
       } else if (matName.includes('silver') || matName.includes('tex_shiny')) {
         clonedMat.metalness = 0.85;
         clonedMat.roughness = 0.22;

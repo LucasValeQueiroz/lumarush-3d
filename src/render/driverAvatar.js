@@ -223,18 +223,18 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(bones.arm, _shoulder);
     groupLocalPos(gripTarget, _grip);
 
-    // Ruler-calibrated 9:45/2:15 outer rim pocket — slightly further outward so ZERO skin clips the spokes!
-    _wrist.set(_grip.x + sideSign * 0.036, _grip.y - 0.016, _grip.z - 0.068);
+    // Ruler-calibrated 9:45/2:15 outer rim pocket — outside the leather rim so ZERO black rim pokes through fingers!
+    _wrist.set(_grip.x + sideSign * 0.050, _grip.y - 0.014, _grip.z - 0.078);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
     if (isShifting) {
       groupLocalPos(shifterTarget, _shiftPos);
-      // Hand->Middle1 is ~8.5cm: placing wrist 8.6cm behind & 2.4cm above knob puts PALM dead-center on the GT knob!
-      _shiftWrist.set(_shiftPos.x - 0.015, _shiftPos.y + 0.024, _shiftPos.z - 0.086);
+      // Calibrated directly behind & level with the red-ringed GT shift knob (+X = left toward wheel)
+      // so the PALM lands squarely on top of the knob (zero right/upward overshoot!)
+      _shiftWrist.set(_shiftPos.x + 0.028, _shiftPos.y + 0.004, _shiftPos.z - 0.070);
       _wrist.lerp(_shiftWrist, shiftBlend);
-      // Clean outward/upward arc so forearm clears the steering wheel rim completely on the way down & back
-      _wrist.x -= 0.032 * Math.sin(shiftBlend * Math.PI);
-      _wrist.y += 0.042 * Math.sin(shiftBlend * Math.PI);
+      // Gentle vertical clearance arc over the lower console
+      _wrist.y += 0.022 * Math.sin(shiftBlend * Math.PI);
     }
 
     groupLocalPos(bones.fore, _tmp);
