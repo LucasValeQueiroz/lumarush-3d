@@ -84,6 +84,9 @@ function formatRankTitle(rank, label = '') {
 
 // DOM Elements
 const gameRoot = document.getElementById('game-root');
+const bootSplashEl = document.getElementById('boot-splash');
+const bootSplashFillEl = document.getElementById('boot-splash-fill');
+const bootSplashStatusEl = document.getElementById('boot-splash-status');
 const canvas = document.getElementById('game-canvas');
 const hudTop = document.getElementById('hud-top');
 const hudBottom = document.getElementById('hud-bottom');
@@ -1365,6 +1368,23 @@ function renderLoop(now) {
       updateWorld(frameDt, carState.x, carState.z);
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       if (split && cameraChaseP2) cameraChaseP2?.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
+      const isCockpitCountdown = cameraChase.getMode() === 'COCKPIT' && !photoModeActive;
+      carMesh.setCockpitView?.(isCockpitCountdown);
+      if (isCockpitCountdown) {
+        carMesh.updateCockpit?.({
+          steerAngle: carState.steerAngle || 0,
+          kmh: 0,
+          rpm: 0.14 + (carState.launchRevCharge || 0) * 0.64,
+          gear: '1',
+          boostPct: 0,
+          lightSnap: null,
+          isRaining: settings.weather === 'rain',
+          renderer,
+          scene,
+          carState,
+          dt: frameDt,
+        });
+      }
       audio.update({
         speed: 0,
         maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
@@ -1891,3 +1911,42 @@ function renderLoop(now) {
 }
 
 requestAnimationFrame(renderLoop);
+
+// LUMA ESPORTES Drift Boot Splash: preloads Hero Luma701 GLB + 1st-person Cockpit + 3D Driver Avatar
+// smoothly behind the lightweight drifting car animation so pressing C has ZERO pop-in or stutter!
+(async function runBootPreloadSequence() {
+  if (!bootSplashEl) return;
+  const setBootProgress = (pct, msg) => {
+    if (bootSplashFillEl) bootSplashFillEl.style.width = `${pct}%`;
+    if (bootSplashStatusEl && msg) bootSplashStatusEl.textContent = msg;
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const withTimeout = (p, ms) => Promise.race([p, sleep(ms)]);
+
+  const startMs = performance.now();
+  setBootProgress(28, 'Carregando Luma701 GT-RS & Pista Alpina...');
+
+  const heroP = carMesh.heroReadyPromise || Promise.resolve(true);
+  const cockpitP = carMesh.preloadCockpit ? carMesh.preloadCockpit() : Promise.resolve(true);
+
+  await withTimeout(heroP, 2600);
+  setBootProgress(64, 'Montando Cockpit 3D GT & Piloto...');
+
+  await withTimeout(cockpitP, 2800);
+  setBootProgress(92, 'Compilando shaders e iluminação HDR...');
+
+  try {
+    prewarmShaders();
+  } catch {
+    // Ignore shader prewarm failures on restricted contexts
+  }
+
+  // Ensure the LUMA ESPORTES drift splash plays cleanly for at least 1.55s
+  const elapsed = performance.now() - startMs;
+  if (elapsed < 1550) {
+    await sleep(1550 - elapsed);
+  }
+  setBootProgress(100, 'Motores prontos! 🏁');
+  await sleep(180);
+  bootSplashEl.classList.add('boot-splash-hidden');
+})();

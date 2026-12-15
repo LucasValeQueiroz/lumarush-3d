@@ -947,14 +947,19 @@ export function createCarMesh(options = {}) {
   let lastLightSnap = null;
   let cockpitViewActive = false;
 
-  // Detailed 3D GT Cockpit Interior (hero car only — lazily instantiated on first Cockpit view
-  // so 1.64 MB gt-interior-draco.glb + PBR gloves/arms aren't decoded on boot unless used!)
+  // Detailed 3D GT Cockpit Interior (hero car only — preloaded smoothly during the LUMA ESPORTES boot splash
+  // so switching to 1st-person Cockpit is 100% instant with zero pop-in or stutter!)
   let cockpitInterior = null;
   function ensureCockpitInterior() {
     if (isRival || cockpitInterior) return cockpitInterior;
     cockpitInterior = createCockpitInterior();
     bodyGroup.add(cockpitInterior.group);
     return cockpitInterior;
+  }
+
+  function preloadCockpit() {
+    const interior = ensureCockpitInterior();
+    return interior ? interior.readyPromise : Promise.resolve(true);
   }
 
   function setCockpitView(active) {
@@ -1239,9 +1244,18 @@ export function createCarMesh(options = {}) {
     });
   }
 
+  let heroReadyResolve = null;
+  const heroReadyPromise = new Promise((resolve) => {
+    heroReadyResolve = resolve;
+  });
+
   // On mobile GPUs, keep the full photorealistic 369k-vertex GT 911 GLB on the player's hero car,
   // while the 11 AI rivals use our sculpted parametric Pixar GT Coupe (~91% fewer total vertices & -484 draw calls!).
   const shouldLoadHighPolyGlb = typeof window !== 'undefined' && !(isMobile && isRival);
+  if (!shouldLoadHighPolyGlb && heroReadyResolve) {
+    heroReadyResolve(true);
+    heroReadyResolve = null;
+  }
   if (shouldLoadHighPolyGlb) {
     instantiateGt911Model({
       paintMat,
@@ -1298,9 +1312,17 @@ export function createCarMesh(options = {}) {
             brakeGlowMeshes[i].position.set(hubPos.x - sideSign * 0.03, hubPos.y, hubPos.z);
           }
         }
+        if (heroReadyResolve) {
+          heroReadyResolve(true);
+          heroReadyResolve = null;
+        }
       })
       .catch(() => {
         // Keep procedural GT coupe seamlessly if offline without Draco decoder
+        if (heroReadyResolve) {
+          heroReadyResolve(true);
+          heroReadyResolve = null;
+        }
       });
   }
 
@@ -1510,7 +1532,17 @@ export function createCarMesh(options = {}) {
     eyesTex.needsUpdate = true;
   }
 
-  return { root, syncFromState, setColors, setHeadlights, applyLightState, setCockpitView, updateCockpit };
+  return {
+    root,
+    syncFromState,
+    setColors,
+    setHeadlights,
+    applyLightState,
+    setCockpitView,
+    updateCockpit,
+    preloadCockpit,
+    heroReadyPromise,
+  };
 }
 
 /**

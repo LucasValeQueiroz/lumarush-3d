@@ -20,6 +20,56 @@
 </head>
 <body>
   <div id="game-root">
+    <!-- Lightweight LUMA ESPORTES Drift Boot Splash (preloads 3D car, cockpit & driver seamlessly) -->
+    <div id="boot-splash" role="status" aria-live="polite" aria-label="Carregando LumaRush 3D">
+      <div class="boot-splash-inner">
+        <div class="boot-brand-tag">LUMAIRAM GP • APRESENTA</div>
+        <div class="boot-brand-title">LUMA <span>ESPORTES</span></div>
+        <div class="boot-drift-stage" aria-hidden="true">
+          <div class="boot-road-line"></div>
+          <div class="boot-skid boot-skid-1"></div>
+          <div class="boot-skid boot-skid-2"></div>
+          <div class="boot-smoke boot-smoke-1"></div>
+          <div class="boot-smoke boot-smoke-2"></div>
+          <div class="boot-smoke boot-smoke-3"></div>
+          <svg class="boot-drift-car" viewBox="0 0 180 72" width="180" height="72" fill="none">
+            <defs>
+              <linearGradient id="lumaBodyGrad" x1="0" y1="0" x2="180" y2="72" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#e2e8f0" />
+                <stop offset="50%" stop-color="#94a3b8" />
+                <stop offset="100%" stop-color="#475569" />
+              </linearGradient>
+              <linearGradient id="lumaGlassGrad" x1="55" y1="12" x2="132" y2="32" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="100%" stop-color="#0f172a" />
+              </linearGradient>
+            </defs>
+            <!-- Carbon GT-RS Swan-Neck Wing -->
+            <path d="M12 24 L38 22 L34 29 L16 29 Z" fill="#0f172a" stroke="#facc15" stroke-width="1.2" />
+            <rect x="22" y="28" width="4" height="10" fill="#1e293b" />
+            <!-- Sculpted Luma701 GT-RS Fastback Silhouette -->
+            <path d="M18 46 C22 33 44 26 62 18 C78 12 104 12 124 22 L152 31 C166 34 172 41 171 49 L166 54 L20 54 C14 54 14 50 18 46 Z" fill="url(#lumaBodyGrad)" stroke="#f8fafc" stroke-width="1.4" />
+            <!-- Greenhouse Glass -->
+            <path d="M62 21 C76 15 98 15 116 23 L122 30 L56 30 Z" fill="url(#lumaGlassGrad)" />
+            <!-- Crimson LED Taillight & Xenon Headlight -->
+            <rect x="15" y="38" width="11" height="4" rx="2" fill="#ff1e38" />
+            <path d="M156 36 L169 40 L165 44 L154 41 Z" fill="#e0f2fe" />
+            <!-- Headlight Beam -->
+            <polygon points="168,40 180,34 180,50 166,44" fill="#38bdf8" opacity="0.45" />
+            <!-- Alloy Wheels -->
+            <circle cx="48" cy="54" r="12" fill="#0f172a" stroke="#cbd5e1" stroke-width="2.5" />
+            <circle cx="48" cy="54" r="5" fill="#facc15" />
+            <circle cx="138" cy="54" r="12" fill="#0f172a" stroke="#cbd5e1" stroke-width="2.5" />
+            <circle cx="138" cy="54" r="5" fill="#facc15" />
+          </svg>
+        </div>
+        <div class="boot-progress-track">
+          <div id="boot-splash-fill" class="boot-progress-fill"></div>
+        </div>
+        <div id="boot-splash-status" class="boot-splash-status">Preparando Luma701 GT-RS, Cockpit 3D e Piloto...</div>
+      </div>
+    </div>
+
     <canvas id="game-canvas" aria-label="LumaRush 3D Race Canvas"></canvas>
     <div id="speed-lines-overlay" aria-hidden="true"></div>
 
