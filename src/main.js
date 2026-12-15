@@ -1633,6 +1633,9 @@ function renderLoop(now) {
         boostPct: carState.boostActive ? 1 : (carState.driftCharge || 0) / 100,
         lightSnap,
         isRaining: settings.weather === 'rain',
+        renderer,
+        scene,
+        carState,
         dt: frameDt,
       });
       if (lightSnap.relayTick) {

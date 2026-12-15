@@ -19,8 +19,8 @@ import { solveTwoBoneElbow } from '../core/armIk.js';
 
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
-const FINGER_CURL = [0.96, 1.12, 0.78];
-const THUMB_TIP_CURL = [0.16, 0.22];
+const FINGER_CURL = [0.88, 1.02, 0.68];
+const THUMB_TIP_CURL = [0.14, 0.18];
 
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
@@ -223,18 +223,18 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(bones.arm, _shoulder);
     groupLocalPos(gripTarget, _grip);
 
-    // Ruler-calibrated 9:30/2:30 wrist pocket: Hand->Middle1 is ~8.5cm, so placing wrist 7.2cm behind
-    // & 2.6cm outside the rim puts the palm center flush on the outer leather and knuckles over the front!
-    _wrist.set(_grip.x + sideSign * 0.026, _grip.y - 0.022, _grip.z - 0.072);
+    // Ruler-calibrated 9:45/2:15 outer rim pocket — slightly further outward so ZERO skin clips the spokes!
+    _wrist.set(_grip.x + sideSign * 0.036, _grip.y - 0.016, _grip.z - 0.068);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
     if (isShifting) {
       groupLocalPos(shifterTarget, _shiftPos);
-      // Right hand reaches cleanly over the top-rear of the GT spherical shift knob
-      _shiftWrist.set(_shiftPos.x - 0.01, _shiftPos.y + 0.036, _shiftPos.z - 0.058);
+      // Hand->Middle1 is ~8.5cm: placing wrist 8.6cm behind & 2.4cm above knob puts PALM dead-center on the GT knob!
+      _shiftWrist.set(_shiftPos.x - 0.015, _shiftPos.y + 0.024, _shiftPos.z - 0.086);
       _wrist.lerp(_shiftWrist, shiftBlend);
-      // Gentle natural arc so the hand clears the steering wheel rim on its way down & back
-      _wrist.y += 0.036 * Math.sin(shiftBlend * Math.PI);
+      // Clean outward/upward arc so forearm clears the steering wheel rim completely on the way down & back
+      _wrist.x -= 0.032 * Math.sin(shiftBlend * Math.PI);
+      _wrist.y += 0.042 * Math.sin(shiftBlend * Math.PI);
     }
 
     groupLocalPos(bones.fore, _tmp);
