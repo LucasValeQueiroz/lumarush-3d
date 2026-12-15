@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solveTwoBoneElbow } from '../src/core/armIk.js';
+import { solveTwoBoneElbow, computeGearShiftBlend } from '../src/core/armIk.js';
 
 test('solveTwoBoneElbow preserves exact upperArm and foreArm bone lengths and bends toward pole hint', () => {
   const S = { x: 0.2, y: 0.7, z: -0.1 };
@@ -17,4 +17,24 @@ test('solveTwoBoneElbow preserves exact upperArm and foreArm bone lengths and be
   assert.ok(Math.abs(distET - L2) < 1e-4, `forearm length preserved (${distET.toFixed(5)} vs ${L2})`);
   assert.ok(E.y < S.y, 'elbow must bend downward toward pole hint (never flying up into gauges)');
   assert.ok(E.x > S.x, 'left elbow must bend outward toward pole hint');
+});
+
+test('computeGearShiftBlend smoothly reaches to shifter, throws lever, and returns to wheel', () => {
+  const idle = computeGearShiftBlend(0, 0.46, 1);
+  assert.equal(idle.handBlend, 0);
+  assert.equal(idle.leverPitch, 0);
+
+  const reaching = computeGearShiftBlend(0.46 * 0.86, 0.46, 1); // u = 0.14
+  assert.ok(reaching.handBlend > 0.3 && reaching.handBlend < 0.7);
+
+  const holdingUpshift = computeGearShiftBlend(0.46 * 0.5, 0.46, 1); // u = 0.50
+  assert.equal(holdingUpshift.handBlend, 1);
+  assert.ok(holdingUpshift.leverPitch > 0.2, 'upshift throws lever forward (+pitch)');
+
+  const holdingDownshift = computeGearShiftBlend(0.46 * 0.5, 0.46, -1);
+  assert.equal(holdingDownshift.handBlend, 1);
+  assert.ok(holdingDownshift.leverPitch < -0.2, 'downshift throws lever backward (-pitch)');
+
+  const returning = computeGearShiftBlend(0.46 * 0.15, 0.46, 1); // u = 0.85
+  assert.ok(returning.handBlend > 0.1 && returning.handBlend < 0.6);
 });
