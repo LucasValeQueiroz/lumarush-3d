@@ -320,6 +320,7 @@ export function optimizeSceneryForMobile(root, options = {}) {
  */
 export function batchStaticGroupToVertexColor(rootGroup, options = {}) {
   const useLambert = options.useLambert !== false;
+  const materialType = options.materialType || (useLambert ? 'lambert' : 'standard');
   const skipPredicate = options.skip || null;
   const freezeMerged = options.freezeMerged !== false;
   const disableCastShadow = Boolean(options.disableCastShadow);
@@ -472,19 +473,29 @@ export function batchStaticGroupToVertexColor(rootGroup, options = {}) {
     if (!mergedGeo) continue;
 
     mergedGeo.computeBoundingSphere();
-    const sharedMat = useLambert
-      ? new THREE.MeshLambertMaterial({
-          vertexColors: true,
-          side: bucket.side,
-          flatShading: bucket.flatShading,
-        })
-      : new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          roughness: 0.42,
-          metalness: 0.25,
-          side: bucket.side,
-          flatShading: bucket.flatShading,
-        });
+    const sharedMat =
+      materialType === 'phong'
+        ? new THREE.MeshPhongMaterial({
+            vertexColors: true,
+            shininess: options.shininess ?? 85,
+            specular: new THREE.Color(options.specular ?? '#dbeafe'),
+            side: bucket.side,
+            flatShading: bucket.flatShading,
+          })
+        : materialType === 'standard'
+          ? new THREE.MeshStandardMaterial({
+              vertexColors: true,
+              roughness: options.roughness ?? 0.24,
+              metalness: options.metalness ?? 0.56,
+              envMapIntensity: options.envMapIntensity ?? 1.45,
+              side: bucket.side,
+              flatShading: bucket.flatShading,
+            })
+          : new THREE.MeshLambertMaterial({
+              vertexColors: true,
+              side: bucket.side,
+              flatShading: bucket.flatShading,
+            });
     sharedMat.userData.isVertexColorBatched = true;
 
     const batchedMesh = new THREE.Mesh(mergedGeo, sharedMat);

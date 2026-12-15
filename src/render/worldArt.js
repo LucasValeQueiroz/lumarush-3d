@@ -858,10 +858,10 @@ export function addPixarVegetation(scene, detailGroup, track, options = {}) {
   }
   freezeStaticHierarchy(proceduralTreesGroup);
 
-  // Upgrade the entire multi-species forest to GPU-instanced @dgreenheck/ez-tree (MIT) on Desktop
-  // (Mobile keeps the opaque 13-DC batched Pixar forest to avoid alphaTest/DoubleSide TBDR Early-Z stalls!)
-  if (!isMobile && typeof window !== 'undefined' && ezPlacements.length > 0) {
-    buildEzTreeForest(ezPlacements)
+  // Upgrade the entire multi-species forest to GPU-instanced @dgreenheck/ez-tree (MIT)
+  // (Mobile uses a lightweight instanced leaf budget & Lambert shading so it stays both lush and fast!)
+  if (typeof window !== 'undefined' && ezPlacements.length > 0) {
+    buildEzTreeForest(ezPlacements, { isMobile })
       .then((ezForestGroup) => {
         if (isMobile) {
           optimizeSceneryForMobile(ezForestGroup, { disableReceiveShadow: true, maxAnisotropy: 2 });
