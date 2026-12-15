@@ -50,38 +50,102 @@ export function createCockpitInterior() {
   let wheelMounted = false;
   const swCenterLocal = new THREE.Vector3(0.34, 0.78, 0.35);
 
-  // Sculpted 3D GT Center-Console Gear Shifter (leather gaiter + aluminum shaft + red-ringed GT knob)
+  // Sculpted 3D GT Center-Console Transmission Tunnel + Sport Gear Shifter
   const shifterBase = new THREE.Group();
-  const bootMat = new THREE.MeshStandardMaterial({ color: '#171c24', roughness: 0.72, metalness: 0.12 });
+  const consoleCarbonMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.42, metalness: 0.35 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: '#11151d', roughness: 0.78, metalness: 0.08 });
+  const bezelMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.24, metalness: 0.85 });
   const shaftMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.88 });
-  const knobMat = new THREE.MeshStandardMaterial({ color: '#11161f', roughness: 0.45, metalness: 0.28 });
+  const knobMat = new THREE.MeshStandardMaterial({ color: '#0f131a', roughness: 0.42, metalness: 0.25 });
   const ringMat = new THREE.MeshStandardMaterial({
     color: '#ef4444',
     emissive: new THREE.Color('#ef4444'),
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.45,
     roughness: 0.3,
     metalness: 0.4,
   });
-  const bootMesh = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.075, 16), bootMat);
-  bootMesh.position.y = 0.035;
+
+  // Dark carbon center console tunnel so shifter sits solidly on a GT console (never white floor!)
+  const consoleTunnel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.56), consoleCarbonMat);
+  consoleTunnel.position.set(0, -0.09, -0.04);
+  shifterBase.add(consoleTunnel);
+
+  const bootBezel = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.006, 8, 22), bezelMat);
+  bootBezel.rotation.x = Math.PI / 2;
+  bootBezel.position.y = 0.004;
+  shifterBase.add(bootBezel);
+
+  const bootMesh = new THREE.Mesh(new THREE.ConeGeometry(0.050, 0.072, 16), bootMat);
+  bootMesh.position.y = 0.036;
   shifterBase.add(bootMesh);
 
   shifterPivot = new THREE.Group();
   shifterPivot.position.set(0, 0.03, 0);
-  const shaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.011, 0.115, 12), shaftMat);
-  shaftMesh.position.y = 0.058;
-  const knobMesh = new THREE.Mesh(new THREE.SphereGeometry(0.028, 16, 14), knobMat);
+  const shaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.105, 12), shaftMat);
+  shaftMesh.position.y = 0.054;
+  const knobMesh = new THREE.Mesh(new THREE.SphereGeometry(0.029, 16, 14), knobMat);
   knobMesh.scale.set(1.0, 1.12, 1.0);
-  knobMesh.position.y = 0.128;
-  const knobRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0032, 8, 20), ringMat);
+  knobMesh.position.y = 0.122;
+  const knobRing = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.0034, 8, 20), ringMat);
   knobRing.rotation.x = Math.PI / 2;
-  knobRing.position.y = 0.145;
+  knobRing.position.y = 0.139;
   shifterGripTarget = new THREE.Object3D();
-  shifterGripTarget.position.set(0, 0.132, 0);
+  shifterGripTarget.position.set(0, 0.128, 0);
   shifterPivot.add(shaftMesh, knobMesh, knobRing, shifterGripTarget);
   shifterBase.add(shifterPivot);
-  shifterBase.position.set(swCenterLocal.x - 0.24, swCenterLocal.y - 0.17, swCenterLocal.z + 0.04);
+  shifterBase.position.set(swCenterLocal.x - 0.29, swCenterLocal.y - 0.22, swCenterLocal.z + 0.14);
   group.add(shifterBase);
+
+  // Lower-left inner door leather bolster panel (closes the door-sill asphalt gap cleanly!)
+  const doorBolster = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.38, 0.92),
+    new THREE.MeshStandardMaterial({ color: '#161b24', roughness: 0.72, metalness: 0.12 }),
+  );
+  doorBolster.position.set(swCenterLocal.x + 0.45, swCenterLocal.y - 0.18, swCenterLocal.z + 0.06);
+  group.add(doorBolster);
+
+  // Live Real-Time Rearview Mirror System (1 lightweight 256x96 render target @ 25 Hz -> feeds BOTH top & side mirrors!)
+  const mirrorRT = new THREE.WebGLRenderTarget(256, 96, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat,
+    depthBuffer: true,
+    stencilBuffer: false,
+  });
+  mirrorRT.texture.colorSpace = THREE.SRGBColorSpace;
+  // Horizontal flip so mirror reflections match real-world left/right orientation!
+  mirrorRT.texture.wrapS = THREE.RepeatWrapping;
+  mirrorRT.texture.repeat.set(-1, 1);
+  mirrorRT.texture.offset.set(1, 0);
+
+  const mirrorCam = new THREE.PerspectiveCamera(58, 256 / 96, 0.5, 420);
+  const mirrorGlassMat = new THREE.MeshBasicMaterial({
+    map: mirrorRT.texture,
+    color: '#dce8f5', // subtle auto-dimming GT mirror tint
+  });
+  const mirrorFrameMat = new THREE.MeshStandardMaterial({ color: '#11161f', roughness: 0.38, metalness: 0.45 });
+
+  // 1. Frameless Top-Center Rearview Mirror (snapped dead-center over the front face of the GLB mirror, hiding the stalk!)
+  const topMirrorGroup = new THREE.Group();
+  const topMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.295, 0.078, 0.014), mirrorFrameMat);
+  topMirrorHousing.position.z = 0.008;
+  const topMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.282, 0.066), mirrorGlassMat);
+  topMirrorGlass.rotation.y = Math.PI; // faces -Z toward driver
+  topMirrorGroup.add(topMirrorHousing, topMirrorGlass);
+  topMirrorGroup.position.set(swCenterLocal.x - 0.49, swCenterLocal.y + 0.265, swCenterLocal.z - 0.16);
+  topMirrorGroup.rotation.set(0.03, 0.15, 0);
+  group.add(topMirrorGroup);
+
+  // 2. Left Side-View Mirror Reflective Glass (snapped flush on the driver-facing side of the silver left mirror cap!)
+  const leftSideMirrorGroup = new THREE.Group();
+  const sideHousing = new THREE.Mesh(new THREE.BoxGeometry(0.168, 0.092, 0.014), mirrorFrameMat);
+  sideHousing.position.z = 0.008;
+  const sideGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.154, 0.080), mirrorGlassMat);
+  sideGlass.rotation.y = Math.PI;
+  leftSideMirrorGroup.add(sideHousing, sideGlass);
+  leftSideMirrorGroup.position.set(swCenterLocal.x + 0.60, swCenterLocal.y + 0.032, swCenterLocal.z - 0.09);
+  leftSideMirrorGroup.rotation.set(0.02, -0.32, 0);
+  group.add(leftSideMirrorGroup);
 
   // Backlit 3-dial gauge cluster
   const gaugeCanvas = document.createElement('canvas');
@@ -143,7 +207,10 @@ export function createCockpitInterior() {
     gaugeScreen.position.set(swCenterLocal.x, swCenterLocal.y + 0.055, swCenterLocal.z + 0.21);
     shiftLedGroup.position.set(swCenterLocal.x, swCenterLocal.y + 0.098, swCenterLocal.z + 0.205);
     cabinLight.position.set(swCenterLocal.x - 0.1, swCenterLocal.y + 0.28, swCenterLocal.z - 0.12);
-    shifterBase.position.set(swCenterLocal.x - 0.24, swCenterLocal.y - 0.17, swCenterLocal.z + 0.04);
+    shifterBase.position.set(swCenterLocal.x - 0.29, swCenterLocal.y - 0.22, swCenterLocal.z + 0.14);
+    doorBolster.position.set(swCenterLocal.x + 0.45, swCenterLocal.y - 0.18, swCenterLocal.z + 0.06);
+    topMirrorGroup.position.set(swCenterLocal.x - 0.49, swCenterLocal.y + 0.265, swCenterLocal.z - 0.16);
+    leftSideMirrorGroup.position.set(swCenterLocal.x + 0.60, swCenterLocal.y + 0.032, swCenterLocal.z - 0.09);
 
     // 3D Carbon-Fiber Paddle Shifters (+ right / - left) visibly peeking through upper wheel cutouts
     const paddleCarbonMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.32, metalness: 0.55 });
@@ -170,14 +237,14 @@ export function createCockpitInterior() {
     leftPaddle = buildPaddle(1);
     rightPaddle = buildPaddle(-1);
 
-    // 9:30 (+X) and 2:30 (-X) outer rim grip anchors (right above horizontal spokes!) parented to the wheel.
+    // 9:45 (+X) and 2:15 (-X) outer rim grip anchors — cleanly ABOVE the horizontal spoke button blocks (zero clipping!)
     leftGripTarget = new THREE.Object3D();
     rightGripTarget = new THREE.Object3D();
     const leftWorld = group.localToWorld(
-      new THREE.Vector3(swCenterLocal.x + 0.163, swCenterLocal.y + 0.028, swCenterLocal.z + 0.008),
+      new THREE.Vector3(swCenterLocal.x + 0.172, swCenterLocal.y + 0.048, swCenterLocal.z + 0.008),
     );
     const rightWorld = group.localToWorld(
-      new THREE.Vector3(swCenterLocal.x - 0.163, swCenterLocal.y + 0.028, swCenterLocal.z + 0.008),
+      new THREE.Vector3(swCenterLocal.x - 0.172, swCenterLocal.y + 0.048, swCenterLocal.z + 0.008),
     );
     realSteeringWheel.worldToLocal(leftWorld);
     realSteeringWheel.worldToLocal(rightWorld);
@@ -372,6 +439,7 @@ export function createCockpitInterior() {
   let prevGearStr = null;
   let shiftTimer = 0;
   let shiftDir = 1;
+  let lastMirrorMs = -1000;
   const SHIFT_DURATION = 0.46;
 
   function parseGearNum(g) {
@@ -389,6 +457,9 @@ export function createCockpitInterior() {
     lightSnap = null,
     isCockpit = false,
     isRaining = false,
+    renderer = null,
+    scene = null,
+    carState = null,
     dt = 1 / 60,
   }) {
     const active = Boolean(isCockpit);
@@ -466,6 +537,32 @@ export function createCockpitInterior() {
         rightBlink: Boolean(lightSnap && lightSnap.rightBlink),
         headlightLevel: lightSnap ? lightSnap.headlightLevel : 0,
       });
+    }
+
+    // Real-Time Rearview Mirror Pass (~25 Hz, 256x96 -> shows live track, sky & rivals behind in BOTH mirrors!)
+    if (renderer && scene && carState && nowMs - lastMirrorMs >= 40) {
+      lastMirrorMs = nowMs;
+      const yaw = (carState.heading || 0) + (carState.driftAngle || 0);
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
+      // Position rear camera cleanly behind rear spoiler so car roof/cabin never blocks the view
+      mirrorCam.position.set(
+        carState.x - fx * 3.85,
+        carState.y + 2.08 + (carState.suspensionOffset || 0) * 1.7,
+        carState.z - fz * 3.85,
+      );
+      mirrorCam.lookAt(
+        carState.x - fx * 38,
+        carState.y + 1.55,
+        carState.z - fz * 38,
+      );
+      const prevTarget = renderer.getRenderTarget();
+      const prevShadowAuto = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.setRenderTarget(mirrorRT);
+      renderer.render(scene, mirrorCam);
+      renderer.setRenderTarget(prevTarget);
+      renderer.shadowMap.autoUpdate = prevShadowAuto;
     }
   }
 
