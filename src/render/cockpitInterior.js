@@ -104,12 +104,12 @@ export function createCockpitInterior() {
   doorBolster.position.set(swCenterLocal.x + 0.45, swCenterLocal.y - 0.18, swCenterLocal.z + 0.06);
   group.add(doorBolster);
 
-  // Dark lower passenger-dash backing panel (eliminates bright white sky gap behind right air vent & shifter!)
+  // Dark lower passenger-dash backing panel (strictly on passenger side, 13cm clear of right KM/H gauge dial!)
   const dashBacking = new THREE.Mesh(
-    new THREE.BoxGeometry(0.68, 0.36, 0.05),
+    new THREE.BoxGeometry(0.42, 0.22, 0.05),
     new THREE.MeshStandardMaterial({ color: '#121720', roughness: 0.78, metalness: 0.12 }),
   );
-  dashBacking.position.set(swCenterLocal.x - 0.42, swCenterLocal.y - 0.08, swCenterLocal.z + 0.23);
+  dashBacking.position.set(swCenterLocal.x - 0.50, swCenterLocal.y - 0.14, swCenterLocal.z + 0.23);
   group.add(dashBacking);
 
   // Live Real-Time Rearview Mirror System (1 lightweight 256x96 render target @ 25 Hz -> feeds BOTH top & side mirrors!)
@@ -132,23 +132,28 @@ export function createCockpitInterior() {
 
   // 1. Frameless Top-Center Rearview Mirror (exact sweet spot: inside camera frustum & cleanly in front of GLB bezel!)
   const topMirrorGroup = new THREE.Group();
-  const topMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.305, 0.080, 0.014), mirrorFrameMat);
+  const topMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.082, 0.014), mirrorFrameMat);
   topMirrorHousing.position.z = 0.008;
-  const topMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.292, 0.068), mirrorGlassMat);
+  const topMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.296, 0.070), mirrorGlassMat);
   topMirrorGlass.rotation.y = Math.PI; // faces -Z toward driver
   topMirrorGroup.add(topMirrorHousing, topMirrorGlass);
-  topMirrorGroup.position.set(swCenterLocal.x - 0.49, swCenterLocal.y + 0.258, swCenterLocal.z - 0.172);
+  topMirrorGroup.position.set(swCenterLocal.x - 0.48, swCenterLocal.y + 0.245, swCenterLocal.z - 0.165);
   topMirrorGroup.rotation.set(0.03, 0.16, 0);
   group.add(topMirrorGroup);
 
-  // 2. Left Side-View Mirror Reflective Glass (oval GT glass nested flush inside the visible left mirror housing!)
+  // 2. Left Side-View Mirror Reflective Glass (oval GT glass with dark bezel rim nested cleanly on left mirror!)
   const leftSideMirrorGroup = new THREE.Group();
-  const ovalGlassGeo = new THREE.CircleGeometry(0.072, 24);
+  const ovalBezelGeo = new THREE.CircleGeometry(0.076, 24);
+  ovalBezelGeo.scale(1.22, 0.76, 1);
+  const sideBezel = new THREE.Mesh(ovalBezelGeo, mirrorFrameMat);
+  sideBezel.rotation.y = Math.PI;
+  sideBezel.position.z = 0.004;
+  const ovalGlassGeo = new THREE.CircleGeometry(0.070, 24);
   ovalGlassGeo.scale(1.22, 0.76, 1);
   const sideGlass = new THREE.Mesh(ovalGlassGeo, mirrorGlassMat);
   sideGlass.rotation.y = Math.PI;
-  leftSideMirrorGroup.add(sideGlass);
-  leftSideMirrorGroup.position.set(swCenterLocal.x + 0.57, swCenterLocal.y + 0.042, swCenterLocal.z + 0.035);
+  leftSideMirrorGroup.add(sideBezel, sideGlass);
+  leftSideMirrorGroup.position.set(swCenterLocal.x + 0.58, swCenterLocal.y + 0.048, swCenterLocal.z + 0.025);
   leftSideMirrorGroup.rotation.set(0.02, -0.34, 0);
   group.add(leftSideMirrorGroup);
 
@@ -227,9 +232,9 @@ export function createCockpitInterior() {
     cabinLight.position.set(swCenterLocal.x - 0.1, swCenterLocal.y + 0.28, swCenterLocal.z - 0.12);
     shifterBase.position.set(swCenterLocal.x - 0.29, swCenterLocal.y - 0.22, swCenterLocal.z + 0.14);
     doorBolster.position.set(swCenterLocal.x + 0.45, swCenterLocal.y - 0.18, swCenterLocal.z + 0.06);
-    dashBacking.position.set(swCenterLocal.x - 0.42, swCenterLocal.y - 0.08, swCenterLocal.z + 0.23);
-    topMirrorGroup.position.set(swCenterLocal.x - 0.49, swCenterLocal.y + 0.258, swCenterLocal.z - 0.172);
-    leftSideMirrorGroup.position.set(swCenterLocal.x + 0.57, swCenterLocal.y + 0.042, swCenterLocal.z + 0.035);
+    dashBacking.position.set(swCenterLocal.x - 0.50, swCenterLocal.y - 0.14, swCenterLocal.z + 0.23);
+    topMirrorGroup.position.set(swCenterLocal.x - 0.48, swCenterLocal.y + 0.245, swCenterLocal.z - 0.165);
+    leftSideMirrorGroup.position.set(swCenterLocal.x + 0.58, swCenterLocal.y + 0.048, swCenterLocal.z + 0.025);
 
     // 3D Carbon-Fiber Paddle Shifters (+ right / - left) visibly peeking through upper wheel cutouts
     const paddleCarbonMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.32, metalness: 0.55 });
