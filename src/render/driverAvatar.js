@@ -322,15 +322,17 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
         }
       }
 
-      // 4. Anatomical Thumb Placement: `_wantPalm` points to driver's right (-X) for BOTH hands,
-      // so a negative rotation around `_wantPalm` seats BOTH thumbs symmetrically onto the inner rim bolster!
+      // 4. Anatomical Thumb Placement: mirror-symmetric inner-bolster rest for both Left & Right thumbs!
       const thumbRimWeight = isShifting ? 1 - shiftBlend : 1;
       if (bones.thumb[0] && thumbRimWeight > 0.05) {
         rotateBoneWorld(bones.thumb[0], _wantPalm, -0.58 * thumbRimWeight);
+        if (sideSign < 0) {
+          rotateBoneWorld(bones.thumb[0], _curlAxis, 0.42 * thumbRimWeight);
+        }
       }
       if (bones.thumb[1]) {
         rotateBoneWorld(bones.thumb[1], _wantPalm, -0.24 * thumbRimWeight);
-        rotateBoneWorld(bones.thumb[1], _curlAxis, THUMB_TIP_CURL[0]);
+        rotateBoneWorld(bones.thumb[1], _curlAxis, sideSign < 0 ? 0.36 : THUMB_TIP_CURL[0]);
       }
       if (bones.thumb[2]) {
         rotateBoneWorld(bones.thumb[2], _curlAxis, THUMB_TIP_CURL[1]);
