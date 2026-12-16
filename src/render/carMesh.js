@@ -75,7 +75,7 @@ export function createCarMesh(options = {}) {
         color: primaryColor,
         roughness: 0.13,
         metalness: 0.78,
-        envMapIntensity: 2.15,
+        envMapIntensity: 2.35,
       })
     : new THREE.MeshPhysicalMaterial({
         color: primaryColor,
@@ -1277,6 +1277,54 @@ export function createCarMesh(options = {}) {
             shadowProxy.castShadow = true;
             shadowProxy.receiveShadow = false;
             glbContainer.add(shadowProxy);
+          } else if (isRival && !isMobile) {
+            // P5 Rival Parity: lightweight 12-triangle shadow hull casts real directional sunlight shadows for all 11 friends!
+            const rivalShadowProxy = new THREE.Mesh(
+              new THREE.BoxGeometry(1.84, 0.94, 4.14),
+              new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+            );
+            rivalShadowProxy.position.set(0, 0.68, 0);
+            rivalShadowProxy.castShadow = true;
+            rivalShadowProxy.receiveShadow = false;
+            glbContainer.add(rivalShadowProxy);
+
+            // P5 Rival Parity: solid dark cabin tub + curved GT bucket seats + helmeted friend driver (zero hollow glass!)
+            const rivalCabin = new THREE.Group();
+            rivalCabin.name = 'rival-gt-cabin-parity';
+            const rTubMat = new THREE.MeshStandardMaterial({ color: '#11151d', roughness: 0.82, metalness: 0.1 });
+            const rHelmetMat = new THREE.MeshStandardMaterial({ color: '#181e29', roughness: 0.24, metalness: 0.55 });
+            const rAccentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.42, metalness: 0.25 });
+
+            const rFloor = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.05, 1.24), rTubMat);
+            rFloor.position.set(0, 0.36, 0.04);
+            const rDash = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.24, 0.34), rTubMat);
+            rDash.position.set(0, 0.72, 0.54);
+            const rBulk = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.40, 0.06), rTubMat);
+            rBulk.position.set(0, 0.56, -0.56);
+            rivalCabin.add(rFloor, rDash, rBulk);
+
+            for (const sx of [0.34, -0.34]) {
+              const rSeat = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.32, 6, 10), rTubMat);
+              rSeat.scale.set(1.15, 1.0, 0.36);
+              rSeat.position.set(sx, 0.66, -0.38);
+              rSeat.rotation.x = -0.22;
+              const rStripe = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.28, 4, 8), rAccentMat);
+              rStripe.scale.set(1.0, 1.0, 0.3);
+              rStripe.position.set(sx, 0.66, -0.33);
+              rStripe.rotation.x = -0.22;
+              rivalCabin.add(rSeat, rStripe);
+            }
+
+            // Helmeted rival driver + torso on LHD seat (+0.34)
+            const rTorso = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.22, 6, 8), rTubMat);
+            rTorso.position.set(0.34, 0.68, -0.18);
+            const rHelmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), rHelmetMat);
+            rHelmet.scale.set(0.92, 1.0, 1.08);
+            rHelmet.position.set(0.34, 0.95, -0.17);
+            const rStripeH = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.014, 0.18), rAccentMat);
+            rStripeH.position.set(0.34, 1.07, -0.17);
+            rivalCabin.add(rTorso, rHelmet, rStripeH);
+            glbContainer.add(rivalCabin);
           }
         }
         glbContainer.add(group);
