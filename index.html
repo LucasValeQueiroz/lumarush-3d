@@ -370,8 +370,43 @@
       </div>
 
       <button id="btn-start" class="btn-primary" type="button">🏁 LARGAR AGORA!</button>
-      <button id="btn-open-ranking" class="btn-secondary-online" type="button">🏆 RANKING GLOBAL &amp; FANTASMAS</button>
+      <div class="online-action-row">
+        <button id="btn-open-ranking" class="btn-secondary-online" type="button">🏆 RANKING &amp; FANTASMAS</button>
+        <button id="btn-open-online-room" class="btn-secondary-online" type="button">🌐 SALA ONLINE (P2P)</button>
+      </div>
       <button id="btn-lan-start" class="btn-primary hidden" type="button" style="margin-top:8px;background:linear-gradient(135deg,#0284c7,#10b981);">🚦 LARGAR TODOS NA LAN (3-2-1-JÁ!)</button>
+    </section>
+
+    <!-- Global Cross-Play WebRTC P2P Online Room Modal (O3 — LUMA-XXXX) -->
+    <section id="online-room-overlay" class="overlay-card ranking-modal hidden" aria-live="polite">
+      <div class="ranking-header">
+        <div>
+          <div class="badge-pill">🌐 CROSS-PLAY PC • WEB • ANDROID</div>
+          <h2 class="ranking-title">🚗 Sala Online Global (P2P)</h2>
+        </div>
+        <button id="btn-close-online-room" class="finish-toggle-btn" type="button" title="Fechar sala online">✕</button>
+      </div>
+
+      <div class="pilot-profile-card">
+        <div class="pilot-profile-top">
+          <strong id="online-room-code-label">Sem sala ativa</strong>
+          <span id="online-room-status-pill" class="sync-status-pill">🔴 Desconectado</span>
+        </div>
+        <p class="online-room-hint">Jogue contra amigos em redes diferentes (4G, Wi-Fi ou Fibra) com conexão direta WebRTC sem lag!</p>
+      </div>
+
+      <div class="ranking-ghost-actions">
+        <button id="btn-room-create" class="seg-btn active" type="button">🌐 1. Criar Sala (Host)</button>
+        <button id="btn-room-join" class="seg-btn" type="button">🔗 Entrar com Convite</button>
+      </div>
+
+      <div class="ranking-ghost-actions" style="margin-top:8px;">
+        <button id="btn-room-accept-answer" class="seg-btn" type="button">📥 2. Colar Resposta do Amigo</button>
+        <button id="btn-room-leave" class="seg-btn" type="button">🔌 Encerrar Sala</button>
+      </div>
+
+      <button id="btn-room-launch" class="btn-primary hidden" type="button" style="margin-top:10px;background:linear-gradient(135deg,#0284c7,#10b981);">🚦 LARGAR CORRIDA ONLINE (3-2-1-JÁ!)</button>
+      <div id="online-room-feedback" class="ranking-feedback hidden"></div>
     </section>
 
     <!-- Pilot Profile & Global Verified Leaderboard Modal (O2 Online Ecosystem — 100% Offline-First!) -->
