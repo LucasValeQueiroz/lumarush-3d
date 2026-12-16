@@ -21,3 +21,16 @@ export function computeSpatialChunkIndex(x, z, minX, minZ, maxX, maxZ, gridDivs 
   const gz = Math.min(divs - 1, Math.max(0, Math.floor(((z - minZ) / spanZ) * divs)));
   return gz * divs + gx;
 }
+
+/**
+ * Pure deterministic camera shake amplitude calculator.
+ * In 1st-person COCKPIT mode, strictly clamps shake to <= 2.4 cm so heavy
+ * collisions, jumps, or guardrail smashes NEVER throw the lens through the roof or dash!
+ */
+export function computeCockpitShakeAmplitude(isCockpit, isBoosting = false, wallHitImpact = 0, impactPunch = 0) {
+  const safeWall = Math.max(0, Number(wallHitImpact) || 0);
+  const safePunch = Math.max(0, Number(impactPunch) || 0);
+  const raw = (isBoosting ? 0.07 : 0) + safeWall * 0.26 + safePunch * 0.58;
+  if (!isCockpit) return raw;
+  return Math.min(0.024, raw * 0.045);
+}
