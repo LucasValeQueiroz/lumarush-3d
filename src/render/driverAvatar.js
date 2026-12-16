@@ -18,6 +18,7 @@ import { solveTwoBoneElbow, computeContinuousRimTangent } from '../core/armIk.js
  */
 
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
+const LOWER_BODY_HIDE_RE = /^(Wolf3D_Outfit_Bottom|Wolf3D_Outfit_Footwear|Wolf3D_Legs)/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const FINGER_CURL = [0.82, 1.00, 0.66];
 const THUMB_TIP_CURL = [0.14, 0.18];
@@ -71,10 +72,25 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
   const state = {
     root: null,
     bones: null,
+    headMeshes: [],
+    neckBone: null,
+    headBone: null,
+    headVisible: false,
     rest: new Map(),
     ready: false,
     seated: false,
   };
+
+  function setHeadVisible(visible) {
+    const show = Boolean(visible);
+    state.headVisible = show;
+    for (const m of state.headMeshes) {
+      // Hide tall hair mesh in 3rd-person so hair never pokes through the low GT coupe roofline
+      m.visible = show && !/^Wolf3D_Hair$/i.test(m.name || '');
+    }
+    if (state.neckBone) state.neckBone.scale.setScalar(show ? 0.92 : 0.0001);
+    if (state.headBone) state.headBone.scale.setScalar(show ? 0.84 : 0.0001);
+  }
 
   function boneByName(root, name) {
     return root.getObjectByName(name) || null;
@@ -126,18 +142,23 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     state.root.scale.multiplyScalar(fit);
     state.root.updateMatrixWorld(true);
 
-    // Seat shoulders cleanly behind & slightly below eye line so neck/collar never clip windshield.
+    // Seat shoulders cleanly behind & low in the GT bucket seat so head stays well beneath the coupe roofline.
     const sl = groupLocalPos(Left.arm, new THREE.Vector3());
     const sr = groupLocalPos(Right.arm, new THREE.Vector3());
     const mid = sl.add(sr).multiplyScalar(0.5);
-    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y + 0.04, swCenterLocal.z - 0.48);
+    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.01, swCenterLocal.z - 0.48);
     state.root.position.add(want.sub(mid));
     state.root.updateMatrixWorld(true);
 
-    const neck = boneByName(state.root, 'Neck');
-    const head = boneByName(state.root, 'Head');
-    if (neck) neck.scale.setScalar(0.0001);
-    if (head) head.scale.setScalar(0.0001);
+    // Collapse standing avatar legs so feet/ankles NEVER poke out beneath the GT floor pan!
+    const leftLeg = boneByName(state.root, 'LeftUpLeg');
+    const rightLeg = boneByName(state.root, 'RightUpLeg');
+    if (leftLeg) leftLeg.scale.setScalar(0.0001);
+    if (rightLeg) rightLeg.scale.setScalar(0.0001);
+
+    state.neckBone = boneByName(state.root, 'Neck');
+    state.headBone = boneByName(state.root, 'Head');
+    setHeadVisible(state.headVisible);
 
     const drive = [];
     for (const side of [Left, Right]) {
@@ -161,7 +182,14 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
             obj.frustumCulled = false;
             obj.castShadow = false;
             obj.receiveShadow = true;
-            if (HEAD_MESH_RE.test(obj.name || '')) obj.visible = false;
+            if (LOWER_BODY_HIDE_RE.test(obj.name || '')) {
+              obj.visible = false;
+              return;
+            }
+            if (HEAD_MESH_RE.test(obj.name || '')) {
+              state.headMeshes.push(obj);
+              obj.visible = state.headVisible && !/^Wolf3D_Hair$/i.test(obj.name || '');
+            }
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const m of mats) {
               if (!m) continue;
@@ -349,5 +377,5 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     solveArm('Right', -1, gripRight, wheelObj, shiftBlend, shifterTarget);
   }
 
-  return { load, seat, update, state };
+  return { load, seat, update, setHeadVisible, state };
 }

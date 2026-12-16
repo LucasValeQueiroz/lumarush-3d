@@ -201,3 +201,14 @@ test('PR 104 strips residual rear trunk lettering and mounts original LUMA701 GT
   assert.ok(loaderSrc.includes('function stripRearCenterLettering('), 'gt911ModelLoader must strip residual rear lettering');
   assert.ok(loaderSrc.includes('L U M A 7 0 1'), 'gt911ModelLoader must render original LUMA701 rear badge');
 });
+
+test('PR 106 unifies exterior & interior: smoked transparent cabin glass and 3rd-person visible driver head toggle', () => {
+  const loaderSrc = fs.readFileSync(new URL('../src/render/gt911ModelLoader.js', import.meta.url), 'utf8');
+  assert.ok(loaderSrc.includes('clonedMat.transparent = true;'), 'side/rear cabin glass must be semi-transparent');
+
+  const avatarSrc = fs.readFileSync(new URL('../src/render/driverAvatar.js', import.meta.url), 'utf8');
+  assert.ok(avatarSrc.includes('function setHeadVisible('), 'driverAvatar must support toggling head visibility between 3P and 1P');
+
+  const cockpitSrc = fs.readFileSync(new URL('../src/render/cockpitInterior.js', import.meta.url), 'utf8');
+  assert.ok(cockpitSrc.includes('driver.setHeadVisible?.(!active)'), 'cockpitInterior must show driver head in 3rd-person and hide in 1st-person');
+});

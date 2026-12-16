@@ -966,12 +966,11 @@ export function createCarMesh(options = {}) {
     cockpitViewActive = Boolean(active);
     const interior = cockpitViewActive ? ensureCockpitInterior() : cockpitInterior;
     if (interior) {
-      // Show high-detail cockpit & driver arms exclusively in 1st-person Cockpit view
-      // so the Luma701 exterior body stays 100% spotless with ZERO fender/hood clipping!
-      interior.group.visible = cockpitViewActive;
+      // Unified exterior+interior car: keep interior & driver seated inside the car in all cameras!
+      interior.group.visible = true;
     }
     for (const wm of glbWindshieldMeshes) {
-      // Hide opaque Pixar eyes windshield while inside 1st-person Cockpit so driver has crystal-clear forward vision!
+      // Hide opaque Pixar eyes windshield ONLY while inside 1st-person Cockpit so driver has crystal-clear forward vision!
       wm.visible = !cockpitViewActive;
     }
   }

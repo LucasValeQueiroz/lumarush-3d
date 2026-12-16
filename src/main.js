@@ -1370,21 +1370,19 @@ function renderLoop(now) {
       if (split && cameraChaseP2) cameraChaseP2?.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       const isCockpitCountdown = cameraChase.getMode() === 'COCKPIT' && !photoModeActive;
       carMesh.setCockpitView?.(isCockpitCountdown);
-      if (isCockpitCountdown) {
-        carMesh.updateCockpit?.({
-          steerAngle: carState.steerAngle || 0,
-          kmh: 0,
-          rpm: 0.14 + (carState.launchRevCharge || 0) * 0.64,
-          gear: '1',
-          boostPct: 0,
-          lightSnap: null,
-          isRaining: settings.weather === 'rain',
-          renderer,
-          scene,
-          carState,
-          dt: frameDt,
-        });
-      }
+      carMesh.updateCockpit?.({
+        steerAngle: carState.steerAngle || 0,
+        kmh: 0,
+        rpm: 0.14 + (carState.launchRevCharge || 0) * 0.64,
+        gear: '1',
+        boostPct: 0,
+        lightSnap: null,
+        isRaining: settings.weather === 'rain',
+        renderer,
+        scene,
+        carState,
+        dt: frameDt,
+      });
       audio.update({
         speed: 0,
         maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
@@ -1874,6 +1872,8 @@ function renderLoop(now) {
     audio.update({ active: false });
   } else {
     carMesh.syncFromState(carState, true);
+    carMesh.setCockpitView?.(false);
+    carMesh.updateCockpit?.({ steerAngle: 0, kmh: 0, rpm: 0.14, gear: '1', isCockpit: false, dt: frameDt });
     updateWorld(frameDt, carState.x, carState.z);
     if (storyBriefingActive) {
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
