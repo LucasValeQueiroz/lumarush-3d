@@ -26,3 +26,10 @@ test('gt911ModelLoader mounts flush LUMA701 GT-RS rear emblem and anchored swan-
   assert.match(code, /rearBadgeMesh\.position\.set\(0,\s*0\.742,\s*-2\.012\)/);
   assert.match(code, /luma701-gt-rs-spoiler/);
 });
+
+test('carMesh gives desktop rival cars solid cabin parity, helmeted driver, and real shadow hull', () => {
+  const code = fs.readFileSync(path.join(ROOT, 'src/render/carMesh.js'), 'utf8');
+  assert.match(code, /rival-gt-cabin-parity/);
+  assert.match(code, /rivalShadowProxy/);
+  assert.match(code, /envMapIntensity:\s*2\.35/);
+});
