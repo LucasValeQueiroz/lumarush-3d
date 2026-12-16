@@ -194,8 +194,8 @@ export function createCockpitInterior() {
   binnacleHoodGroup.position.set(0.35, 0.835, 0.565);
   group.add(binnacleHoodGroup);
 
-  // Live Real-Time Rearview Mirror System (1 lightweight 256x96 render target @ 25 Hz -> feeds BOTH top & side mirrors!)
-  const mirrorRT = new THREE.WebGLRenderTarget(256, 96, {
+  // Live Real-Time Rearview Mirror System (crisp 512x192 HDR-clean render target @ 25 Hz -> feeds center + left/right mirrors!)
+  const mirrorRT = new THREE.WebGLRenderTarget(512, 192, {
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
     format: THREE.RGBAFormat,
@@ -205,39 +205,67 @@ export function createCockpitInterior() {
   mirrorRT.texture.colorSpace = THREE.SRGBColorSpace;
   // rotation.y = Math.PI on the mirror glass already maps left/right cleanly as a real mirror (no double-flip!)
 
-  const mirrorCam = new THREE.PerspectiveCamera(58, 256 / 96, 0.5, 420);
+  const mirrorCam = new THREE.PerspectiveCamera(54, 512 / 192, 0.5, 480);
   const mirrorGlassMat = new THREE.MeshBasicMaterial({
     map: mirrorRT.texture,
-    color: '#dce8f5', // subtle auto-dimming GT mirror tint
+    color: '#eef5fc', // crisp GT auto-dimming anti-glare mirror tint
   });
-  const mirrorFrameMat = new THREE.MeshStandardMaterial({ color: '#11161f', roughness: 0.38, metalness: 0.45 });
+  const mirrorFrameMat = new THREE.MeshStandardMaterial({ color: '#10151e', roughness: 0.34, metalness: 0.52 });
 
-  // 1. Frameless Top-Center Rearview Mirror (exact sweet spot: inside camera frustum & cleanly in front of GLB bezel!)
+  function makeCroppedOvalGeo(radius, scaleX, scaleY, uMin, uMax, vMin = 0.08, vMax = 0.92) {
+    const geo = new THREE.CircleGeometry(radius, 28);
+    geo.scale(scaleX, scaleY, 1);
+    const uv = geo.attributes.uv;
+    if (uv) {
+      for (let i = 0; i < uv.count; i++) {
+        const u = uv.getX(i);
+        const v = uv.getY(i);
+        uv.setXY(i, uMin + u * (uMax - uMin), vMin + v * (vMax - vMin));
+      }
+      uv.needsUpdate = true;
+    }
+    return geo;
+  }
+
+  // 1. Frameless Top-Center Rearview Mirror with sculpted ceiling mounting stalk (unobstructed in upper windshield!)
   const topMirrorGroup = new THREE.Group();
-  const topMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.082, 0.014), mirrorFrameMat);
-  topMirrorHousing.position.z = 0.008;
-  const topMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.296, 0.070), mirrorGlassMat);
+  const topMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.295, 0.088, 0.016), mirrorFrameMat);
+  topMirrorHousing.position.z = 0.010;
+  const topMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.280, 0.076), mirrorGlassMat);
   topMirrorGlass.rotation.y = Math.PI; // faces -Z toward driver
-  topMirrorGroup.add(topMirrorHousing, topMirrorGlass);
-  topMirrorGroup.position.set(swCenterLocal.x - 0.48, swCenterLocal.y + 0.245, swCenterLocal.z - 0.165);
-  topMirrorGroup.rotation.set(0.03, 0.16, 0);
+  const topMirrorStalk = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.013, 0.095, 8), mirrorFrameMat);
+  topMirrorStalk.position.set(0, 0.075, 0.014);
+  topMirrorStalk.rotation.x = 0.25;
+  topMirrorGroup.add(topMirrorHousing, topMirrorGlass, topMirrorStalk);
+  topMirrorGroup.position.set(swCenterLocal.x - 0.34, swCenterLocal.y + 0.185, swCenterLocal.z - 0.12);
+  topMirrorGroup.rotation.set(0.02, 0.18, 0);
   group.add(topMirrorGroup);
 
-  // 2. Left Side-View Mirror Reflective Glass (oval GT glass with dark bezel rim nested cleanly on left mirror!)
+  // 2. Left Side-View Mirror (cropped left-lane reflection UVs u=0.54..0.98, nested flush on exterior silver mirror face!)
   const leftSideMirrorGroup = new THREE.Group();
-  const ovalBezelGeo = new THREE.CircleGeometry(0.076, 24);
-  ovalBezelGeo.scale(1.22, 0.76, 1);
-  const sideBezel = new THREE.Mesh(ovalBezelGeo, mirrorFrameMat);
-  sideBezel.rotation.y = Math.PI;
-  sideBezel.position.z = 0.004;
-  const ovalGlassGeo = new THREE.CircleGeometry(0.070, 24);
-  ovalGlassGeo.scale(1.22, 0.76, 1);
-  const sideGlass = new THREE.Mesh(ovalGlassGeo, mirrorGlassMat);
-  sideGlass.rotation.y = Math.PI;
-  leftSideMirrorGroup.add(sideBezel, sideGlass);
-  leftSideMirrorGroup.position.set(swCenterLocal.x + 0.58, swCenterLocal.y + 0.048, swCenterLocal.z + 0.025);
-  leftSideMirrorGroup.rotation.set(0.02, -0.34, 0);
+  const leftBezelGeo = new THREE.CircleGeometry(0.074, 28);
+  leftBezelGeo.scale(1.24, 0.74, 1);
+  const leftBezel = new THREE.Mesh(leftBezelGeo, mirrorFrameMat);
+  leftBezel.rotation.y = Math.PI;
+  leftBezel.position.z = 0.004;
+  const leftGlass = new THREE.Mesh(makeCroppedOvalGeo(0.068, 1.24, 0.74, 0.54, 0.98), mirrorGlassMat);
+  leftGlass.rotation.y = Math.PI;
+  leftSideMirrorGroup.add(leftBezel, leftGlass);
+  leftSideMirrorGroup.position.set(swCenterLocal.x + 0.62, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
+  leftSideMirrorGroup.rotation.set(0.01, -0.34, 0);
   group.add(leftSideMirrorGroup);
+
+  // 3. Right Side-View Mirror (cropped right-lane reflection UVs u=0.02..0.46, visible on passenger side!)
+  const rightSideMirrorGroup = new THREE.Group();
+  const rightBezel = new THREE.Mesh(leftBezelGeo, mirrorFrameMat);
+  rightBezel.rotation.y = Math.PI;
+  rightBezel.position.z = 0.004;
+  const rightGlass = new THREE.Mesh(makeCroppedOvalGeo(0.068, 1.24, 0.74, 0.02, 0.46), mirrorGlassMat);
+  rightGlass.rotation.y = Math.PI;
+  rightSideMirrorGroup.add(rightBezel, rightGlass);
+  rightSideMirrorGroup.position.set(swCenterLocal.x - 1.26, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
+  rightSideMirrorGroup.rotation.set(0.01, 0.40, 0);
+  group.add(rightSideMirrorGroup);
 
   // Backlit 3-dial gauge cluster
   const gaugeCanvas = document.createElement('canvas');
@@ -318,8 +346,9 @@ export function createCockpitInterior() {
     doorBolster.position.set(swCenterLocal.x + 0.45, swCenterLocal.y - 0.18, swCenterLocal.z + 0.06);
     dashBacking.position.set(swCenterLocal.x - 0.50, swCenterLocal.y - 0.14, swCenterLocal.z + 0.23);
     clusterShroud.position.set(swCenterLocal.x - 0.08, swCenterLocal.y - 0.12, swCenterLocal.z + 0.22);
-    topMirrorGroup.position.set(swCenterLocal.x - 0.48, swCenterLocal.y + 0.245, swCenterLocal.z - 0.165);
-    leftSideMirrorGroup.position.set(swCenterLocal.x + 0.58, swCenterLocal.y + 0.048, swCenterLocal.z + 0.025);
+    topMirrorGroup.position.set(swCenterLocal.x - 0.34, swCenterLocal.y + 0.185, swCenterLocal.z - 0.12);
+    leftSideMirrorGroup.position.set(swCenterLocal.x + 0.62, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
+    rightSideMirrorGroup.position.set(swCenterLocal.x - 1.26, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
 
     // 3D Carbon-Fiber Paddle Shifters (+ right / - left) visibly peeking through upper wheel cutouts
     const paddleCarbonMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.32, metalness: 0.55 });
@@ -385,7 +414,44 @@ export function createCockpitInterior() {
         interiorRoot.rotation.y = Math.PI;
         interiorRoot.scale.setScalar(0.96);
         interiorRoot.position.set(0, -0.02, 0.04);
-        interiorRoot.updateMatrixWorld(true);
+        group.add(interiorRoot);
+        group.updateMatrixWorld(true);
+        const stripRootInv = group.matrixWorld.clone().invert();
+        const vA = new THREE.Vector3();
+        const vB = new THREE.Vector3();
+        const vC = new THREE.Vector3();
+
+        function stripStaticRearviewMirror(mesh) {
+          const geo = mesh.geometry;
+          const pos = geo?.attributes?.position;
+          if (!pos) return;
+          mesh.updateMatrixWorld(true);
+          const toCabin = new THREE.Matrix4().multiplyMatrices(stripRootInv, mesh.matrixWorld);
+          const srcIdx = geo.index ? geo.index.array : null;
+          const triCount = srcIdx ? Math.floor(srcIdx.length / 3) : Math.floor(pos.count / 3);
+          const kept = [];
+          for (let t = 0; t < triCount; t++) {
+            const i0 = srcIdx ? srcIdx[t * 3] : t * 3;
+            const i1 = srcIdx ? srcIdx[t * 3 + 1] : t * 3 + 1;
+            const i2 = srcIdx ? srcIdx[t * 3 + 2] : t * 3 + 2;
+            vA.fromBufferAttribute(pos, i0).applyMatrix4(toCabin);
+            vB.fromBufferAttribute(pos, i1).applyMatrix4(toCabin);
+            vC.fromBufferAttribute(pos, i2).applyMatrix4(toCabin);
+            const cx = (vA.x + vB.x + vC.x) / 3;
+            const cy = (vA.y + vB.y + vC.y) / 3;
+            const cz = (vA.z + vB.z + vC.z) / 3;
+            // Remove static grey GLB center rearview mirror housing & protruding ball-joint arm
+            if (cx > -0.35 && cx < 0.25 && cy > 0.90 && cy < 1.18 && cz > 0.02 && cz < 0.62) {
+              continue;
+            }
+            kept.push(i0, i1, i2);
+          }
+          if (kept.length !== triCount * 3) {
+            const cloned = geo.clone();
+            cloned.setIndex(kept);
+            mesh.geometry = cloned;
+          }
+        }
 
         interiorRoot.traverse((obj) => {
           const name = obj.name || '';
@@ -415,6 +481,9 @@ export function createCockpitInterior() {
             p = p.parent;
           }
           if (!isWheelPart) {
+            if (/interior_dark|plastic_gray|trim|glass|chrome|metal/i.test(name)) {
+              stripStaticRearviewMirror(obj);
+            }
             exteriorClipShellMeshes.push(obj);
             obj.visible = false;
           }
@@ -463,7 +532,6 @@ export function createCockpitInterior() {
           }
         });
 
-        group.add(interiorRoot);
         mountWheelAnchors();
         interiorLoaded = true;
         checkReady();
@@ -635,6 +703,7 @@ export function createCockpitInterior() {
     binnacleHoodGroup.visible = active;
     topMirrorGroup.visible = active;
     leftSideMirrorGroup.visible = active;
+    rightSideMirrorGroup.visible = active;
     shiftLedGroup.visible = active;
     gaugeScreen.visible = active;
     cabinLight.intensity = active ? 2.5 : 0.85;
