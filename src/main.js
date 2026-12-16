@@ -61,6 +61,11 @@ import {
   savePilotProfile,
   submitVerifiedLap,
 } from './core/onlineLeaderboard.js';
+import {
+  getDailyChallenge,
+  getUnlockedLiveries,
+  recordDailyChallengeResult,
+} from './core/dailyChallenge.js';
 import { createCameraChase } from './render/cameraChase.js';
 import { createCarEffects } from './render/fx.js';
 import { createCarAudioEngine, computeGearAndRpm } from './audio/carAudioEngine.js';
@@ -354,6 +359,13 @@ const pilotCardXp = document.getElementById('pilot-card-xp');
 const pilotCardRaces = document.getElementById('pilot-card-races');
 const btnExportGhost = document.getElementById('btn-export-ghost');
 const btnImportGhost = document.getElementById('btn-import-ghost');
+const dailyChallengeTitle = document.getElementById('daily-challenge-title');
+const dailyChallengeMedal = document.getElementById('daily-challenge-medal');
+const dailyChallengeTargets = document.getElementById('daily-challenge-targets');
+const btnRunDaily = document.getElementById('btn-run-daily');
+const unlockLiveriesList = document.getElementById('unlock-liveries-list');
+let activeDailyChallenge = getDailyChallenge();
+let equippedSpecialLivery = null;
 
 function showRankingFeedback(msg) {
   if (!rankingFeedback) return;
@@ -378,6 +390,59 @@ function renderRankingModal() {
   }
   if (rankingSyncPill) {
     rankingSyncPill.textContent = cloudSync.isConfigured ? '🌐 Cloud Sincronizado' : '📡 Modo Offline-First';
+  }
+
+  // Render Today's Deterministic Daily Challenge card (O4)
+  activeDailyChallenge = getDailyChallenge();
+  if (dailyChallengeTitle) {
+    dailyChallengeTitle.textContent = `⚡ ${activeDailyChallenge.title} (${activeDailyChallenge.weatherLabel})`;
+  }
+  if (dailyChallengeTargets) {
+    dailyChallengeTargets.textContent = `🥇 ${formatGhostTime(activeDailyChallenge.goldMs)} • 🥈 ${formatGhostTime(activeDailyChallenge.silverMs)} • 🥉 ${formatGhostTime(activeDailyChallenge.bronzeMs)}`;
+  }
+  if (dailyChallengeMedal) {
+    const earned = pilotProfile.dailyMedals?.[activeDailyChallenge.dateKey];
+    const badgeMap = { gold: '🥇 Ouro Conquistado!', silver: '🥈 Prata Conquistada!', bronze: '🥉 Bronze Conquistado!' };
+    dailyChallengeMedal.textContent = badgeMap[earned] || '🎯 Sem medalha hoje';
+  }
+
+  // Render Unlockable Exclusive Luma701 GT-RS Liveries (O4)
+  if (unlockLiveriesList) {
+    const liveries = getUnlockedLiveries(pilotProfile);
+    unlockLiveriesList.innerHTML = '';
+    for (const liv of liveries) {
+      const card = document.createElement('div');
+      card.className = 'livery-card';
+      const swatch = document.createElement('div');
+      swatch.className = 'livery-swatch';
+      swatch.style.background = `linear-gradient(120deg, ${liv.primaryColor} 65%, ${liv.accentColor} 100%)`;
+      const nameEl = document.createElement('div');
+      nameEl.style.fontWeight = '800';
+      nameEl.textContent = liv.name;
+      card.append(swatch, nameEl);
+
+      if (liv.unlocked) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isEquipped = equippedSpecialLivery?.id === liv.id;
+        btn.className = `btn-ghost-challenge${isEquipped ? ' active-ghost' : ''}`;
+        btn.style.marginTop = '5px';
+        btn.textContent = isEquipped ? '✅ Equipada' : '✨ Equipar';
+        btn.addEventListener('click', () => {
+          equippedSpecialLivery = liv;
+          carMesh.setColors(liv.primaryColor, liv.accentColor);
+          showRankingFeedback(`🎨 Pintura exclusiva "${liv.name}" aplicada no seu Luma701 GT-RS!`);
+          renderRankingModal();
+        });
+        card.appendChild(btn);
+      } else {
+        const hint = document.createElement('div');
+        hint.className = 'livery-hint';
+        hint.textContent = `🔒 ${liv.unlockHint}`;
+        card.appendChild(hint);
+      }
+      unlockLiveriesList.appendChild(card);
+    }
   }
 
   document.querySelectorAll('#ranking-weather-tabs .seg-btn').forEach((btn) => {
@@ -1340,6 +1405,13 @@ btnStart.addEventListener('click', () => {
 btnLanStart?.addEventListener('click', () => {
   lanClient.requestLanRaceStart();
 });
+btnRunDaily?.addEventListener('click', () => {
+  activeDailyChallenge = getDailyChallenge();
+  settings = saveSettings({ ...settings, weather: activeDailyChallenge.weather, players: 1 });
+  syncSettingsUI();
+  rankingOverlay?.classList.add('hidden');
+  startNewRace(false);
+});
 btnRestart.addEventListener('click', () => startNewRace(false));
 btnFinishToggle?.addEventListener('click', () => {
   const collapsed = finishOverlay.classList.toggle('collapsed');
@@ -1781,6 +1853,17 @@ function renderLoop(now) {
           const lapGhost = ghostRecorder.finalize(latestLapSec);
           const saveRes = saveBestGhost(lapGhost);
           const boardRes = submitVerifiedLap(lapGhost, { pilotId: pilotProfile.pilotId, source: 'local' });
+          // Check Today's Daily Challenge medal upgrade when weather matches (O4)
+          if (settings.weather === activeDailyChallenge.weather) {
+            const dailyRes = recordDailyChallengeResult(pilotProfile, activeDailyChallenge, lapGhost.lapTimeMs);
+            if (dailyRes.upgraded) {
+              pilotProfile = savePilotProfile(dailyRes.profile);
+              const medalIcon = dailyRes.medal === 'gold' ? '🥇 OURO' : dailyRes.medal === 'silver' ? '🥈 PRATA' : '🥉 BRONZE';
+              takedownBanner.textContent = `⚡ DESAFIO DIÁRIO: ${medalIcon}! (+${dailyRes.bonusXp} XP)`;
+              takedownBanner.classList.remove('hidden');
+              takedownBannerTimer = 2.6;
+            }
+          }
           if (saveRes.saved && saveRes.isNewRecord) {
             raceScoredRecord = true;
             if (!selectedChallengeGhost) activeGhost = lapGhost;
