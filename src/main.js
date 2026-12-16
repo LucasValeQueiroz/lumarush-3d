@@ -50,6 +50,17 @@ import {
   saveBestGhost,
   formatGhostTime,
 } from './core/ghostReplay.js';
+import {
+  awardRaceXp,
+  computeLevelFromXp,
+  createCloudLeaderboardSync,
+  decodeGhostShareCode,
+  encodeGhostShareCode,
+  getLeaderboardEntries,
+  loadPilotProfile,
+  savePilotProfile,
+  submitVerifiedLap,
+} from './core/onlineLeaderboard.js';
 import { createCameraChase } from './render/cameraChase.js';
 import { createCarEffects } from './render/fx.js';
 import { createCarAudioEngine, computeGearAndRpm } from './audio/carAudioEngine.js';
@@ -318,11 +329,148 @@ const carMesh = createCarMesh({
 });
 scene.add(carMesh.root);
 
-// Translucent Holographic Ghost Car for Personal Best & Online Challenge Laps (O1)
+// Translucent Holographic Ghost Car for Personal Best & Online Challenge Laps (O1/O2)
 const ghostCar = createGhostCarRenderer(scene);
 let activeGhost = null;
+let selectedChallengeGhost = null;
 let ghostRecorder = null;
 let prevCompletedLaps = 0;
+let raceScoredRecord = false;
+let pilotProfile = loadPilotProfile(undefined, settings.playerName || 'Piloto');
+const cloudSync = createCloudLeaderboardSync(window.LUMARUSH_CLOUD_CONFIG || null);
+let rankingWeatherFilter = settings.weather || 'sunny';
+
+const btnOpenRanking = document.getElementById('btn-open-ranking');
+const btnCloseRanking = document.getElementById('btn-close-ranking');
+const rankingOverlay = document.getElementById('ranking-overlay');
+const rankingTableBody = document.getElementById('ranking-table-body');
+const rankingSyncPill = document.getElementById('ranking-sync-pill');
+const rankingFeedback = document.getElementById('ranking-feedback');
+const pilotCardName = document.getElementById('pilot-card-name');
+const pilotCardLevel = document.getElementById('pilot-card-level');
+const pilotXpFill = document.getElementById('pilot-xp-fill');
+const pilotCardXp = document.getElementById('pilot-card-xp');
+const pilotCardRaces = document.getElementById('pilot-card-races');
+const btnExportGhost = document.getElementById('btn-export-ghost');
+const btnImportGhost = document.getElementById('btn-import-ghost');
+
+function showRankingFeedback(msg) {
+  if (!rankingFeedback) return;
+  rankingFeedback.textContent = msg;
+  rankingFeedback.classList.remove('hidden');
+}
+
+function renderRankingModal() {
+  if (!rankingOverlay || !rankingTableBody) return;
+  const activeName = sanitizePilotName(settings.playerName || pilotProfile.pilotName);
+  pilotProfile.pilotName = activeName;
+  const lvl = computeLevelFromXp(pilotProfile.xp);
+  if (pilotCardName) pilotCardName.textContent = activeName;
+  if (pilotCardLevel) pilotCardLevel.textContent = `Nv. ${lvl.level}`;
+  if (pilotXpFill) {
+    const pct = Math.min(100, Math.round((lvl.currentXp / Math.max(1, lvl.nextLevelXp)) * 100));
+    pilotXpFill.style.width = `${pct}%`;
+  }
+  if (pilotCardXp) pilotCardXp.textContent = `${lvl.currentXp} / ${lvl.nextLevelXp} XP (Total: ${lvl.totalXp})`;
+  if (pilotCardRaces) {
+    pilotCardRaces.textContent = `${pilotProfile.racesCompleted} corridas • ${pilotProfile.wins} vitórias`;
+  }
+  if (rankingSyncPill) {
+    rankingSyncPill.textContent = cloudSync.isConfigured ? '🌐 Cloud Sincronizado' : '📡 Modo Offline-First';
+  }
+
+  document.querySelectorAll('#ranking-weather-tabs .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.rankWeather === rankingWeatherFilter);
+  });
+
+  const entries = getLeaderboardEntries(track.id, rankingWeatherFilter);
+  rankingTableBody.innerHTML = '';
+  entries.forEach((entry, idx) => {
+    const tr = document.createElement('tr');
+    if (entry.pilotId === pilotProfile.pilotId) tr.className = 'ranking-row-self';
+    const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}º`;
+    const isSelected = Boolean(selectedChallengeGhost && entry.ghost && selectedChallengeGhost.checksum === entry.ghost.checksum);
+    const tdRank = document.createElement('td');
+    tdRank.textContent = medal;
+    const tdName = document.createElement('td');
+    tdName.textContent = entry.pilotName;
+    const tdTime = document.createElement('td');
+    tdTime.textContent = formatGhostTime(entry.lapTimeMs);
+    const tdSpeed = document.createElement('td');
+    tdSpeed.textContent = entry.peakKmh ? `${entry.peakKmh} km/h` : '—';
+    const tdAct = document.createElement('td');
+    if (entry.ghost) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `btn-ghost-challenge${isSelected ? ' active-ghost' : ''}`;
+      b.textContent = isSelected ? '✅ Ativo' : '👻 Desafiar';
+      b.addEventListener('click', () => {
+        selectedChallengeGhost = entry.ghost;
+        showRankingFeedback(`👻 Fantasma de ${entry.pilotName} (${formatGhostTime(entry.lapTimeMs)}) armado para a próxima corrida!`);
+        renderRankingModal();
+      });
+      tdAct.appendChild(b);
+    } else {
+      tdAct.textContent = '—';
+    }
+    tr.append(tdRank, tdName, tdTime, tdSpeed, tdAct);
+    rankingTableBody.appendChild(tr);
+  });
+}
+
+btnOpenRanking?.addEventListener('click', () => {
+  rankingWeatherFilter = settings.weather || 'sunny';
+  rankingFeedback?.classList.add('hidden');
+  renderRankingModal();
+  startOverlay.classList.add('hidden');
+  rankingOverlay?.classList.remove('hidden');
+});
+
+btnCloseRanking?.addEventListener('click', () => {
+  rankingOverlay?.classList.add('hidden');
+  if (!raceActive) startOverlay.classList.remove('hidden');
+});
+
+document.querySelectorAll('#ranking-weather-tabs .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    rankingWeatherFilter = btn.dataset.rankWeather || 'sunny';
+    renderRankingModal();
+  });
+});
+
+btnExportGhost?.addEventListener('click', async () => {
+  const best = loadBestGhost(track.id, rankingWeatherFilter);
+  if (!best) {
+    showRankingFeedback('Complete 1 volta limpa neste clima para gerar seu Fantasma compartilhável!');
+    return;
+  }
+  const code = encodeGhostShareCode(best);
+  if (!code) return;
+  try {
+    await navigator.clipboard?.writeText(code);
+    showRankingFeedback(`✅ Código do seu Fantasma (${formatGhostTime(best.lapTimeMs)}) copiado! Envie no WhatsApp/Discord.`);
+  } catch {
+    window.prompt('Copie o código do seu Fantasma (LUMA1):', code);
+  }
+});
+
+btnImportGhost?.addEventListener('click', () => {
+  const raw = window.prompt('Cole o código LUMA1:... do Fantasma de um amigo:');
+  if (!raw) return;
+  const res = decodeGhostShareCode(raw);
+  if (!res.valid || !res.ghost) {
+    showRankingFeedback(`⚠️ Código inválido ou rejeitado pelo anti-cheat (${res.reason}).`);
+    return;
+  }
+  submitVerifiedLap(res.ghost, {
+    pilotId: `friend-${(res.ghost.pilotName || 'amigo').toLowerCase().replace(/[^a-z0-9]/g, '')}`,
+    source: 'friend',
+  });
+  selectedChallengeGhost = res.ghost;
+  rankingWeatherFilter = res.ghost.weather || rankingWeatherFilter;
+  renderRankingModal();
+  showRankingFeedback(`👻 Fantasma de ${res.ghost.pilotName} (${formatGhostTime(res.ghost.lapTimeMs)}) importado e armado!`);
+});
 
 // Player 2 sculpted coupe (Desktop 2-Player Split-Screen only — skipped on mobile to save GPU/VRAM!)
 const carMeshP2 = isMobilePlatform
@@ -975,8 +1123,12 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   carMeshP2?.syncFromState(carStateP2, split);
   bots.forEach((b, i) => botMeshes[i].syncFromState(b, true));
 
-  // Load Personal Best Ghost Lap for this circuit & weather + arm deterministic 10 Hz recorder
-  activeGhost = loadBestGhost(track.id, settings.weather);
+  // Load selected Challenge Ghost (friend/ranking) or Personal Best Ghost + arm 10 Hz recorder
+  const personalBest = loadBestGhost(track.id, settings.weather);
+  activeGhost =
+    selectedChallengeGhost && selectedChallengeGhost.weather === settings.weather
+      ? selectedChallengeGhost
+      : personalBest;
   ghostRecorder = createGhostRecorder({
     trackId: track.id,
     weather: settings.weather,
@@ -984,6 +1136,7 @@ function startNewRace(fullIntro = true, gridOverride = null) {
     carPreset: settings.carPreset,
   });
   prevCompletedLaps = 0;
+  raceScoredRecord = false;
   ghostCar.update(null, null, false);
 
   cameraChase.setMode('CHASE');
@@ -1499,11 +1652,17 @@ function renderLoop(now) {
         if (ghostRecorder) {
           const lapGhost = ghostRecorder.finalize(latestLapSec);
           const saveRes = saveBestGhost(lapGhost);
+          const boardRes = submitVerifiedLap(lapGhost, { pilotId: pilotProfile.pilotId, source: 'local' });
           if (saveRes.saved && saveRes.isNewRecord) {
-            activeGhost = lapGhost;
-            takedownBanner.textContent = `👻 NOVO RECORDE! ${formatGhostTime(lapGhost.lapTimeMs)} • Fantasma salvo!`;
+            raceScoredRecord = true;
+            if (!selectedChallengeGhost) activeGhost = lapGhost;
+            pilotProfile.bestLaps[`${track.id}:${settings.weather}`] = lapGhost.lapTimeMs;
+            pilotProfile = savePilotProfile(pilotProfile);
+            cloudSync.uploadLap(lapGhost, pilotProfile.pilotId).catch(() => {});
+            const rankTag = boardRes.rank ? ` • #${boardRes.rank} no Ranking!` : '';
+            takedownBanner.textContent = `👻 NOVO RECORDE! ${formatGhostTime(lapGhost.lapTimeMs)}${rankTag}`;
             takedownBanner.classList.remove('hidden');
-            takedownBannerTimer = 2.2;
+            takedownBannerTimer = 2.4;
           }
           ghostRecorder.reset();
         }
@@ -1906,6 +2065,13 @@ function renderLoop(now) {
 
       if (!postFinishMode && (carState.finished || (split && carStateP2.finished))) {
         postFinishMode = true;
+        // Award Pilot Profile XP & progression cleanly on race finish (O2)
+        const xpAward = awardRaceXp(pilotProfile, {
+          rank: playerRank,
+          totalRacers,
+          isNewRecord: raceScoredRecord,
+        });
+        pilotProfile = savePilotProfile(xpAward.profile);
         notifyAndroidGameState('menu');
         finishBoardAccum = 0;
         audio.playVictoryFanfare();
