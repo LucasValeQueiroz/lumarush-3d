@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CHECKPOINT_FLASH_DURATION,
+  computeCheckpointPierHeight,
+  computeCheckpointPulse,
+  computeFlagWindDisplacement,
+} from '../src/core/checkpointFx.js';
+import { createTrack, sampleTrackAt, SUNNY_VALLEY_TRACK } from '../src/core/track.js';
+import { createCarState, stepCarPhysics } from '../src/core/physics.js';
+
+test('computeCheckpointPierHeight anchors elevated alpine checkpoints deep into the meadow floor', () => {
+  const elevatedPier = computeCheckpointPierHeight(10.94, -0.35);
+  assert.ok(elevatedPier >= 11.29, `expected pier >= 11.29m for 10.94m road, got ${elevatedPier}`);
+
+  const flatPier = computeCheckpointPierHeight(0, -0.35);
+  assert.ok(flatPier >= 0.6, `expected minimum 0.6m embed on flat road, got ${flatPier}`);
+});
+
+test('computeCheckpointPulse boosts LED & beacon intensity during crossing flash and decays cleanly', () => {
+  const idle = computeCheckpointPulse(1.2, 0, 0);
+  assert.equal(idle.isFlashing, false);
+  assert.equal(idle.flashMix, 0);
+  assert.ok(idle.ledIntensity >= 1.8 && idle.ledIntensity <= 3.2);
+  assert.ok(idle.beaconIntensity >= 1.6 && idle.beaconIntensity <= 3.4);
+
+  const flashing = computeCheckpointPulse(1.2, 0, CHECKPOINT_FLASH_DURATION);
+  assert.equal(flashing.isFlashing, true);
+  assert.equal(flashing.flashMix, 1);
+  assert.ok(flashing.ledIntensity > idle.ledIntensity + 2.0);
+  assert.ok(flashing.beaconIntensity > idle.beaconIntensity + 1.8);
+});
+
+test('computeFlagWindDisplacement keeps mast edge rigidly bolted (u=0) and waves trailing edge (u=1)', () => {
+  for (const t of [0, 0.7, 2.3, 5.1]) {
+    const pinned = computeFlagWindDisplacement(0, 0.5, t, 1.2);
+    assert.equal(pinned.dz, 0);
+    assert.equal(pinned.dy, 0);
+
+    const tip = computeFlagWindDisplacement(1, 0.5, t, 1.2);
+    assert.ok(Math.abs(tip.dz) <= 0.35, `tip dz out of realistic bounds: ${tip.dz}`);
+    assert.ok(Math.abs(tip.dy) <= 0.08, `tip dy out of realistic bounds: ${tip.dy}`);
+  }
+});
+
+test('stepCarPhysics fires justCrossedCheckpoint once when crossing sector gate 1 (t=0.22)', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const state = createCarState(track, { startT: 0.218 });
+  state.speed = 38;
+  const s = sampleTrackAt(track, 0.218);
+  state.vx = s.tx * 38;
+  state.vz = s.tz * 38;
+  state.heading = Math.atan2(s.tx, s.tz);
+
+  let triggeredIdx = -1;
+  let triggerCount = 0;
+  for (let i = 0; i < 40; i++) {
+    stepCarPhysics(state, { throttle: 1, brake: 0, steer: 0, drift: false }, track, 1 / 60);
+    if (state.justCrossedCheckpoint >= 0) {
+      triggeredIdx = state.justCrossedCheckpoint;
+      triggerCount++;
+    }
+  }
+
+  assert.equal(triggeredIdx, 0, 'expected Sector 1 gate (index 0) to trigger');
+  assert.equal(triggerCount, 1, 'expected sector crossing event to fire exactly once');
+  assert.ok(state.lastSectorSplitTime > 0, 'expected sector split time to be recorded');
+});

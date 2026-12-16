@@ -90,6 +90,9 @@ export function createCarState(track, options = {}) {
     surfaceType: 'asphalt',
     justBrokeGuardrail: null,
     justAutoRestored: false,
+    justCrossedCheckpoint: -1,
+    lastVisualCheckpoint: -1,
+    lastSectorSplitTime: 0,
     lastCheckpointT: 0,
     // Launch burnout, rear tire wheelspin & hard braking physics
     wheelspin: 0,
@@ -697,6 +700,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   state.wallHit = hitRampStructure;
   state.justBrokeGuardrail = null;
   state.justAutoRestored = false;
+  state.justCrossedCheckpoint = -1;
 
   if (state.offTrack) {
     // Free off-road driving in the open alpine valley with grass rolling drag,
@@ -955,6 +959,23 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       state.lastCheckpointT = 0.72;
     }
 
+    // Visual & telemetry sector gate crossing detection across all track.checkpoints
+    const cpList = Array.isArray(track.checkpoints) ? track.checkpoints : [];
+    const nextCpIdx = state.lastVisualCheckpoint + 1;
+    if (nextCpIdx >= 0 && nextCpIdx < cpList.length) {
+      const targetCpT = cpList[nextCpIdx];
+      const crossedForward =
+        prevT < targetCpT &&
+        currT >= targetCpT &&
+        currT - prevT < 0.25;
+      if (crossedForward) {
+        state.lastVisualCheckpoint = nextCpIdx;
+        state.justCrossedCheckpoint = nextCpIdx;
+        state.lastCheckpointT = targetCpT;
+        state.lastSectorSplitTime = state.currentLapTime;
+      }
+    }
+
     if (state.maxCheckpoint === 3 && prevT > 0.8 && currT < 0.2) {
       const completedLapTime = state.currentLapTime;
       state.lapTimes.push(completedLapTime);
@@ -963,6 +984,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       }
       state.currentLapTime = 0;
       state.maxCheckpoint = 0;
+      state.lastVisualCheckpoint = -1;
 
       if (state.lap >= state.totalLaps) {
         state.finished = true;

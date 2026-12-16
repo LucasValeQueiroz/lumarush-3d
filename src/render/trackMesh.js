@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { createAsphaltNormalMap, createAsphaltRoughnessMap } from './pbrTextures.js';
 import { batchStaticGroupByMaterial, batchStaticGroupToVertexColor, freezeStaticHierarchy, optimizeSceneryForMobile } from './staticBatcher.js';
+import {
+  CHECKPOINT_FLASH_DURATION,
+  computeCheckpointPierHeight,
+  computeCheckpointPulse,
+} from '../core/checkpointFx.js';
 
 /**
  * Generates procedural 3D road geometry, red/white racing curbs, colorful
@@ -141,8 +146,8 @@ export function buildTrackMesh(track, options = {}) {
   // 8. Monumental Alpine Cable-Stayed / Suspension Bridge spanning the elevated mountain pass
   addAlpineSuspensionBridge(group, track);
 
-  // 9. Glowing 3D Forza-style Checkpoint Portal Gates along the ~2.1km circuit
-  addCheckpointGates(group, track);
+  // 9. AAA Motorsport Checkpoint Portal Gates with concrete footings, wind-waving flags & pulsing sector LEDs
+  const checkpointController = addCheckpointGates(group, track);
 
   // Merge ~200+ static track props (start arch trusses, bridges, ramps, signs, gates) & freeze static matrices!
   if (isMobile) {
@@ -191,10 +196,15 @@ export function buildTrackMesh(track, options = {}) {
     roadMat.needsUpdate = true;
   };
 
+  group.userData.triggerCheckpointFlash = (gateIndex) => {
+    checkpointController.triggerFlash(gateIndex);
+  };
+
   group.userData.updateAnimations = (dt) => {
     for (const tex of boostPadTextures) {
       tex.offset.y = (tex.offset.y - dt * 1.8) % 1;
     }
+    checkpointController.update(dt);
   };
 
   return group;
@@ -1801,70 +1811,333 @@ function addAlpineSuspensionBridge(group, track) {
 }
 
 /**
- * Builds Forza-Horizon-style glowing 3D Checkpoint Portal Gates along `track.checkpoints`
- * with tall illuminated cyan/gold motorsport pylons & holographic checkpoint banners.
+ * Generates a high-contrast motorsport sector flag canvas texture
+ * ("SETOR 1..4 • LUMAIRAM GP") with checkered FIA borders & ripstop fabric weave.
+ */
+function createCheckpointFlagTexture(sectorNum, accentHex) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  // Deep carbon-navy ripstop nylon base
+  const bg = ctx.createLinearGradient(0, 0, 512, 256);
+  bg.addColorStop(0, '#0b1222');
+  bg.addColorStop(0.55, '#111c33');
+  bg.addColorStop(1, '#0a101d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Subtle diagonal ripstop cloth weave sheen
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+  ctx.lineWidth = 1;
+  for (let i = -256; i < 768; i += 12) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 256, 256);
+    ctx.stroke();
+  }
+
+  // Top & bottom motorsport accent bars
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 0, 512, 20);
+  ctx.fillRect(0, 236, 512, 20);
+
+  // Checkered FIA strip along the mast edge (x = 0..42) and trailing edge (x = 472..512)
+  const sq = 16;
+  for (let row = 0; row < 14; row++) {
+    for (let col = 0; col < 2; col++) {
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#f8fafc' : '#0f172a';
+      ctx.fillRect(col * sq, 20 + row * sq, sq, sq);
+      ctx.fillRect(480 + col * sq, 20 + row * sq, sq, sq);
+    }
+  }
+
+  // Diagonal speed chevron stripes
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  for (let c = 0; c < 3; c++) {
+    const cx = 360 + c * 34;
+    ctx.beginPath();
+    ctx.moveTo(cx, 32);
+    ctx.lineTo(cx + 22, 32);
+    ctx.lineTo(cx + 46, 128);
+    ctx.lineTo(cx + 22, 224);
+    ctx.lineTo(cx, 224);
+    ctx.lineTo(cx + 24, 128);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Bold Sector title & LUMAIRAM GP badge
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = accentHex;
+  ctx.font = '900 28px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillText('LUMAIRAM GP • CHECKPOINT', 54, 72);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 76px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillText(`SETOR ${sectorNum}`, 54, 154);
+
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+  ctx.font = '700 20px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillText('VALE ENSOLARADO  >>>', 56, 206);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Builds AAA Motorsport Checkpoint Portal Gates along `track.checkpoints`:
+ * - Grounded reinforced concrete piers extending down to MEADOW_FLOOR_Y (-0.35)
+ * - Twin-chord dark steel lattice masts with cantilevered flag boom arms
+ * - GPU vertex-shader wind-waving motorsport sector flags (bolted at u = 0)
+ * - Pulsing FIA sector LED bars & top marshal beacons that flash emerald on crossing
  */
 function addCheckpointGates(group, track) {
-  if (!Array.isArray(track.checkpoints) || track.checkpoints.length === 0) return;
+  if (!Array.isArray(track.checkpoints) || track.checkpoints.length === 0) {
+    return { update() {}, triggerFlash() {} };
+  }
 
   const samples = track.samples;
   const n = samples.length;
-  const halfSpan = track.halfWidth + 1.55;
+  const halfSpan = track.halfWidth + 1.65;
+  const MEADOW_FLOOR_Y = -0.35;
+  const FLAG_WIDTH = 3.2;
+  const FLAG_HEIGHT = 1.6;
 
+  // Shared static structural materials (batched automatically by staticBatcher!)
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    roughness: 0.92,
+    metalness: 0.04,
+  });
   const pylonMat = new THREE.MeshStandardMaterial({
-    color: '#0f172a',
-    metalness: 0.72,
-    roughness: 0.35,
+    color: '#1e293b',
+    metalness: 0.76,
+    roughness: 0.34,
   });
-  const glowCyanMat = new THREE.MeshStandardMaterial({
-    color: '#38bdf8',
-    emissive: '#0ea5e9',
-    emissiveIntensity: 3.0,
-  });
-  const glowGoldMat = new THREE.MeshStandardMaterial({
-    color: '#fde047',
-    emissive: '#f59e0b',
-    emissiveIntensity: 2.6,
-  });
-  const flagMat = new THREE.MeshStandardMaterial({
-    color: '#38bdf8',
-    emissive: '#0284c7',
-    emissiveIntensity: 1.4,
-    transparent: true,
-    opacity: 0.78,
-    side: THREE.DoubleSide,
+  const trimSteelMat = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    metalness: 0.82,
+    roughness: 0.28,
   });
 
-  for (const cpT of track.checkpoints) {
+  // Shared wind-clock uniform driven by updateAnimations(dt)
+  const uFlagTime = { value: 0 };
+
+  // Subdivided flag geometries bolted at local x = 0 so both sides keep non-mirrored UVs:
+  // - Left mast (side = -1): x in [0, +FLAG_WIDTH] extending inward toward road center
+  // - Right mast (side = +1): x in [-FLAG_WIDTH, 0] extending inward toward road center
+  const flagGeoLeft = new THREE.PlaneGeometry(FLAG_WIDTH, FLAG_HEIGHT, 16, 6);
+  flagGeoLeft.translate(FLAG_WIDTH * 0.5, 0, 0);
+  const flagGeoRight = new THREE.PlaneGeometry(FLAG_WIDTH, FLAG_HEIGHT, 16, 6);
+  flagGeoRight.translate(-FLAG_WIDTH * 0.5, 0, 0);
+
+  const sectorColors = [
+    { led: '#38bdf8', emissive: '#0ea5e9', accent: '#38bdf8', beacon: '#fde047', beaconEm: '#f59e0b' },
+    { led: '#fbbf24', emissive: '#f59e0b', accent: '#fbbf24', beacon: '#38bdf8', beaconEm: '#0284c7' },
+    { led: '#a78bfa', emissive: '#7c3aed', accent: '#a78bfa', beacon: '#fde047', beaconEm: '#f59e0b' },
+    { led: '#fb7185', emissive: '#e11d48', accent: '#fb7185', beacon: '#fde047', beaconEm: '#f59e0b' },
+  ];
+
+  const flashColor = new THREE.Color('#4ade80');
+  const flashEmissive = new THREE.Color('#22c55e');
+  const gateControllers = [];
+
+  for (let gateIdx = 0; gateIdx < track.checkpoints.length; gateIdx++) {
+    const cpT = track.checkpoints[gateIdx];
     const idx = Math.floor(cpT * n) % n;
     const s = samples[idx];
+    const palette = sectorColors[gateIdx % sectorColors.length];
+    const pierHeight = computeCheckpointPierHeight(s.y, MEADOW_FLOOR_Y);
+
+    // Per-gate animated LED & beacon materials (excluded from static batching via noBatch = true)
+    const baseLedColor = new THREE.Color(palette.led);
+    const baseLedEmissive = new THREE.Color(palette.emissive);
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: baseLedColor.clone(),
+      emissive: baseLedEmissive.clone(),
+      emissiveIntensity: 2.4,
+      roughness: 0.25,
+      metalness: 0.2,
+    });
+
+    const baseBeaconColor = new THREE.Color(palette.beacon);
+    const baseBeaconEmissive = new THREE.Color(palette.beaconEm);
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color: baseBeaconColor.clone(),
+      emissive: baseBeaconEmissive.clone(),
+      emissiveIntensity: 2.2,
+      roughness: 0.18,
+      metalness: 0.15,
+    });
+
+    // Wind-waving fabric flag material (GPU vertex shader, zero per-frame CPU loop!)
+    const flagTex = createCheckpointFlagTexture(gateIdx + 1, palette.accent);
+    const flagPhase = gateIdx * 1.7;
+    const flagMat = new THREE.MeshStandardMaterial({
+      map: flagTex,
+      roughness: 0.62,
+      metalness: 0.08,
+      emissive: new THREE.Color(palette.emissive),
+      emissiveIntensity: 0.28,
+      side: THREE.DoubleSide,
+    });
+    flagMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uFlagTime = uFlagTime;
+      shader.uniforms.uFlagPhase = { value: flagPhase };
+      shader.uniforms.uFlagWidth = { value: FLAG_WIDTH };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           uniform float uFlagTime;
+           uniform float uFlagPhase;
+           uniform float uFlagWidth;`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           float fU = clamp(abs(transformed.x) / uFlagWidth, 0.0, 1.0);
+           float pinMask = fU * fU;
+           float primaryWave = sin(fU * 6.4 - uFlagTime * 5.4 + uFlagPhase) * 0.26 * pinMask;
+           float flutterWave = sin(fU * 13.5 - uFlagTime * 9.2 + uv.y * 3.1 + uFlagPhase) * 0.055 * fU;
+           float liftY = cos(fU * 4.8 - uFlagTime * 4.2 + uFlagPhase) * 0.045 * pinMask;
+           transformed.z += primaryWave + flutterWave;
+           transformed.y += liftY;`,
+        );
+    };
 
     const gate = new THREE.Group();
     for (const side of [-1, 1]) {
       const px = side * halfSpan;
-      // Tall dark steel motorsport checkpoint pylon
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.6, 0.45), pylonMat);
-      post.position.set(px, 3.8, 0);
-      gate.add(post);
 
-      // Vertical glowing cyan LED light bar facing oncoming traffic
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.4, 0.52), glowCyanMat);
-      strip.position.set(px, 3.8, 0);
-      gate.add(strip);
+      // 1. Grounded reinforced concrete anchor pier reaching deep into the meadow floor
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.05, pierHeight, 1.15), concreteMat);
+      pier.position.set(px, 0.25 - pierHeight * 0.5, 0);
+      pier.castShadow = true;
+      pier.receiveShadow = true;
+      gate.add(pier);
 
-      // Glowing gold beacon cap on top
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), glowGoldMat);
-      cap.position.set(px, 7.8, 0);
-      gate.add(cap);
+      // Bolted steel base flange collar sitting on top of the concrete pier
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.22, 0.96), trimSteelMat);
+      collar.position.set(px, 0.34, 0);
+      gate.add(collar);
 
-      // Inward-pointing translucent holographic checkpoint pennant flag
-      const pennant = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.3), flagMat);
-      pennant.position.set(px - side * 1.4, 6.2, 0);
-      gate.add(pennant);
+      // 2. Twin-chord sculpted motorsport steel lattice mast (8.4m tall)
+      const mastHeight = 8.2;
+      for (const zOff of [-0.22, 0.22]) {
+        const chord = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, mastHeight, 8), pylonMat);
+        chord.position.set(px, 0.35 + mastHeight * 0.5, zOff);
+        chord.castShadow = true;
+        gate.add(chord);
+      }
+      // Horizontal lattice cross-braces
+      for (let rung = 0; rung < 6; rung++) {
+        const ry = 1.2 + rung * 1.25;
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.52), trimSteelMat);
+        brace.position.set(px, ry, 0);
+        gate.add(brace);
+      }
+
+      // 3. Cantilevered top boom arm + diagonal tension strut supporting the racing flag
+      const boomLen = FLAG_WIDTH + 0.18;
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, boomLen, 8), trimSteelMat);
+      boom.rotation.z = Math.PI * 0.5;
+      boom.position.set(px - side * (boomLen * 0.5), 7.62, 0);
+      gate.add(boom);
+
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.75, 6), trimSteelMat);
+      strut.rotation.z = side * 0.85;
+      strut.position.set(px - side * 0.65, 7.05, 0);
+      gate.add(strut);
+
+      // 4. Vertical multi-segment FIA Sector LED bar facing oncoming & trailing traffic
+      const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.2, 0.62), ledMat);
+      ledStrip.position.set(px - side * 0.16, 4.1, 0);
+      ledStrip.userData.noBatch = true;
+      gate.add(ledStrip);
+
+      // 3 angled sector accent chevrons on the inner face of the pylon
+      for (let k = 0; k < 3; k++) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.66), ledMat);
+        bar.position.set(px - side * 0.24, 2.2 + k * 1.65, 0);
+        bar.userData.noBatch = true;
+        gate.add(bar);
+      }
+
+      // 5. Top FIA Marshal Beacon dome with metallic housing collar
+      const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.24, 10), trimSteelMat);
+      beaconBase.position.set(px, 8.62, 0);
+      gate.add(beaconBase);
+
+      const beaconDome = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), beaconMat);
+      beaconDome.position.set(px, 8.86, 0);
+      beaconDome.userData.noBatch = true;
+      gate.add(beaconDome);
+
+      // 6. GPU Wind-Waving Motorsport Sector Flag mounted cleanly to the mast & top boom
+      // Uses non-mirrored left/right geometry so "SETOR 1..4" reads cleanly on BOTH sides!
+      const flagMesh = new THREE.Mesh(side < 0 ? flagGeoLeft : flagGeoRight, flagMat);
+      flagMesh.position.set(px - side * 0.14, 6.76, 0);
+      flagMesh.userData.noBatch = true;
+      gate.add(flagMesh);
     }
 
     gate.position.set(s.x, s.y, s.z);
     gate.rotation.y = Math.atan2(s.tx, s.tz);
     group.add(gate);
+
+    gateControllers.push({
+      index: gateIdx,
+      ledMat,
+      beaconMat,
+      baseLedColor,
+      baseLedEmissive,
+      baseBeaconColor,
+      baseBeaconEmissive,
+      flashTimer: 0,
+    });
   }
+
+  let elapsedSec = 0;
+
+  return {
+    triggerFlash(gateIndex) {
+      const target = gateControllers[gateIndex];
+      if (target) {
+        target.flashTimer = CHECKPOINT_FLASH_DURATION;
+      }
+    },
+    update(dt) {
+      const safeDt = Math.min(0.1, Math.max(0, dt || 0));
+      elapsedSec += safeDt;
+      uFlagTime.value = elapsedSec;
+
+      for (let i = 0; i < gateControllers.length; i++) {
+        const g = gateControllers[i];
+        if (g.flashTimer > 0) {
+          g.flashTimer = Math.max(0, g.flashTimer - safeDt);
+        }
+        const pulse = computeCheckpointPulse(elapsedSec, g.index, g.flashTimer);
+        g.ledMat.emissiveIntensity = pulse.ledIntensity;
+        g.beaconMat.emissiveIntensity = pulse.beaconIntensity;
+
+        if (pulse.isFlashing) {
+          g.ledMat.color.lerpColors(g.baseLedColor, flashColor, pulse.flashMix);
+          g.ledMat.emissive.lerpColors(g.baseLedEmissive, flashEmissive, pulse.flashMix);
+          g.beaconMat.color.lerpColors(g.baseBeaconColor, flashColor, pulse.flashMix);
+          g.beaconMat.emissive.lerpColors(g.baseBeaconEmissive, flashEmissive, pulse.flashMix);
+        } else {
+          g.ledMat.color.copy(g.baseLedColor);
+          g.ledMat.emissive.copy(g.baseLedEmissive);
+          g.beaconMat.color.copy(g.baseBeaconColor);
+          g.beaconMat.emissive.copy(g.baseBeaconEmissive);
+        }
+      }
+    },
+  };
 }
