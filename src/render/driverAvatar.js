@@ -19,7 +19,7 @@ import { solveTwoBoneElbow, computeContinuousRimTangent } from '../core/armIk.js
 
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
-const FINGER_CURL = [0.88, 1.02, 0.68];
+const FINGER_CURL = [0.82, 1.00, 0.66];
 const THUMB_TIP_CURL = [0.14, 0.18];
 
 const _q1 = new THREE.Quaternion();
@@ -223,8 +223,8 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(bones.arm, _shoulder);
     groupLocalPos(gripTarget, _grip);
 
-    // Ruler-calibrated 9:45/2:15 outer rim pocket — outside the leather rim so ZERO black rim pokes through fingers!
-    _wrist.set(_grip.x + sideSign * 0.050, _grip.y - 0.014, _grip.z - 0.078);
+    // Ruler-calibrated 9:45/2:15 outer rim pocket — clean outward clearance so ZERO leather rim grazes the knuckles!
+    _wrist.set(_grip.x + sideSign * 0.058, _grip.y - 0.014, _grip.z - 0.080);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
     if (isShifting) {
@@ -314,11 +314,12 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
 
       setWorldQuaternion(bones.hand, _qWheelHand);
 
-      // 3. Curl the 4 fingers firmly around the rim (or spherical shift knob)
+      // 3. Curl the 4 fingers firmly around the rim (or cup snugly around the spherical GT shift knob)
       _curlAxis.copy(_wantAcross).multiplyScalar(-sideSign);
+      const knobCupExtra = isShifting ? shiftBlend * 0.24 : 0;
       for (const chain of bones.fingers) {
         for (let i = 0; i < chain.length; i++) {
-          if (chain[i]) rotateBoneWorld(chain[i], _curlAxis, FINGER_CURL[i]);
+          if (chain[i]) rotateBoneWorld(chain[i], _curlAxis, FINGER_CURL[i] + knobCupExtra);
         }
       }
 
