@@ -31,7 +31,7 @@ function createSharedGltfLoader() {
 export function createCockpitInterior() {
   const group = new THREE.Group();
   group.name = 'luma701-real-gt-cockpit';
-  group.visible = false;
+  group.visible = true;
 
   // Warm cabin fill light so leather, carbon and skin read well in rain/sunset.
   const cabinLight = new THREE.PointLight('#f1f5f9', 0, 4.5, 1.35);
@@ -48,7 +48,28 @@ export function createCockpitInterior() {
   let shifterPivot = null;
   let shifterGripTarget = null;
   let wheelMounted = false;
+  const exteriorClipShellMeshes = [];
   const swCenterLocal = new THREE.Vector3(0.34, 0.78, 0.35);
+
+  // Sculpted 3D GT Racing Bucket Seats tucked strictly inside the Luma701 cabin (visible through smoked side glass!)
+  const bucketSeatsGroup = new THREE.Group();
+  const seatLeatherMat = new THREE.MeshStandardMaterial({ color: '#1a1f29', roughness: 0.62, metalness: 0.14 });
+  const seatBolsterMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.55, metalness: 0.18 });
+  for (const sx of [0.34, -0.34]) {
+    const seat = new THREE.Group();
+    const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.10), seatLeatherMat);
+    backrest.position.set(0, 0.66, -0.38);
+    backrest.rotation.x = -0.22;
+    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.09), seatLeatherMat);
+    headrest.position.set(0, 0.96, -0.44);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.11), seatBolsterMat);
+    stripe.position.set(0, 0.66, -0.38);
+    stripe.rotation.x = -0.22;
+    seat.add(backrest, headrest, stripe);
+    seat.position.x = sx;
+    bucketSeatsGroup.add(seat);
+  }
+  group.add(bucketSeatsGroup);
 
   // Sculpted 3D GT Center-Console Transmission Tunnel + Sport Gear Shifter
   const shifterBase = new THREE.Group();
@@ -321,6 +342,19 @@ export function createCockpitInterior() {
           obj.castShadow = false;
           obj.receiveShadow = true;
 
+          // Keep steering wheel visible in ALL cameras; hide wider interior GLB chassis/trim shell in 3rd-person
+          // so ZERO fender/B-pillar/diffuser geometry ever clips outside the Luma701 exterior shell!
+          let isWheelPart = /steering/i.test(name);
+          let p = obj.parent;
+          while (!isWheelPart && p) {
+            if (/^steering_wheel$/i.test(p.name || '')) isWheelPart = true;
+            p = p.parent;
+          }
+          if (!isWheelPart) {
+            exteriorClipShellMeshes.push(obj);
+            obj.visible = false;
+          }
+
           if (/steering_centre/i.test(name) && obj.material) {
             obj.material = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.35, metalness: 0.72 });
           } else if (/steering_red_lights/i.test(name) && obj.material) {
@@ -494,16 +528,31 @@ export function createCockpitInterior() {
     dt = 1 / 60,
   }) {
     const active = Boolean(isCockpit);
-    group.visible = active;
-    cabinLight.intensity = active ? 2.5 : 0;
+    // Keep sculpted GT interior + seated human driver visible inside the car in ALL cameras (3P, Photo, 1P)!
+    // Show 1st-person-only helper panels & live mirrors exclusively in 1st-person Cockpit, and show driver's
+    // head/face in 3rd-person/Photo Mode while hiding it in 1st-person so camera never clips inside the head.
+    group.visible = true;
+    for (let i = 0; i < exteriorClipShellMeshes.length; i++) {
+      exteriorClipShellMeshes[i].visible = active;
+    }
+    bucketSeatsGroup.visible = !active;
+    doorBolster.visible = active;
+    dashBacking.visible = active;
+    topMirrorGroup.visible = active;
+    leftSideMirrorGroup.visible = active;
+    shiftLedGroup.visible = active;
+    gaugeScreen.visible = active;
+    cabinLight.intensity = active ? 2.5 : 0.85;
+    if (driver) {
+      driver.setHeadVisible?.(!active);
+    }
     if (!active) {
       prevGearStr = String(gear);
       shiftTimer = 0;
-      return;
     }
 
     const gearStr = String(gear);
-    if (prevGearStr !== null && gearStr !== prevGearStr) {
+    if (active && prevGearStr !== null && gearStr !== prevGearStr) {
       shiftDir = parseGearNum(gearStr) >= parseGearNum(prevGearStr) ? 1 : -1;
       shiftTimer = SHIFT_DURATION;
     }
@@ -536,6 +585,9 @@ export function createCockpitInterior() {
         shifterTarget: shifterGripTarget,
       });
     }
+
+    // Skip expensive 1st-person gauge redraws, shift LEDs, wipers & rearview mirror render pass when in 3rd-person!
+    if (!active) return;
 
     // Drive 9-LED Sequential F1/GT3 RPM Shift-Light Strip + wheel red lights
     const ledState = computeShiftLightState(rpm, cockpitClock);

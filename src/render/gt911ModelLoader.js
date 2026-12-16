@@ -593,7 +593,16 @@ export async function instantiateGt911Model({
         clonedMat.emissiveIntensity = 0.95;
         clonedMat.needsUpdate = true;
         lightZones.rearCenterBrake.push(clonedMat);
-      } else if (matName.includes('window') || matName.includes('glass')) {
+      } else if (matName.includes('window')) {
+        // Realistic smoked sports-car cabin glass: reflects HDR sky while revealing the 3D interior & driver inside!
+        clonedMat.color = new THREE.Color('#1e293b');
+        clonedMat.roughness = 0.05;
+        clonedMat.metalness = 0.25;
+        clonedMat.envMapIntensity = 2.2;
+        clonedMat.transparent = true;
+        clonedMat.opacity = 0.44;
+        clonedMat.depthWrite = false;
+      } else if (matName.includes('glass')) {
         clonedMat.roughness = 0.06;
         clonedMat.metalness = 0.2;
         clonedMat.envMapIntensity = 2.0;
@@ -811,7 +820,7 @@ export async function instantiateGt911Model({
       metalness: 0.55,
     }),
   );
-  rearBadgeMesh.position.set(0, 0.805, -2.142);
+  rearBadgeMesh.position.set(0, 0.805, -2.065);
   rearBadgeMesh.rotation.set(0.28, Math.PI, 0);
   group.add(rearBadgeMesh);
 
