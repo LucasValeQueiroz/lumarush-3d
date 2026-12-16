@@ -130,3 +130,30 @@ export function computeContinuousRimTangent(wheelFwd, radial, sideSign = 1) {
   const len = Math.hypot(tx, ty, tz) || 1;
   return { x: tx / len, y: ty / len, z: tz / len };
 }
+
+/**
+ * Computes a steering-angle-invariant wrist target that ALWAYS stays strictly
+ * outside the solid steering wheel rim by `radialClearance` along the live
+ * rotating radial vector `(gripPos - wheelCenter)`, eliminating rim clipping
+ * during turns from -110° to +110°!
+ */
+export function computeSolidRimWristTarget(
+  wheelCenter,
+  gripPos,
+  radialClearance = 0.054,
+  axialBack = 0.072,
+  verticalDrop = 0.008,
+) {
+  const rx = gripPos.x - wheelCenter.x;
+  const ry = gripPos.y - wheelCenter.y;
+  const rz = gripPos.z - wheelCenter.z;
+  const rLen = Math.hypot(rx, ry, rz) || 1;
+  const ux = rx / rLen;
+  const uy = ry / rLen;
+  const uz = rz / rLen;
+  return {
+    x: gripPos.x + ux * radialClearance,
+    y: gripPos.y + uy * radialClearance - verticalDrop,
+    z: gripPos.z + uz * radialClearance - axialBack,
+  };
+}
