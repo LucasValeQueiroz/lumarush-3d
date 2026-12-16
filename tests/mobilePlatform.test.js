@@ -195,3 +195,9 @@ test('PR 102 LUMA ESPORTES drift boot splash preloads cockpit & driver seamlessl
   const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.ok(mainSrc.includes('runBootPreloadSequence'), 'main.js must run boot preload sequence during splash');
 });
+
+test('PR 104 strips residual rear trunk lettering and mounts original LUMA701 GT-RS badge', () => {
+  const loaderSrc = fs.readFileSync(new URL('../src/render/gt911ModelLoader.js', import.meta.url), 'utf8');
+  assert.ok(loaderSrc.includes('function stripRearCenterLettering('), 'gt911ModelLoader must strip residual rear lettering');
+  assert.ok(loaderSrc.includes('L U M A 7 0 1'), 'gt911ModelLoader must render original LUMA701 rear badge');
+});

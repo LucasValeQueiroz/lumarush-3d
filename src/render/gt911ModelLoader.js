@@ -115,6 +115,87 @@ function createLumairamPlateTexture() {
   return tex;
 }
 
+let sharedRearBadgeTex = null;
+function getRearLuma701BadgeTexture() {
+  if (sharedRearBadgeTex) return sharedRearBadgeTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d');
+
+  // Sleek gloss-carbon GT-RS rear badge plaque with subtle metallic border (100% covers any residual trunk lettering!)
+  const bg = ctx.createLinearGradient(0, 0, 512, 112);
+  bg.addColorStop(0, '#0b101b');
+  bg.addColorStop(0.5, '#172033');
+  bg.addColorStop(1, '#0b101b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 112);
+
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(3, 3, 506, 106);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '900 38px system-ui, sans-serif';
+  ctx.fillText('L U M A 7 0 1', 256, 38);
+
+  ctx.fillStyle = '#facc15';
+  ctx.font = '800 24px system-ui, sans-serif';
+  ctx.fillText('G T - R S', 256, 80);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  sharedRearBadgeTex = tex;
+  return tex;
+}
+
+/**
+ * Strips any residual rear-center chrome lettering triangles from combined trim meshes
+ * (e.g., `boot.009_0`) while preserving 100% of window surrounds and quad exhaust tips.
+ */
+function stripRearCenterLettering(mesh, carRoot) {
+  const geo = mesh.geometry;
+  const pos = geo?.attributes?.position;
+  if (!pos) return;
+
+  carRoot.updateMatrixWorld(true);
+  mesh.updateMatrixWorld(true);
+  const rootInv = carRoot.matrixWorld.clone().invert();
+  const toCar = new THREE.Matrix4().multiplyMatrices(rootInv, mesh.matrixWorld);
+  const v0 = new THREE.Vector3();
+  const v1 = new THREE.Vector3();
+  const v2 = new THREE.Vector3();
+
+  const srcIdx = geo.index ? geo.index.array : null;
+  const triCount = srcIdx ? Math.floor(srcIdx.length / 3) : Math.floor(pos.count / 3);
+  const kept = [];
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = srcIdx ? srcIdx[t * 3] : t * 3;
+    const i1 = srcIdx ? srcIdx[t * 3 + 1] : t * 3 + 1;
+    const i2 = srcIdx ? srcIdx[t * 3 + 2] : t * 3 + 2;
+    v0.fromBufferAttribute(pos, i0).applyMatrix4(toCar);
+    v1.fromBufferAttribute(pos, i1).applyMatrix4(toCar);
+    v2.fromBufferAttribute(pos, i2).applyMatrix4(toCar);
+    const cx = (v0.x + v1.x + v2.x) / 3;
+    const cy = (v0.y + v1.y + v2.y) / 3;
+    const cz = (v0.z + v1.z + v2.z) / 3;
+    // Rear trunk lettering sits dead-center directly below the crimson lightbar (|x| < 0.55, y 0.64..0.96, z < -1.85)
+    if (Math.abs(cx) < 0.55 && cy > 0.64 && cy < 0.96 && cz < -1.85) {
+      continue;
+    }
+    kept.push(i0, i1, i2);
+  }
+
+  if (kept.length !== triCount * 3) {
+    const cloned = geo.clone();
+    cloned.setIndex(kept);
+    mesh.geometry = cloned;
+  }
+}
+
 /**
  * Projects clean front-facing UVs onto the real GLB windshield geometry so the
  * expressive Pixar eyes wrap 100% flush across the authentic curved 911 glass!
@@ -523,6 +604,9 @@ export async function instantiateGt911Model({
         clonedMat.roughness = 0.02;
         clonedMat.envMapIntensity = 2.8;
       } else if (matName.includes('silver') || matName.includes('tex_shiny')) {
+        if (/boot\.?009_0|boot\.?010_0|plane/i.test(obj.name)) {
+          stripRearCenterLettering(obj, group);
+        }
         clonedMat.metalness = 0.85;
         clonedMat.roughness = 0.22;
         clonedMat.envMapIntensity = 1.65;
@@ -717,6 +801,19 @@ export async function instantiateGt911Model({
   }
 
   group.add(spoilerWingGroup);
+
+  // Original gloss-carbon LUMA701 GT-RS rear deck badge plaque (cleanly covers & replaces rear trunk lettering!)
+  const rearBadgeMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.58, 0.118, 0.016),
+    new THREE.MeshStandardMaterial({
+      map: getRearLuma701BadgeTexture(),
+      roughness: 0.28,
+      metalness: 0.55,
+    }),
+  );
+  rearBadgeMesh.position.set(0, 0.805, -2.142);
+  rearBadgeMesh.rotation.set(0.28, Math.PI, 0);
+  group.add(rearBadgeMesh);
 
   // Split combined axle meshes into 4 independent spinning & steering wheels!
   const { wheelSpins, frontPivots } = rigIndependentWheels(group);
