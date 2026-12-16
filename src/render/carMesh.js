@@ -1348,7 +1348,8 @@ export function createCarMesh(options = {}) {
       }
     }
 
-    root.position.set(carState.x, carState.y, carState.z);
+    // Slight +0.055m tire-contact cushion prevents rear tires clipping into sloped uphill/downhill asphalt
+    root.position.set(carState.x, carState.y + 0.055, carState.z);
 
     // Respawn invulnerability blink after bot realigns onto track
     if (carState.respawnBlink > 0) {

@@ -811,17 +811,17 @@ export async function instantiateGt911Model({
 
   group.add(spoilerWingGroup);
 
-  // Original gloss-carbon LUMA701 GT-RS rear deck badge plaque (cleanly covers & replaces rear trunk lettering!)
+  // Original gloss-carbon LUMA701 GT-RS rear deck badge plaque (tucked flush against the sloped rear fascia!)
   const rearBadgeMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.58, 0.118, 0.016),
+    new THREE.BoxGeometry(0.44, 0.088, 0.008),
     new THREE.MeshStandardMaterial({
       map: getRearLuma701BadgeTexture(),
       roughness: 0.28,
       metalness: 0.55,
     }),
   );
-  rearBadgeMesh.position.set(0, 0.805, -2.065);
-  rearBadgeMesh.rotation.set(0.28, Math.PI, 0);
+  rearBadgeMesh.position.set(0, 0.772, -1.965);
+  rearBadgeMesh.rotation.set(-0.20, Math.PI, 0);
   group.add(rearBadgeMesh);
 
   // Split combined axle meshes into 4 independent spinning & steering wheels!
