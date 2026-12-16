@@ -90,6 +90,29 @@ export function createCockpitInterior() {
   }
   group.add(bucketSeatsGroup);
 
+  // Solid Dark 3rd-Person Cabin Tub (floor pan, dashboard cowl, center tunnel & rear bulkhead)
+  // Tucked strictly inside the Luma701 bodywork so ZERO road asphalt ever shows through the interior!
+  const cabinTubGroup = new THREE.Group();
+  const tubMat = new THREE.MeshStandardMaterial({ color: '#11151d', roughness: 0.85, metalness: 0.08 });
+  const dashCowlMat = new THREE.MeshStandardMaterial({ color: '#161b26', roughness: 0.68, metalness: 0.14 });
+  const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.04, 1.24), tubMat);
+  floorPan.position.set(0, 0.36, 0.04);
+  const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.38, 0.06), tubMat);
+  rearBulkhead.position.set(0, 0.56, -0.56);
+  const centerTunnel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 1.04), dashCowlMat);
+  centerTunnel.position.set(0, 0.49, 0.06);
+  const dashUpper = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.22, 0.32), dashCowlMat);
+  dashUpper.position.set(0, 0.72, 0.56);
+  const binnacleDome3P = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.18, 0.28, 12, 1, false, 0, Math.PI),
+    dashCowlMat,
+  );
+  binnacleDome3P.rotation.z = Math.PI * 0.5;
+  binnacleDome3P.rotation.y = Math.PI * 0.5;
+  binnacleDome3P.position.set(0.34, 0.81, 0.55);
+  cabinTubGroup.add(floorPan, rearBulkhead, centerTunnel, dashUpper, binnacleDome3P);
+  group.add(cabinTubGroup);
+
   // Sculpted 3D GT Center-Console Transmission Tunnel + Sport Gear Shifter
   const shifterBase = new THREE.Group();
   const consoleCarbonMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.42, metalness: 0.35 });
@@ -150,10 +173,26 @@ export function createCockpitInterior() {
   dashBacking.position.set(swCenterLocal.x - 0.50, swCenterLocal.y - 0.14, swCenterLocal.z + 0.23);
   group.add(dashBacking);
 
-  // Dark lower instrument-cluster shroud strictly BELOW the 3 dials (seals bright hood/road light leak with 0 dial overlap!)
-  const clusterShroud = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.04), dashMatDark);
-  clusterShroud.position.set(swCenterLocal.x - 0.06, swCenterLocal.y - 0.105, swCenterLocal.z + 0.22);
+  // Full-width dark lower instrument-cluster shroud strictly BELOW the 3 dials (100% seals hood/road light leaks!)
+  const clusterShroud = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.18, 0.05), dashMatDark);
+  clusterShroud.position.set(swCenterLocal.x - 0.08, swCenterLocal.y - 0.12, swCenterLocal.z + 0.22);
   group.add(clusterShroud);
+
+  // Sculpted 3D Curved Alcantara GT-RS Instrument Binnacle Hood arching cleanly over the 3-dial cluster!
+  const binnacleHoodGroup = new THREE.Group();
+  const binnacleMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.62, metalness: 0.18 });
+  const hoodArch = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.175, 0.185, 0.11, 20, 1, true, -Math.PI * 0.44, Math.PI * 0.88),
+    binnacleMat,
+  );
+  hoodArch.rotation.x = Math.PI * 0.5;
+  hoodArch.scale.set(1.04, 1.0, 0.48);
+  hoodArch.position.set(0, 0.008, -0.025);
+  const hoodBack = new THREE.Mesh(new THREE.BoxGeometry(0.355, 0.132, 0.025), binnacleMat);
+  hoodBack.position.set(0, -0.002, 0.02);
+  binnacleHoodGroup.add(hoodArch, hoodBack);
+  binnacleHoodGroup.position.set(0.35, 0.835, 0.565);
+  group.add(binnacleHoodGroup);
 
   // Live Real-Time Rearview Mirror System (1 lightweight 256x96 render target @ 25 Hz -> feeds BOTH top & side mirrors!)
   const mirrorRT = new THREE.WebGLRenderTarget(256, 96, {
@@ -210,9 +249,10 @@ export function createCockpitInterior() {
     map: gaugeTex,
     emissive: new THREE.Color('#ffffff'),
     emissiveMap: gaugeTex,
-    emissiveIntensity: 0.95,
-    roughness: 0.2,
+    emissiveIntensity: 0.92,
+    roughness: 0.22,
     metalness: 0.08,
+    transparent: true,
   });
   const gaugeScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.118), gaugeMat);
   gaugeScreen.position.set(0.35, 0.835, 0.56);
@@ -271,12 +311,13 @@ export function createCockpitInterior() {
     group.worldToLocal(swCenterLocal);
 
     gaugeScreen.position.set(swCenterLocal.x, swCenterLocal.y + 0.055, swCenterLocal.z + 0.21);
-    shiftLedGroup.position.set(swCenterLocal.x, swCenterLocal.y + 0.098, swCenterLocal.z + 0.205);
+    binnacleHoodGroup.position.set(swCenterLocal.x, swCenterLocal.y + 0.055, swCenterLocal.z + 0.215);
+    shiftLedGroup.position.set(swCenterLocal.x, swCenterLocal.y + 0.112, swCenterLocal.z + 0.205);
     cabinLight.position.set(swCenterLocal.x - 0.1, swCenterLocal.y + 0.28, swCenterLocal.z - 0.12);
     shifterBase.position.set(swCenterLocal.x - 0.29, swCenterLocal.y - 0.22, swCenterLocal.z + 0.14);
     doorBolster.position.set(swCenterLocal.x + 0.45, swCenterLocal.y - 0.18, swCenterLocal.z + 0.06);
     dashBacking.position.set(swCenterLocal.x - 0.50, swCenterLocal.y - 0.14, swCenterLocal.z + 0.23);
-    clusterShroud.position.set(swCenterLocal.x - 0.06, swCenterLocal.y - 0.105, swCenterLocal.z + 0.22);
+    clusterShroud.position.set(swCenterLocal.x - 0.08, swCenterLocal.y - 0.12, swCenterLocal.z + 0.22);
     topMirrorGroup.position.set(swCenterLocal.x - 0.48, swCenterLocal.y + 0.245, swCenterLocal.z - 0.165);
     leftSideMirrorGroup.position.set(swCenterLocal.x + 0.58, swCenterLocal.y + 0.048, swCenterLocal.z + 0.025);
 
@@ -438,40 +479,67 @@ export function createCockpitInterior() {
     driver.load();
   }
 
-  // Crisp anti-glare 3-dial GT instrument cluster renderer
+  // Crisp anti-glare sculpted rounded-bezel 3-dial GT-RS instrument cluster renderer
   let lastDrawMs = -1000;
   function drawGauges({ kmh = 0, rpm = 0.15, gear = '1', boostPct = 0, leftBlink = false, rightBlink = false, headlightLevel = 0 }) {
     const ctx = gaugeCanvas.getContext('2d');
-    ctx.fillStyle = '#05080f';
-    ctx.fillRect(0, 0, 512, 192);
+    ctx.clearRect(0, 0, 512, 192);
 
-    const drawDial = (cx, cy, r, ring = '#475569') => {
+    // Rounded-corner sculpted GT-RS carbon-bezel cluster housing (zero harsh black rectangle corners!)
+    const pad = 6;
+    const rad = 34;
+    ctx.beginPath();
+    ctx.moveTo(pad + rad, pad);
+    ctx.lineTo(512 - pad - rad, pad);
+    ctx.quadraticCurveTo(512 - pad, pad, 512 - pad, pad + rad);
+    ctx.lineTo(512 - pad, 192 - pad - rad);
+    ctx.quadraticCurveTo(512 - pad, 192 - pad, 512 - pad - rad, 192 - pad);
+    ctx.lineTo(pad + rad, 192 - pad);
+    ctx.quadraticCurveTo(pad, 192 - pad, pad, 192 - pad - rad);
+    ctx.lineTo(pad, pad + rad);
+    ctx.quadraticCurveTo(pad, pad, pad + rad, pad);
+    ctx.closePath();
+
+    const panelGrad = ctx.createLinearGradient(0, 0, 0, 192);
+    panelGrad.addColorStop(0, '#0c1220');
+    panelGrad.addColorStop(0.5, '#070b14');
+    panelGrad.addColorStop(1, '#04070d');
+    ctx.fillStyle = panelGrad;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#334155';
+    ctx.stroke();
+
+    const drawDial = (cx, cy, r, ring = '#64748b') => {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = '#0c1322';
+      const dGrad = ctx.createRadialGradient(cx, cy - r * 0.25, r * 0.1, cx, cy, r);
+      dGrad.addColorStop(0, '#131d33');
+      dGrad.addColorStop(1, '#080d18');
+      ctx.fillStyle = dGrad;
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = ring;
       ctx.stroke();
     };
 
-    drawDial(102, 108, 58, '#334155');
+    drawDial(104, 114, 54, '#475569');
     ctx.beginPath();
-    ctx.arc(102, 108, 46, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * Math.min(1, boostPct), false);
+    ctx.arc(104, 114, 42, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * Math.min(1, boostPct), false);
     ctx.lineWidth = 8;
     ctx.strokeStyle = '#38bdf8';
     ctx.stroke();
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '800 14px system-ui, sans-serif';
+    ctx.font = '800 13px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('TURBO', 102, 114);
+    ctx.fillText('TURBO', 104, 120);
 
-    drawDial(256, 104, 74, '#64748b');
+    drawDial(256, 112, 68, '#94a3b8');
     for (let t = 0; t <= 8; t++) {
       const a = Math.PI * 0.75 + (t / 8) * Math.PI * 1.5;
       ctx.beginPath();
-      ctx.moveTo(256 + Math.cos(a) * 54, 104 + Math.sin(a) * 54);
-      ctx.lineTo(256 + Math.cos(a) * 66, 104 + Math.sin(a) * 66);
+      ctx.moveTo(256 + Math.cos(a) * 48, 112 + Math.sin(a) * 48);
+      ctx.lineTo(256 + Math.cos(a) * 60, 112 + Math.sin(a) * 60);
       ctx.lineWidth = t >= 7 ? 4 : 2;
       ctx.strokeStyle = t >= 7 ? '#ef4444' : '#cbd5e1';
       ctx.stroke();
@@ -479,42 +547,43 @@ export function createCockpitInterior() {
     const clampedRpm = Math.max(0, Math.min(1, rpm));
     const needleAngle = Math.PI * 0.75 + clampedRpm * Math.PI * 1.5;
     ctx.save();
-    ctx.translate(256, 104);
+    ctx.translate(256, 112);
     ctx.rotate(needleAngle);
     ctx.beginPath();
     ctx.moveTo(-10, 0);
-    ctx.lineTo(58, 0);
+    ctx.lineTo(52, 0);
     ctx.lineWidth = 4;
     ctx.strokeStyle = '#ef4444';
     ctx.stroke();
     ctx.restore();
 
     ctx.beginPath();
-    ctx.arc(256, 104, 8, 0, Math.PI * 2);
+    ctx.arc(256, 112, 7, 0, Math.PI * 2);
     ctx.fillStyle = '#e2e8f0';
     ctx.fill();
 
     ctx.fillStyle = gear === 'R' ? '#ffffff' : clampedRpm > 0.88 ? '#ef4444' : '#fde047';
-    ctx.font = '900 30px system-ui, sans-serif';
-    ctx.fillText(String(gear), 256, 150);
+    ctx.font = '900 28px system-ui, sans-serif';
+    ctx.fillText(String(gear), 256, 154);
 
-    drawDial(410, 108, 58, '#334155');
+    drawDial(408, 114, 54, '#475569');
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 35px system-ui, sans-serif';
-    ctx.fillText(String(Math.round(kmh)), 410, 114);
+    ctx.font = '900 32px system-ui, sans-serif';
+    ctx.fillText(String(Math.round(kmh)), 408, 120);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText('KM/H', 410, 136);
+    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.fillText('KM/H', 408, 140);
 
-    ctx.font = '900 24px system-ui, sans-serif';
+    // Turn arrows & headlight indicator cleanly inset inside the rounded top bezel (zero clipping!)
+    ctx.font = '900 20px system-ui, sans-serif';
     ctx.fillStyle = leftBlink ? '#22c55e' : '#1e293b';
-    ctx.fillText('◀', 156, 26);
+    ctx.fillText('◀', 162, 34);
     ctx.fillStyle = rightBlink ? '#22c55e' : '#1e293b';
-    ctx.fillText('▶', 356, 26);
+    ctx.fillText('▶', 350, 34);
 
-    ctx.font = '800 15px system-ui, sans-serif';
-    ctx.fillStyle = headlightLevel >= 2 ? '#60a5fa' : headlightLevel === 1 ? '#22d3ee' : '#334155';
-    ctx.fillText(headlightLevel >= 2 ? 'ALTO' : headlightLevel === 1 ? 'FAROL' : 'DRL', 256, 20);
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.fillStyle = headlightLevel >= 2 ? '#60a5fa' : headlightLevel === 1 ? '#22d3ee' : '#64748b';
+    ctx.fillText(headlightLevel >= 2 ? 'ALTO' : headlightLevel === 1 ? 'FAROL' : 'DRL', 256, 33);
 
     gaugeTex.needsUpdate = true;
   }
@@ -559,9 +628,11 @@ export function createCockpitInterior() {
       exteriorClipShellMeshes[i].visible = active;
     }
     bucketSeatsGroup.visible = !active;
+    cabinTubGroup.visible = !active;
     doorBolster.visible = active;
     dashBacking.visible = active;
     clusterShroud.visible = active;
+    binnacleHoodGroup.visible = active;
     topMirrorGroup.visible = active;
     leftSideMirrorGroup.visible = active;
     shiftLedGroup.visible = active;
