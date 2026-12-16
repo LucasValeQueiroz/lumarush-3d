@@ -1526,6 +1526,25 @@ function renderLoop(now) {
         takedownBanner.classList.remove('hidden');
         takedownBannerTimer = 1.6;
       }
+      if (carState.justCrossedCheckpoint >= 0) {
+        const cpIdx = carState.justCrossedCheckpoint;
+        const sectorNum = cpIdx + 1;
+        const totalSectors = track.checkpoints?.length || 4;
+        trackMesh.userData.triggerCheckpointFlash?.(cpIdx);
+        audio.playCheckpointChime?.(sectorNum);
+        gamepadManager.rumble(0, 0.18, 0.26, 95);
+        triggerHaptic(18);
+        if (takedownBannerTimer <= 0.15) {
+          const splitSec = (carState.lastSectorSplitTime || carState.currentLapTime || 0).toFixed(2);
+          takedownBanner.textContent = `🏁 SETOR ${sectorNum}/${totalSectors} • ${splitSec}s`;
+          takedownBanner.classList.remove('hidden');
+          takedownBannerTimer = 1.25;
+        }
+      }
+      if (split && carStateP2.justCrossedCheckpoint >= 0) {
+        trackMesh.userData.triggerCheckpointFlash?.(carStateP2.justCrossedCheckpoint);
+        gamepadManager.rumble(1, 0.18, 0.24, 90);
+      }
       if (carState.justLandedJump) {
         audio.playImpact(0.58);
         audio.playMiniTurbo();

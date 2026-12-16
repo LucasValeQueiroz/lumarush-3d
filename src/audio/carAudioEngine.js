@@ -900,6 +900,17 @@ export class CarAudioEngine {
     this._playTone(freq, 0.022, 'triangle', 0.14, freq * 0.62);
   }
 
+  playCheckpointChime(sectorNum = 1) {
+    // Crisp motorsport sector telemetry two-tone chime ascending per sector (S1..S4)
+    if (!this.ready || this.muted || !this.ctx || !this.masterGain) return;
+    const baseNotes = [587.33, 659.25, 739.99, 880.0];
+    const root = baseNotes[Math.max(0, (sectorNum - 1) % baseNotes.length)];
+    this._playTone(root, 0.14, 'triangle', 0.24, root * 1.02);
+    setTimeout(() => {
+      this._playTone(root * 1.5, 0.22, 'sine', 0.26, root * 1.52);
+    }, 68);
+  }
+
   playVictoryFanfare() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
