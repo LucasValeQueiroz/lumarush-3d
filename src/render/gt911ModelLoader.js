@@ -585,13 +585,17 @@ export async function instantiateGt911Model({
         clonedMat.emissiveIntensity = 0.45;
         lightZones.headlights.push(clonedMat);
       } else if (/boot\.?003_0/i.test(obj.name)) {
-        // Real Rear Full-Width Center Light Bar (y >= 0.825) — strip ALL residual lettering (both lines) below y < 0.825!
-        stripRearCenterLettering(obj, group, 0.825);
+        // Real Rear Full-Width Center Light Bar: clear baked tex_shiny lettering map/alphaMap/emissiveMap
+        // AND strip lower lettering quads (y < 0.805) so ONLY the pure crystal ruby-red lightbar remains!
+        stripRearCenterLettering(obj, group, 0.805);
+        clonedMat.map = null;
+        clonedMat.alphaMap = null;
         clonedMat.emissiveMap = null;
+        clonedMat.color = new THREE.Color('#991b1b');
         clonedMat.metalness = 0.35;
-        clonedMat.roughness = 0.16;
+        clonedMat.roughness = 0.14;
         clonedMat.emissive = new THREE.Color('#ff1128');
-        clonedMat.emissiveIntensity = 0.95;
+        clonedMat.emissiveIntensity = 1.05;
         clonedMat.needsUpdate = true;
         lightZones.rearCenterBrake.push(clonedMat);
       } else if (matName.includes('window')) {
@@ -816,15 +820,15 @@ export async function instantiateGt911Model({
 
   // Original sleek gloss-carbon LUMA701 GT-RS rear emblem (tightly bonded flush onto the sloped rear fascia!)
   const rearBadgeMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.38, 0.072, 0.006),
+    new THREE.BoxGeometry(0.38, 0.070, 0.006),
     new THREE.MeshStandardMaterial({
       map: getRearLuma701BadgeTexture(),
-      roughness: 0.26,
-      metalness: 0.58,
+      roughness: 0.24,
+      metalness: 0.62,
     }),
   );
-  rearBadgeMesh.position.set(0, 0.735, -2.015);
-  rearBadgeMesh.rotation.set(-0.22, Math.PI, 0);
+  rearBadgeMesh.position.set(0, 0.742, -2.012);
+  rearBadgeMesh.rotation.set(-0.20, Math.PI, 0);
   group.add(rearBadgeMesh);
 
   // Split combined axle meshes into 4 independent spinning & steering wheels!
