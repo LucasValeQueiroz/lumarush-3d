@@ -67,6 +67,7 @@ import { createCarAudioEngine, computeGearAndRpm } from './audio/carAudioEngine.
 import { createVoiceIntroPlayer } from './audio/voiceIntro.js';
 import { createMinimap } from './ui/minimap.js';
 import { createLanClient } from './net/lanClient.js';
+import { createOnlineRoomClient } from './net/onlineRoomClient.js';
 import { createGamepadManager, mergeDriveInput } from './input/gamepadInput.js';
 import {
   createDynamicResolutionGovernor,
@@ -540,6 +541,133 @@ const lanClient = createLanClient({
       lanPeers.delete(id);
     }
   },
+});
+
+// Pillar 3 (O3): Global Cross-Play WebRTC P2P Online Room Client (reuses lanPeers + synchronized grid launch!)
+const btnOpenOnlineRoom = document.getElementById('btn-open-online-room');
+const btnCloseOnlineRoom = document.getElementById('btn-close-online-room');
+const onlineRoomOverlay = document.getElementById('online-room-overlay');
+const onlineRoomCodeLabel = document.getElementById('online-room-code-label');
+const onlineRoomStatusPill = document.getElementById('online-room-status-pill');
+const onlineRoomFeedback = document.getElementById('online-room-feedback');
+const btnRoomCreate = document.getElementById('btn-room-create');
+const btnRoomJoin = document.getElementById('btn-room-join');
+const btnRoomAcceptAnswer = document.getElementById('btn-room-accept-answer');
+const btnRoomLeave = document.getElementById('btn-room-leave');
+const btnRoomLaunch = document.getElementById('btn-room-launch');
+
+function showOnlineRoomFeedback(msg) {
+  if (!onlineRoomFeedback) return;
+  onlineRoomFeedback.textContent = msg;
+  onlineRoomFeedback.classList.remove('hidden');
+}
+
+const onlineRoomClient = createOnlineRoomClient({
+  onStatus: ({ connected, state, roomCode, remotePilotName }) => {
+    if (onlineRoomCodeLabel) {
+      onlineRoomCodeLabel.textContent = roomCode ? `Sala ${roomCode}` : 'Sem sala ativa';
+    }
+    if (onlineRoomStatusPill) {
+      if (connected) {
+        onlineRoomStatusPill.textContent = `🟢 P2P Conectado (${remotePilotName || 'Amigo'})`;
+      } else if (state === 'waiting_answer' || state === 'waiting_host' || state === 'connecting') {
+        onlineRoomStatusPill.textContent = '🟡 Aguardando Handshake...';
+      } else {
+        onlineRoomStatusPill.textContent = '🔴 Desconectado';
+      }
+    }
+    btnRoomLaunch?.classList.toggle('hidden', !connected);
+  },
+  onRaceStart: ({ myGrid }) => {
+    onlineRoomOverlay?.classList.add('hidden');
+    startNewRace(false, myGrid || null);
+  },
+  onPeerState: (msg) => {
+    let peer = lanPeers.get(msg.id);
+    if (!peer) {
+      const spec = CAR_PRESETS[msg.carPreset] || CAR_PRESETS.cobalt;
+      const mesh = createCarMesh({ primaryColor: spec.primaryColor, accentColor: spec.accentColor });
+      scene.add(mesh.root);
+      peer = { mesh, state: { ...msg, wheelSpin: 0, driftAngle: 0, chassisPitch: 0 } };
+      lanPeers.set(msg.id, peer);
+    }
+    const spec = CAR_PRESETS[msg.carPreset];
+    if (spec) peer.mesh.setColors(spec.primaryColor, spec.accentColor);
+    Object.assign(peer.state, msg);
+  },
+  onPeerLeave: (id) => {
+    const peer = lanPeers.get(id);
+    if (peer) {
+      scene.remove(peer.mesh.root);
+      lanPeers.delete(id);
+    }
+  },
+});
+
+btnOpenOnlineRoom?.addEventListener('click', () => {
+  onlineRoomFeedback?.classList.add('hidden');
+  startOverlay.classList.add('hidden');
+  onlineRoomOverlay?.classList.remove('hidden');
+});
+
+btnCloseOnlineRoom?.addEventListener('click', () => {
+  onlineRoomOverlay?.classList.add('hidden');
+  if (!raceActive) startOverlay.classList.remove('hidden');
+});
+
+btnRoomCreate?.addEventListener('click', async () => {
+  showOnlineRoomFeedback('⏳ Gerando sala P2P e código de convite...');
+  const pilot = sanitizePilotName(settings.playerName || pilotProfile.pilotName);
+  const res = await onlineRoomClient.createRoom(pilot);
+  if (!res.ok || !res.token) {
+    showOnlineRoomFeedback(`⚠️ Não foi possível criar sala WebRTC (${res.reason || 'erro'}).`);
+    return;
+  }
+  try {
+    await navigator.clipboard?.writeText(res.token);
+    showOnlineRoomFeedback(`✅ Sala ${res.roomCode} criada e convite LUMA-OFFER copiado! Envie ao amigo e depois clique em "2. Colar Resposta".`);
+  } catch {
+    window.prompt(`Sala ${res.roomCode} — copie e envie este convite ao seu amigo:`, res.token);
+    showOnlineRoomFeedback(`✅ Sala ${res.roomCode} pronta! Aguardando código LUMA-ANSWER do amigo.`);
+  }
+});
+
+btnRoomAcceptAnswer?.addEventListener('click', async () => {
+  const answer = window.prompt('Cole o código LUMA-ANSWER:... enviado pelo seu amigo:');
+  if (!answer) return;
+  const res = await onlineRoomClient.acceptGuestAnswer(answer);
+  if (!res.ok) {
+    showOnlineRoomFeedback(`⚠️ Resposta inválida (${res.reason}).`);
+    return;
+  }
+  showOnlineRoomFeedback(`🔗 Conectando P2P com ${res.remotePilotName || 'Amigo'}...`);
+});
+
+btnRoomJoin?.addEventListener('click', async () => {
+  const offer = window.prompt('Cole o código LUMA-OFFER:... enviado pelo Host:');
+  if (!offer) return;
+  showOnlineRoomFeedback('⏳ Conectando à sala e gerando sua resposta...');
+  const pilot = sanitizePilotName(settings.playerName || pilotProfile.pilotName);
+  const res = await onlineRoomClient.joinRoomWithOffer(offer, pilot);
+  if (!res.ok || !res.token) {
+    showOnlineRoomFeedback(`⚠️ Convite inválido (${res.reason || 'erro'}).`);
+    return;
+  }
+  try {
+    await navigator.clipboard?.writeText(res.token);
+    showOnlineRoomFeedback(`✅ Entrou na sala ${res.roomCode} (${res.remotePilotName})! Seu código LUMA-ANSWER foi copiado — envie de volta ao Host!`);
+  } catch {
+    window.prompt(`Envie este código LUMA-ANSWER de volta ao Host (${res.remotePilotName}):`, res.token);
+  }
+});
+
+btnRoomLeave?.addEventListener('click', () => {
+  onlineRoomClient.close();
+  showOnlineRoomFeedback('🔌 Sala online encerrada.');
+});
+
+btnRoomLaunch?.addEventListener('click', () => {
+  onlineRoomClient.launchOnlineRace();
 });
 
 // Spawn 11 charismatic AI friend rivals in 3D (full 12-car grid with Lucas!)
@@ -1671,6 +1799,7 @@ function renderLoop(now) {
 
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       lanClient.sendState(carState, settings.carPreset);
+      onlineRoomClient.sendState(carState, settings.carPreset, settings.playerName || pilotProfile.pilotName);
 
       if (split) {
         carStateP2.isRaining = Boolean(activeWeather.rain);
