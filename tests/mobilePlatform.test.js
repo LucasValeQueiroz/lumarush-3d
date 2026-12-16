@@ -212,3 +212,15 @@ test('PR 106 unifies exterior & interior: smoked transparent cabin glass and 3rd
   const cockpitSrc = fs.readFileSync(new URL('../src/render/cockpitInterior.js', import.meta.url), 'utf8');
   assert.ok(cockpitSrc.includes('driver.setHeadVisible?.(!active)'), 'cockpitInterior must show driver head in 3rd-person and hide in 1st-person');
 });
+
+test('PR 107 grounds all trackside sign bases with concrete footings & enforces strict tree clearance', () => {
+  const trackSrc = fs.readFileSync(new URL('../src/render/trackMesh.js', import.meta.url), 'utf8');
+  assert.ok(trackSrc.includes('concreteFootMat'), 'trackMesh must anchor sign posts with concrete footings');
+  assert.ok(trackSrc.includes('lampArmVertGeo'), 'billboard floodlights must be mounted on real steel brackets');
+  assert.ok(trackSrc.includes('if (s.y > 1.8) continue;'), 'roadside signs must never float off elevated bridge spans');
+
+  const worldSrc = fs.readFileSync(new URL('../src/render/worldArt.js', import.meta.url), 'utf8');
+  assert.ok(worldSrc.includes('export function isInsideLandmarkExclusion('), 'worldArt must export landmark exclusion check');
+  assert.ok(worldSrc.includes('BILLBOARD_EXCLUSION_SPECS'), 'tree placement must exclude sponsor billboards');
+  assert.ok(worldSrc.includes('track.halfWidth + 10.5'), 'first-row trees must keep >=10.5m clearance from track edge');
+});

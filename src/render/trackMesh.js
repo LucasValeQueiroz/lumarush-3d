@@ -1152,31 +1152,53 @@ function addRoadsideBillboards(group, track) {
 
   const steelPostGeo = new THREE.BoxGeometry(0.24, 5.4, 0.24);
   const strutGeo = new THREE.BoxGeometry(0.14, 4.2, 0.14);
+  const lampArmVertGeo = new THREE.BoxGeometry(0.08, 0.34, 0.08);
+  const lampArmHorizGeo = new THREE.BoxGeometry(0.08, 0.08, 0.52);
+  const concreteFootGeo = new THREE.BoxGeometry(0.72, 0.48, 0.72);
+  const smallFootGeo = new THREE.BoxGeometry(0.42, 0.36, 0.42);
   const steelMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.75, roughness: 0.38 });
   const frameMat = new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.5, roughness: 0.45 });
+  const concreteFootMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.88, metalness: 0.08 });
   const lampMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     emissive: '#fef9c3',
     emissiveIntensity: 1.2,
   });
 
+  const MEADOW_FLOOR_Y = -0.35;
+
   for (const cfg of signs) {
     const idx = Math.floor(cfg.frac * track.samples.length) % track.samples.length;
     const s = track.samples[idx];
+    // Never float roadside billboards off the side of an elevated viaduct/bridge span!
+    if (s.y > 1.8) continue;
     const dist = track.halfWidth + 4.3;
+    const groundDrop = Math.max(0, s.y - MEADOW_FLOOR_Y);
 
     const board = new THREE.Group();
     for (const px of [-3.4, 3.4]) {
       const post = new THREE.Mesh(steelPostGeo, steelMat);
-      post.position.set(px, 2.2, 0);
+      post.position.set(px, 2.2 - groundDrop * 0.5, 0);
+      post.scale.y = (5.4 + groundDrop + 0.5) / 5.4;
       post.castShadow = true;
       board.add(post);
 
-      // Angled rear steel support strut
+      // Anchored concrete footing slab buried cleanly into the meadow terrain (ZERO floating posts!)
+      const foot = new THREE.Mesh(concreteFootGeo, concreteFootMat);
+      foot.position.set(px, -groundDrop - 0.06, 0);
+      foot.receiveShadow = true;
+      board.add(foot);
+
+      // Angled rear steel support strut + anchored rear concrete footing
       const strut = new THREE.Mesh(strutGeo, steelMat);
-      strut.position.set(px, 1.5, -1.1);
+      strut.position.set(px, 1.5 - groundDrop * 0.35, -1.1);
       strut.rotation.x = 0.55;
       board.add(strut);
+
+      const rearFoot = new THREE.Mesh(smallFootGeo, concreteFootMat);
+      rearFoot.position.set(px, -groundDrop - 0.08, -2.08);
+      rearFoot.receiveShadow = true;
+      board.add(rearFoot);
     }
 
     const tex = createMotorsportBannerTexture(cfg.title, cfg.sub, cfg.accent, cfg.trim);
@@ -1193,11 +1215,15 @@ function addRoadsideBillboards(group, track) {
     panel.castShadow = true;
     board.add(panel);
 
-    // Top overhead billboard floodlights
+    // Top overhead billboard floodlights with real steel goose-neck mounting arms (zero floating lamps!)
     for (const lx of [-2.4, 0, 2.4]) {
+      const armV = new THREE.Mesh(lampArmVertGeo, steelMat);
+      armV.position.set(lx, 4.92, 0.08);
+      const armH = new THREE.Mesh(lampArmHorizGeo, steelMat);
+      armH.position.set(lx, 5.06, 0.32);
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.28), lampMat);
       lamp.position.set(lx, 5.05, 0.55);
-      board.add(lamp);
+      board.add(armV, armH, lamp);
     }
 
     board.position.set(
@@ -1209,7 +1235,7 @@ function addRoadsideBillboards(group, track) {
     group.add(board);
   }
 
-  // 2. Real FIA Braking Distance Marker Boards (150m, 100m, 50m) before major turns!
+  // 2. Real FIA Braking Distance Marker Boards (150m, 100m, 50m) with concrete anchor footings!
   const brakingZones = [
     { frac: 0.055, side: 1, label: '150' },
     { frac: 0.075, side: 1, label: '100' },
@@ -1224,12 +1250,19 @@ function addRoadsideBillboards(group, track) {
   for (const m of brakingZones) {
     const idx = Math.floor(m.frac * track.samples.length) % track.samples.length;
     const s = track.samples[idx];
+    if (s.y > 1.8) continue;
     const dist = track.halfWidth + 2.35;
+    const groundDrop = Math.max(0, s.y - MEADOW_FLOOR_Y);
 
     const grp = new THREE.Group();
     const post = new THREE.Mesh(markerPostGeo, steelMat);
-    post.position.y = 0.85;
+    post.position.y = 0.85 - groundDrop * 0.5;
+    post.scale.y = (2.1 + groundDrop + 0.4) / 2.1;
     grp.add(post);
+
+    const foot = new THREE.Mesh(smallFootGeo, concreteFootMat);
+    foot.position.set(0, -groundDrop - 0.08, 0);
+    grp.add(foot);
 
     const mTex = createDistanceMarkerTexture(m.label);
     const mMat = new THREE.MeshStandardMaterial({ map: mTex, roughness: 0.45 });
@@ -1243,7 +1276,7 @@ function addRoadsideBillboards(group, track) {
     group.add(grp);
   }
 
-  // 3. High-Visibility Turn Direction Chevron Boards (>>>) along outer apexes
+  // 3. High-Visibility Turn Direction Chevron Boards (>>>) with anchored concrete footings
   const chevronFracs = [0.16, 0.19, 0.22, 0.57, 0.60, 0.63, 0.79, 0.82];
   const chevRightMat = new THREE.MeshStandardMaterial({ map: createTurnChevronTexture(1), roughness: 0.4 });
   const chevLeftMat = new THREE.MeshStandardMaterial({ map: createTurnChevronTexture(-1), roughness: 0.4 });
@@ -1252,14 +1285,21 @@ function addRoadsideBillboards(group, track) {
   for (const frac of chevronFracs) {
     const idx = Math.floor(frac * track.samples.length) % track.samples.length;
     const s = track.samples[idx];
+    if (s.y > 1.8) continue;
     const side = frac < 0.45 ? 1 : -1;
     const dist = track.halfWidth + 2.5;
+    const groundDrop = Math.max(0, s.y - MEADOW_FLOOR_Y);
 
     const grp = new THREE.Group();
     for (const px of [-0.85, 0.85]) {
       const p = new THREE.Mesh(markerPostGeo, steelMat);
-      p.position.set(px, 0.85, 0);
+      p.position.set(px, 0.85 - groundDrop * 0.5, 0);
+      p.scale.y = (2.1 + groundDrop + 0.4) / 2.1;
       grp.add(p);
+
+      const foot = new THREE.Mesh(smallFootGeo, concreteFootMat);
+      foot.position.set(px, -groundDrop - 0.08, 0);
+      grp.add(foot);
     }
     const cMat = side > 0 ? chevLeftMat : chevRightMat;
     const board = new THREE.Mesh(chevBoardGeo, [frameMat, frameMat, frameMat, frameMat, cMat, cMat]);

@@ -30,11 +30,19 @@ export function isNearTrack(track, x, z, minDist) {
   return false;
 }
 
+const BILLBOARD_EXCLUSION_SPECS = [
+  { frac: 0.14, side: -1 },
+  { frac: 0.36, side: 1 },
+  { frac: 0.62, side: -1 },
+  { frac: 0.84, side: 1 },
+];
+
 /**
  * Keeps trees and roadside bushes cleanly outside the Main Grandstand,
- * Stone Windmill, and Turquoise Alpine Lake so foliage NEVER clips through spectators!
+ * Stone Windmill, Turquoise Alpine Lake, Start/Finish Gantry, and Sponsor
+ * Billboards so foliage NEVER clips through spectators, signs, or track!
  */
-function isInsideLandmarkExclusion(track, x, z) {
+export function isInsideLandmarkExclusion(track, x, z) {
   // 1. Main Grandstand (left side of start/finish straight at samples[2])
   const startS = track.samples[2];
   if (startS) {
@@ -43,16 +51,37 @@ function isInsideLandmarkExclusion(track, x, z) {
     const sz = startS.z - startS.rz * standDist;
     const gdx = x - sx;
     const gdz = z - sz;
-    if (gdx * gdx + gdz * gdz < 36 * 36) return true;
+    if (gdx * gdx + gdz * gdz < 38 * 38) return true;
   }
-  // 2. Dutch/Alpine Windmill (-38, 126)
+  // 2. Start/Finish Gantry clearance (both sides of line)
+  const lineS = track.samples[0];
+  if (lineS) {
+    const ldx0 = x - lineS.x;
+    const ldz0 = z - lineS.z;
+    if (ldx0 * ldx0 + ldz0 * ldz0 < 20 * 20) return true;
+  }
+  // 3. Dutch/Alpine Windmill (-38, 126)
   const mdx = x - -38;
   const mdz = z - 126;
-  if (mdx * mdx + mdz * mdz < 20 * 20) return true;
-  // 3. Turquoise Alpine Lake (96, 32)
+  if (mdx * mdx + mdz * mdz < 24 * 24) return true;
+  // 4. Turquoise Alpine Lake (96, 32)
   const ldx = (x - 96) / 1.35;
   const ldz = (z - 32) / 0.82;
-  if (ldx * ldx + ldz * ldz < 44 * 44) return true;
+  if (ldx * ldx + ldz * ldz < 46 * 46) return true;
+  // 5. Motorsport Sponsor Billboards (12m radius around every roadside billboard)
+  if (Array.isArray(track.samples) && track.samples.length > 0) {
+    const dist = track.halfWidth + 4.3;
+    for (const b of BILLBOARD_EXCLUSION_SPECS) {
+      const idx = Math.floor(b.frac * track.samples.length) % track.samples.length;
+      const bs = track.samples[idx];
+      if (!bs) continue;
+      const bx = bs.x + bs.rx * b.side * dist;
+      const bz = bs.z + bs.rz * b.side * dist;
+      const bdx = x - bx;
+      const bdz = z - bz;
+      if (bdx * bdx + bdz * bdz < 12 * 12) return true;
+    }
+  }
   return false;
 }
 
@@ -687,11 +716,11 @@ export function addPixarVegetation(scene, detailGroup, track, options = {}) {
     const s = track.samples[i];
     for (const side of [-1, 1]) {
       const hash = (i * 19 + (side > 0 ? 11 : 5)) % 23;
-      const dist = track.halfWidth + 9.0 + hash * 1.4;
+      const dist = track.halfWidth + 11.2 + hash * 1.4;
       const tx = s.x + s.rx * side * dist;
       const tz = s.z + s.rz * side * dist;
 
-      if (isNearTrack(track, tx, tz, track.halfWidth + 7.5)) continue;
+      if (isNearTrack(track, tx, tz, track.halfWidth + 10.5)) continue;
       if (isInsideLandmarkExclusion(track, tx, tz)) continue;
 
       const tree = new THREE.Group();
