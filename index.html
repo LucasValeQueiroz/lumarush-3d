@@ -370,7 +370,63 @@
       </div>
 
       <button id="btn-start" class="btn-primary" type="button">🏁 LARGAR AGORA!</button>
+      <button id="btn-open-ranking" class="btn-secondary-online" type="button">🏆 RANKING GLOBAL &amp; FANTASMAS</button>
       <button id="btn-lan-start" class="btn-primary hidden" type="button" style="margin-top:8px;background:linear-gradient(135deg,#0284c7,#10b981);">🚦 LARGAR TODOS NA LAN (3-2-1-JÁ!)</button>
+    </section>
+
+    <!-- Pilot Profile & Global Verified Leaderboard Modal (O2 Online Ecosystem — 100% Offline-First!) -->
+    <section id="ranking-overlay" class="overlay-card ranking-modal hidden" aria-live="polite">
+      <div class="ranking-header">
+        <div>
+          <div class="badge-pill">🌐 ECOSSISTEMA LUMAIRAM • TOP 50</div>
+          <h2 class="ranking-title">🏆 Central do Piloto &amp; Ranking</h2>
+        </div>
+        <button id="btn-close-ranking" class="finish-toggle-btn" type="button" title="Fechar ranking">✕</button>
+      </div>
+
+      <div class="pilot-profile-card">
+        <div class="pilot-profile-top">
+          <div>
+            <strong id="pilot-card-name">Piloto</strong>
+            <span id="pilot-card-level" class="pilot-level-badge">Nv. 1</span>
+          </div>
+          <span id="ranking-sync-pill" class="sync-status-pill">📡 Modo Offline-First</span>
+        </div>
+        <div class="pilot-xp-track">
+          <div id="pilot-xp-fill" class="pilot-xp-fill" style="width:0%"></div>
+        </div>
+        <div class="pilot-stats-row">
+          <span id="pilot-card-xp">0 / 150 XP</span>
+          <span id="pilot-card-races">0 corridas • 0 vitórias</span>
+        </div>
+      </div>
+
+      <div id="ranking-weather-tabs" class="seg-row" style="grid-template-columns:repeat(3,1fr);margin:8px 0;">
+        <button type="button" class="seg-btn active" data-rank-weather="sunny">☀️ Sol</button>
+        <button type="button" class="seg-btn" data-rank-weather="sunset">🌅 Pôr do Sol</button>
+        <button type="button" class="seg-btn" data-rank-weather="rain">🌧️ Chuva</button>
+      </div>
+
+      <div class="ranking-table-wrap">
+        <table class="ranking-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Piloto</th>
+              <th>Tempo</th>
+              <th>Vel.</th>
+              <th>Fantasma</th>
+            </tr>
+          </thead>
+          <tbody id="ranking-table-body"></tbody>
+        </table>
+      </div>
+
+      <div class="ranking-ghost-actions">
+        <button id="btn-export-ghost" class="seg-btn" type="button">📤 Copiar Meu Fantasma</button>
+        <button id="btn-import-ghost" class="seg-btn" type="button">📥 Importar Fantasma de Amigo</button>
+      </div>
+      <div id="ranking-feedback" class="ranking-feedback hidden"></div>
     </section>
 
     <!-- Live Finish Broadcast Scoreboard (non-blocking; race continues live) -->
