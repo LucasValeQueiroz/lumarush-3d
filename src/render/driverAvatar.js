@@ -195,20 +195,20 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
       state.root.updateMatrixWorld(true);
     }
 
-    // Fit arm reach (shoulder -> wrist) to realistic 0.56 m inside the GT cabin.
+    // Fit arm reach (shoulder -> wrist) to proportional 0.47 m athletic GT coupe driver scale!
     const sh = groupLocalPos(Left.arm, new THREE.Vector3());
     const wr = groupLocalPos(Left.hand, new THREE.Vector3());
     const reach = sh.distanceTo(wr) || 0.6;
-    const fit = THREE.MathUtils.clamp(0.56 / reach, 0.5, 1.6);
+    const fit = THREE.MathUtils.clamp(0.47 / reach, 0.45, 1.5);
     state.root.scale.multiplyScalar(fit);
     state.root.updateMatrixWorld(true);
 
-    // Seat shoulders cleanly behind & inside the GT bucket seat so helmet stays beneath roofline
-    // and jacket lower hem NEVER pokes below the car floor pan!
+    // Seat shoulders proportionally inside the low-slung GT bucket seat with generous roof headroom
+    // and zero jacket hem poking beneath the car floor pan!
     const sl = groupLocalPos(Left.arm, new THREE.Vector3());
     const sr = groupLocalPos(Right.arm, new THREE.Vector3());
     const mid = sl.add(sr).multiplyScalar(0.5);
-    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y + 0.025, swCenterLocal.z - 0.47);
+    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.02, swCenterLocal.z - 0.42);
     state.root.position.add(want.sub(mid));
     state.root.updateMatrixWorld(true);
 

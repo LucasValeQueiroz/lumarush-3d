@@ -721,7 +721,9 @@ document.querySelectorAll('#auto-accel-picker .seg-btn').forEach((btn) => {
 
 btnToggleCamera?.addEventListener('click', () => {
   if (!raceActive || photoModeActive) return;
-  const nextMode = cameraChase.cycleMode();
+  cameraChase.toggleMode();
+  cameraChaseP2?.toggleMode();
+  const nextMode = cameraChase.getMode();
   carMesh.setCockpitView?.(nextMode === 'COCKPIT');
   takedownBanner.textContent = `🎥 CÂMERA: ${nextMode}`;
   takedownBanner.classList.remove('hidden');

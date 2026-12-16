@@ -155,7 +155,7 @@ function getRearLuma701BadgeTexture() {
  * Strips any residual rear-center chrome lettering triangles from combined trim meshes
  * (e.g., `boot.009_0`) while preserving 100% of window surrounds and quad exhaust tips.
  */
-function stripRearCenterLettering(mesh, carRoot) {
+function stripRearCenterLettering(mesh, carRoot, maxY = 0.96) {
   const geo = mesh.geometry;
   const pos = geo?.attributes?.position;
   if (!pos) return;
@@ -182,8 +182,8 @@ function stripRearCenterLettering(mesh, carRoot) {
     const cx = (v0.x + v1.x + v2.x) / 3;
     const cy = (v0.y + v1.y + v2.y) / 3;
     const cz = (v0.z + v1.z + v2.z) / 3;
-    // Rear trunk lettering sits dead-center directly below the crimson lightbar (|x| < 0.55, y 0.64..0.96, z < -1.85)
-    if (Math.abs(cx) < 0.55 && cy > 0.64 && cy < 0.96 && cz < -1.85) {
+    // Rear trunk lettering sits dead-center directly below the crimson lightbar (|x| < 0.62, y 0.56..maxY, z < -1.80)
+    if (Math.abs(cx) < 0.62 && cy > 0.56 && cy < maxY && cz < -1.80) {
       continue;
     }
     kept.push(i0, i1, i2);
@@ -585,7 +585,8 @@ export async function instantiateGt911Model({
         clonedMat.emissiveIntensity = 0.45;
         lightZones.headlights.push(clonedMat);
       } else if (/boot\.?003_0/i.test(obj.name)) {
-        // Real Rear Full-Width Center Light Bar (signature ruby red -> blazing crimson on brake!)
+        // Real Rear Full-Width Center Light Bar (y >= 0.825) — strip ALL residual lettering (both lines) below y < 0.825!
+        stripRearCenterLettering(obj, group, 0.825);
         clonedMat.emissiveMap = null;
         clonedMat.metalness = 0.35;
         clonedMat.roughness = 0.16;
@@ -612,13 +613,14 @@ export async function instantiateGt911Model({
         clonedMat.metalness = 1.0;
         clonedMat.roughness = 0.02;
         clonedMat.envMapIntensity = 2.8;
-      } else if (matName.includes('silver') || matName.includes('tex_shiny')) {
-        if (/boot\.?009_0|boot\.?010_0|plane/i.test(obj.name)) {
-          stripRearCenterLettering(obj, group);
-        }
+      } else if (matName.includes('silver') || matName.includes('tex_shiny') || matName.includes('chrome') || matName.includes('metal') || matName.includes('logo') || matName.includes('badge')) {
+        stripRearCenterLettering(obj, group);
         clonedMat.metalness = 0.85;
         clonedMat.roughness = 0.22;
         clonedMat.envMapIntensity = 1.65;
+      } else if (!matName.includes('paint') && !matName.includes('glass') && !matName.includes('light') && !matName.includes('red') && !matName.includes('tire') && !matName.includes('rubber')) {
+        // Also strip any residual rear-center emblem lettering on unlabeled trim/plastic sub-meshes
+        stripRearCenterLettering(obj, group);
       }
       obj.material = clonedMat;
     }
@@ -731,17 +733,18 @@ export async function instantiateGt911Model({
   });
   accentMaterials.push(endplateAccentMat);
 
-  // Dual CNC-machined Swan-Neck Uprights rising cleanly from the Luma701 rear engine decklid
+  // Dual CNC-machined Swan-Neck Uprights anchored cleanly on the silver rear engine decklid ahead of the lightbar
   const pylonShape = new THREE.Shape();
-  pylonShape.moveTo(0, 0);
-  pylonShape.lineTo(0.16, 0);
-  pylonShape.quadraticCurveTo(0.12, 0.14, 0.04, 0.24);
-  pylonShape.lineTo(-0.08, 0.26);
-  pylonShape.lineTo(-0.10, 0.21);
-  pylonShape.quadraticCurveTo(0.0, 0.17, 0.03, 0.08);
+  pylonShape.moveTo(0, -0.05);
+  pylonShape.lineTo(0.18, -0.05);
+  pylonShape.lineTo(0.16, 0.02);
+  pylonShape.quadraticCurveTo(0.12, 0.16, 0.04, 0.26);
+  pylonShape.lineTo(-0.08, 0.28);
+  pylonShape.lineTo(-0.10, 0.22);
+  pylonShape.quadraticCurveTo(0.0, 0.18, 0.03, 0.08);
   pylonShape.closePath();
   const pylonGeo = new THREE.ExtrudeGeometry(pylonShape, {
-    depth: 0.024,
+    depth: 0.026,
     bevelEnabled: true,
     bevelThickness: 0.005,
     bevelSize: 0.005,
@@ -750,14 +753,14 @@ export async function instantiateGt911Model({
   pylonGeo.rotateY(Math.PI / 2);
   for (const sx of [-0.36, 0.36]) {
     const pylon = new THREE.Mesh(pylonGeo, pylonMat);
-    pylon.position.set(sx - 0.012, 0.76, -1.62);
+    pylon.position.set(sx - 0.013, 0.75, -1.48);
     pylon.castShadow = true;
     spoilerWingGroup.add(pylon);
   }
 
   // Active Aero Airfoil Blade Pivot (flattens in Nitro DRS, pitches up as Active Airbrake on hard braking!)
   const spoilerBladePivot = new THREE.Group();
-  spoilerBladePivot.position.set(0, 1.0, -1.78);
+  spoilerBladePivot.position.set(0, 1.0, -1.66);
   spoilerWingGroup.add(spoilerBladePivot);
 
   // Sculpted NACA-style curved GT-RS airfoil profile
@@ -811,17 +814,17 @@ export async function instantiateGt911Model({
 
   group.add(spoilerWingGroup);
 
-  // Original gloss-carbon LUMA701 GT-RS rear deck badge plaque (tucked flush against the sloped rear fascia!)
+  // Original sleek gloss-carbon LUMA701 GT-RS rear emblem (tightly bonded flush onto the sloped rear fascia!)
   const rearBadgeMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.44, 0.088, 0.008),
+    new THREE.BoxGeometry(0.38, 0.072, 0.006),
     new THREE.MeshStandardMaterial({
       map: getRearLuma701BadgeTexture(),
-      roughness: 0.28,
-      metalness: 0.55,
+      roughness: 0.26,
+      metalness: 0.58,
     }),
   );
-  rearBadgeMesh.position.set(0, 0.772, -1.965);
-  rearBadgeMesh.rotation.set(-0.20, Math.PI, 0);
+  rearBadgeMesh.position.set(0, 0.735, -2.015);
+  rearBadgeMesh.rotation.set(-0.22, Math.PI, 0);
   group.add(rearBadgeMesh);
 
   // Split combined axle meshes into 4 independent spinning & steering wheels!
