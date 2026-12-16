@@ -471,7 +471,7 @@ export function createCockpitInterior() {
   let shiftTimer = 0;
   let shiftDir = 1;
   let lastMirrorMs = -1000;
-  const SHIFT_DURATION = 0.46;
+  const SHIFT_DURATION = 0.52;
 
   function parseGearNum(g) {
     if (String(g) === 'R') return 0;
