@@ -43,6 +43,13 @@ import {
 import { createGameScene } from './render/scene.js';
 import { buildTrackMesh } from './render/trackMesh.js';
 import { createCarMesh } from './render/carMesh.js';
+import { createGhostCarRenderer } from './render/ghostCar.js';
+import {
+  createGhostRecorder,
+  loadBestGhost,
+  saveBestGhost,
+  formatGhostTime,
+} from './core/ghostReplay.js';
 import { createCameraChase } from './render/cameraChase.js';
 import { createCarEffects } from './render/fx.js';
 import { createCarAudioEngine, computeGearAndRpm } from './audio/carAudioEngine.js';
@@ -310,6 +317,12 @@ const carMesh = createCarMesh({
   isMobile: isMobilePlatform,
 });
 scene.add(carMesh.root);
+
+// Translucent Holographic Ghost Car for Personal Best & Online Challenge Laps (O1)
+const ghostCar = createGhostCarRenderer(scene);
+let activeGhost = null;
+let ghostRecorder = null;
+let prevCompletedLaps = 0;
 
 // Player 2 sculpted coupe (Desktop 2-Player Split-Screen only — skipped on mobile to save GPU/VRAM!)
 const carMeshP2 = isMobilePlatform
@@ -962,6 +975,17 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   carMeshP2?.syncFromState(carStateP2, split);
   bots.forEach((b, i) => botMeshes[i].syncFromState(b, true));
 
+  // Load Personal Best Ghost Lap for this circuit & weather + arm deterministic 10 Hz recorder
+  activeGhost = loadBestGhost(track.id, settings.weather);
+  ghostRecorder = createGhostRecorder({
+    trackId: track.id,
+    weather: settings.weather,
+    pilotName: pilot,
+    carPreset: settings.carPreset,
+  });
+  prevCompletedLaps = 0;
+  ghostCar.update(null, null, false);
+
   cameraChase.setMode('CHASE');
   cameraChase.snap(carState);
   cameraChaseP2?.snap(carStateP2);
@@ -1464,6 +1488,28 @@ function renderLoop(now) {
       carState.isRaining = Boolean(activeWeather.rain);
       carMesh.syncFromState(carState, true);
       carFx.update(simFrameDt, carState);
+
+      // O1 Ghost Lap 10 Hz telemetry recording, Personal Best validation & live holographic ghost replay
+      if (ghostRecorder && !carState.finished) {
+        ghostRecorder.record(carState, carState.currentLapTime);
+      }
+      if (carState.lapTimes.length > prevCompletedLaps) {
+        const latestLapSec = carState.lapTimes[carState.lapTimes.length - 1];
+        prevCompletedLaps = carState.lapTimes.length;
+        if (ghostRecorder) {
+          const lapGhost = ghostRecorder.finalize(latestLapSec);
+          const saveRes = saveBestGhost(lapGhost);
+          if (saveRes.saved && saveRes.isNewRecord) {
+            activeGhost = lapGhost;
+            takedownBanner.textContent = `👻 NOVO RECORDE! ${formatGhostTime(lapGhost.lapTimeMs)} • Fantasma salvo!`;
+            takedownBanner.classList.remove('hidden');
+            takedownBannerTimer = 2.2;
+          }
+          ghostRecorder.reset();
+        }
+      }
+      ghostCar.update(activeGhost, carState, !split && !carState.finished);
+
       cameraChase.update(carState, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);
       lanClient.sendState(carState, settings.carPreset);
 
