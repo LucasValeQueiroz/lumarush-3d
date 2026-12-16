@@ -51,21 +51,40 @@ export function createCockpitInterior() {
   const exteriorClipShellMeshes = [];
   const swCenterLocal = new THREE.Vector3(0.34, 0.78, 0.35);
 
-  // Sculpted 3D GT Racing Bucket Seats tucked strictly inside the Luma701 cabin (visible through smoked side glass!)
+  // Sculpted Curved Ergonomic GT3 Carbon-Shell Bucket Seats (zero boxy corners through rear quarter glass!)
   const bucketSeatsGroup = new THREE.Group();
-  const seatLeatherMat = new THREE.MeshStandardMaterial({ color: '#1a1f29', roughness: 0.62, metalness: 0.14 });
-  const seatBolsterMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.55, metalness: 0.18 });
+  const seatLeatherMat = new THREE.MeshStandardMaterial({ color: '#181c24', roughness: 0.58, metalness: 0.16 });
+  const seatCarbonMat = new THREE.MeshStandardMaterial({ color: '#11151d', roughness: 0.36, metalness: 0.38 });
+  const seatBolsterMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.52, metalness: 0.18 });
   for (const sx of [0.34, -0.34]) {
     const seat = new THREE.Group();
-    const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.10), seatLeatherMat);
-    backrest.position.set(0, 0.66, -0.38);
-    backrest.rotation.x = -0.22;
-    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.09), seatLeatherMat);
-    headrest.position.set(0, 0.96, -0.44);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.11), seatBolsterMat);
-    stripe.position.set(0, 0.66, -0.38);
+    // Contoured rounded carbon-shell backrest
+    const backShell = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.34, 8, 12), seatCarbonMat);
+    backShell.scale.set(1.18, 1.0, 0.34);
+    backShell.position.set(0, 0.64, -0.39);
+    backShell.rotation.x = -0.22;
+
+    // Ergonomic sculpted side bolsters (left & right)
+    for (const bx of [-0.17, 0.17]) {
+      const bolster = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.36, 6, 10), seatLeatherMat);
+      bolster.position.set(bx, 0.63, -0.34);
+      bolster.rotation.x = -0.22;
+      seat.add(bolster);
+    }
+
+    // Smooth rounded racing headrest cushion
+    const headrest = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.08, 8, 12), seatLeatherMat);
+    headrest.scale.set(1.1, 1.0, 0.52);
+    headrest.position.set(0, 0.94, -0.45);
+    headrest.rotation.x = -0.14;
+
+    // Contoured crimson alcantara center insert
+    const stripe = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.30, 6, 10), seatBolsterMat);
+    stripe.scale.set(1.0, 1.0, 0.28);
+    stripe.position.set(0, 0.64, -0.345);
     stripe.rotation.x = -0.22;
-    seat.add(backrest, headrest, stripe);
+
+    seat.add(backShell, headrest, stripe);
     seat.position.x = sx;
     bucketSeatsGroup.add(seat);
   }
@@ -126,12 +145,15 @@ export function createCockpitInterior() {
   group.add(doorBolster);
 
   // Dark lower passenger-dash backing panel (strictly on passenger side, 13cm clear of right KM/H gauge dial!)
-  const dashBacking = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.22, 0.05),
-    new THREE.MeshStandardMaterial({ color: '#121720', roughness: 0.78, metalness: 0.12 }),
-  );
+  const dashMatDark = new THREE.MeshStandardMaterial({ color: '#121720', roughness: 0.78, metalness: 0.12 });
+  const dashBacking = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.05), dashMatDark);
   dashBacking.position.set(swCenterLocal.x - 0.50, swCenterLocal.y - 0.14, swCenterLocal.z + 0.23);
   group.add(dashBacking);
+
+  // Dark lower instrument-cluster shroud strictly BELOW the 3 dials (seals bright hood/road light leak with 0 dial overlap!)
+  const clusterShroud = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.04), dashMatDark);
+  clusterShroud.position.set(swCenterLocal.x - 0.06, swCenterLocal.y - 0.105, swCenterLocal.z + 0.22);
+  group.add(clusterShroud);
 
   // Live Real-Time Rearview Mirror System (1 lightweight 256x96 render target @ 25 Hz -> feeds BOTH top & side mirrors!)
   const mirrorRT = new THREE.WebGLRenderTarget(256, 96, {
@@ -254,6 +276,7 @@ export function createCockpitInterior() {
     shifterBase.position.set(swCenterLocal.x - 0.29, swCenterLocal.y - 0.22, swCenterLocal.z + 0.14);
     doorBolster.position.set(swCenterLocal.x + 0.45, swCenterLocal.y - 0.18, swCenterLocal.z + 0.06);
     dashBacking.position.set(swCenterLocal.x - 0.50, swCenterLocal.y - 0.14, swCenterLocal.z + 0.23);
+    clusterShroud.position.set(swCenterLocal.x - 0.06, swCenterLocal.y - 0.105, swCenterLocal.z + 0.22);
     topMirrorGroup.position.set(swCenterLocal.x - 0.48, swCenterLocal.y + 0.245, swCenterLocal.z - 0.165);
     leftSideMirrorGroup.position.set(swCenterLocal.x + 0.58, swCenterLocal.y + 0.048, swCenterLocal.z + 0.025);
 
@@ -538,6 +561,7 @@ export function createCockpitInterior() {
     bucketSeatsGroup.visible = !active;
     doorBolster.visible = active;
     dashBacking.visible = active;
+    clusterShroud.visible = active;
     topMirrorGroup.visible = active;
     leftSideMirrorGroup.visible = active;
     shiftLedGroup.visible = active;

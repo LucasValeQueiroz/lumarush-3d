@@ -18,7 +18,7 @@ import { solveTwoBoneElbow, computeContinuousRimTangent } from '../core/armIk.js
  */
 
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
-const LOWER_BODY_HIDE_RE = /^(Wolf3D_Outfit_Bottom|Wolf3D_Outfit_Footwear|Wolf3D_Legs)/i;
+const LOWER_BODY_HIDE_RE = /^(Wolf3D_Outfit_Bottom|Wolf3D_Outfit_Footwear|Wolf3D_Legs|Wolf3D_Headwear|.*Hat.*|.*Cap.*)/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const FINGER_CURL = [0.82, 1.00, 0.66];
 const THUMB_TIP_CURL = [0.14, 0.18];
@@ -73,6 +73,7 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     root: null,
     bones: null,
     headMeshes: [],
+    helmetGroup: null,
     neckBone: null,
     headBone: null,
     headVisible: false,
@@ -81,15 +82,75 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     seated: false,
   };
 
+  function buildGtRacingHelmet() {
+    // Sleek sculpted gloss-carbon GT-RS full-face motorsport helmet mounted to Head bone!
+    const helmet = new THREE.Group();
+    helmet.name = 'luma-gt-racing-helmet';
+
+    const shellMat = new THREE.MeshPhysicalMaterial({
+      color: '#141923',
+      roughness: 0.22,
+      metalness: 0.45,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.1,
+    });
+    const visorMat = new THREE.MeshPhysicalMaterial({
+      color: '#0b1220',
+      roughness: 0.08,
+      metalness: 0.85,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+    });
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: '#ef4444',
+      roughness: 0.35,
+      metalness: 0.25,
+    });
+
+    // Main aerodynamic dome
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.145, 18, 14), shellMat);
+    dome.scale.set(0.92, 1.02, 1.08);
+    dome.position.set(0, 0.075, -0.005);
+    helmet.add(dome);
+
+    // Lower chin bar & jaw guard
+    const chin = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.112, 0.095, 16), shellMat);
+    chin.position.set(0, 0.005, 0.025);
+    chin.scale.set(0.95, 1.0, 1.05);
+    helmet.add(chin);
+
+    // Curved dark-iridium racing visor across the front (+Z)
+    const visor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.136, 0.132, 0.068, 16, 1, true, -Math.PI * 0.36, Math.PI * 0.72),
+      visorMat,
+    );
+    visor.position.set(0, 0.068, 0.015);
+    helmet.add(visor);
+
+    // Center crimson motorsport racing stripe over the crown
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.012, 0.22), stripeMat);
+    stripe.position.set(0, 0.205, -0.01);
+    helmet.add(stripe);
+
+    // Tuck helmet cleanly beneath the low GT-RS coupe roofline with generous headroom
+    helmet.position.set(0, -0.048, 0);
+    helmet.scale.setScalar(0.84);
+
+    return helmet;
+  }
+
   function setHeadVisible(visible) {
     const show = Boolean(visible);
     state.headVisible = show;
+    // Hide raw avatar face/hair/hat meshes in favor of the sleek GT-RS full-face racing helmet!
     for (const m of state.headMeshes) {
-      // Hide tall hair mesh in 3rd-person so hair never pokes through the low GT coupe roofline
-      m.visible = show && !/^Wolf3D_Hair$/i.test(m.name || '');
+      m.visible = false;
+    }
+    if (state.helmetGroup) {
+      state.helmetGroup.visible = show;
     }
     if (state.neckBone) state.neckBone.scale.setScalar(show ? 0.92 : 0.0001);
-    if (state.headBone) state.headBone.scale.setScalar(show ? 0.84 : 0.0001);
+    if (state.headBone) state.headBone.scale.setScalar(show ? 0.88 : 0.0001);
   }
 
   function boneByName(root, name) {
@@ -142,22 +203,29 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     state.root.scale.multiplyScalar(fit);
     state.root.updateMatrixWorld(true);
 
-    // Seat shoulders cleanly behind & low in the GT bucket seat so head stays well beneath the coupe roofline.
+    // Seat shoulders cleanly behind & inside the GT bucket seat so helmet stays beneath roofline
+    // and jacket lower hem NEVER pokes below the car floor pan!
     const sl = groupLocalPos(Left.arm, new THREE.Vector3());
     const sr = groupLocalPos(Right.arm, new THREE.Vector3());
     const mid = sl.add(sr).multiplyScalar(0.5);
-    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.01, swCenterLocal.z - 0.48);
+    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y + 0.025, swCenterLocal.z - 0.47);
     state.root.position.add(want.sub(mid));
     state.root.updateMatrixWorld(true);
 
-    // Collapse standing avatar legs so feet/ankles NEVER poke out beneath the GT floor pan!
+    // Collapse standing avatar legs & shorten lower waist so ZERO blue hem/foot pokes beneath the door sill!
+    const hips = boneByName(state.root, 'Hips');
     const leftLeg = boneByName(state.root, 'LeftUpLeg');
     const rightLeg = boneByName(state.root, 'RightUpLeg');
     if (leftLeg) leftLeg.scale.setScalar(0.0001);
     if (rightLeg) rightLeg.scale.setScalar(0.0001);
+    if (hips) hips.position.y += 0.08;
 
     state.neckBone = boneByName(state.root, 'Neck');
     state.headBone = boneByName(state.root, 'Head');
+    if (state.headBone && !state.helmetGroup) {
+      state.helmetGroup = buildGtRacingHelmet();
+      state.headBone.add(state.helmetGroup);
+    }
     setHeadVisible(state.headVisible);
 
     const drive = [];
@@ -251,8 +319,8 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(bones.arm, _shoulder);
     groupLocalPos(gripTarget, _grip);
 
-    // Ruler-calibrated 9:45/2:15 outer rim pocket — clean outward clearance so ZERO leather rim grazes the knuckles!
-    _wrist.set(_grip.x + sideSign * 0.058, _grip.y - 0.014, _grip.z - 0.080);
+    // Snug outer-rim grip calibration: palm & knuckles hug the leather rim cleanly in BOTH 1st-person and side-window views
+    _wrist.set(_grip.x + sideSign * 0.050, _grip.y - 0.012, _grip.z - 0.068);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
     if (isShifting) {
