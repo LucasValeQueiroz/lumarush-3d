@@ -2,8 +2,65 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+/**
+ * Lightweight 100% offline AAA Cinema Grading pass (active ONLY on Ultra):
+ * - Filmic micro-contrast S-curve for crisp sunlight/shadow depth
+ * - Smart vibrance boost that enriches sky, foliage & metallic clearcoat without clipping
+ * - Subtle optical motorsport lens vignette framing the viewport
+ */
+const AAA_CINEMA_GRADE_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uContrast: { value: 1.025 },
+    uVibrance: { value: 0.065 },
+    uVignette: { value: 0.06 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uContrast;
+    uniform float uVibrance;
+    uniform float uVignette;
+    varying vec2 vUv;
+    void main() {
+      vec4 texel = texture2D(tDiffuse, vUv);
+      gl_FragColor = texel;
+
+      // Official Three.js Linear HDR -> ACES Filmic Tone Mapping -> sRGB output encoding
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+
+      vec3 col = gl_FragColor.rgb;
+
+      // Smart vibrance in display space: enriches foliage/sky/clearcoat without crushing shadows
+      float maxC = max(col.r, max(col.g, col.b));
+      float minC = min(col.r, min(col.g, col.b));
+      float sat = maxC - minC;
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(luma), col, 1.0 + uVibrance * (1.0 - sat));
+
+      // Gentle shadow-preserving filmic micro-contrast
+      col = clamp((col - 0.48) * uContrast + 0.48, 0.0, 1.0);
+
+      // Subtle optical motorsport camera vignette
+      vec2 centered = vUv - 0.5;
+      float vig = 1.0 - smoothstep(0.35, 0.90, dot(centered, centered) * 1.45) * uVignette;
+      col *= vig;
+
+      gl_FragColor = vec4(col, gl_FragColor.a);
+    }
+  `,
+};
 import {
   addAlpineRangeAndHills,
   addPixarVegetation,
@@ -222,16 +279,17 @@ export function createGameScene(canvas, track, options = {}) {
   let composerRenderTarget = null;
   let composer = null;
   let bloomPass = null;
+  let gradePass = null;
   let bloomEnabled = false;
 
-  function ensureComposer(pr) {
+  function ensureComposer(pr, enableGrading = false) {
     if (!composer) {
       composerRenderTarget = new THREE.WebGLRenderTarget(
         Math.max(1, window.innerWidth),
         Math.max(1, window.innerHeight),
         {
           type: THREE.HalfFloatType,
-          samples: 4,
+          samples: isMobile ? 0 : 4,
         },
       );
       composer = new EffectComposer(renderer, composerRenderTarget);
@@ -241,12 +299,15 @@ export function createGameScene(canvas, track, options = {}) {
           Math.max(1, Math.floor(window.innerWidth * 0.5)),
           Math.max(1, Math.floor(window.innerHeight * 0.5)),
         ),
-        0.22,
-        0.4,
-        1.32,
+        0.34,
+        0.58,
+        1.05,
       );
       composer.addPass(bloomPass);
+      gradePass = new ShaderPass(AAA_CINEMA_GRADE_SHADER);
+      composer.addPass(gradePass);
     }
+    gradePass.enabled = Boolean(enableGrading);
     composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
     bloomPass.resolution.set(
@@ -256,6 +317,10 @@ export function createGameScene(canvas, track, options = {}) {
   }
 
   function disposeComposer() {
+    if (gradePass) {
+      gradePass.dispose?.();
+      gradePass = null;
+    }
     if (bloomPass) {
       bloomPass.dispose?.();
       bloomPass = null;
@@ -274,6 +339,10 @@ export function createGameScene(canvas, track, options = {}) {
   let ambientAnimAccum = 0;
   let ambientInitialized = false;
   let currentWeatherId = 'sunny';
+  let currentShadowFrustum = d;
+  let currentWeatherBaseExposure = 0.96;
+  let currentWeatherBaseSun = 2.65;
+  let currentPresetExposureBoost = 1.0;
 
   // 7b. Lightweight GPU-Instanced 3D Rain Streaks (320 streaks in 1 draw call, active only in Rain weather!)
   const RAIN_COUNT = 320;
@@ -343,7 +412,8 @@ export function createGameScene(canvas, track, options = {}) {
     if (!weather) return;
     currentWeatherId = weather.id || 'sunny';
     sunLight.color.set(weather.sunColor || '#ffe4b0');
-    sunLight.intensity = weather.sunIntensity ?? 2.65;
+    currentWeatherBaseSun = weather.sunIntensity ?? 2.65;
+    sunLight.intensity = lastEnvMapEnabled ? currentWeatherBaseSun : currentWeatherBaseSun * 0.82;
     hemiLight.color.set(weather.hemiSky || '#b8ddff');
     hemiLight.groundColor.set(weather.hemiGround || '#2b5e2e');
     hemiLight.intensity = weather.hemiIntensity ?? 0.68;
@@ -368,14 +438,14 @@ export function createGameScene(canvas, track, options = {}) {
       skyUniforms.mieDirectionalG.value = 0.88;
       sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 4.5), THREE.MathUtils.degToRad(138));
       skyUniforms.sunPosition.value.copy(sunDir);
-      renderer.toneMappingExposure = 1.04;
+      currentWeatherBaseExposure = 1.04;
     } else if (currentWeatherId === 'rain') {
       // Dramatic Alpine Rainstorm overcast sky!
       scene.background = new THREE.Color('#475569');
       physicalSky.visible = false;
       skyDome.visible = false;
       sunGroup.visible = false;
-      renderer.toneMappingExposure = 0.88;
+      currentWeatherBaseExposure = 0.88;
     } else {
       // Sunny Alpine Daylight (restores photorealistic 360° HDRI sky!)
       if (photoSkyTex) {
@@ -393,8 +463,9 @@ export function createGameScene(canvas, track, options = {}) {
         sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 15), THREE.MathUtils.degToRad(138));
         skyUniforms.sunPosition.value.copy(sunDir);
       }
-      renderer.toneMappingExposure = 0.96;
+      currentWeatherBaseExposure = 0.96;
     }
+    renderer.toneMappingExposure = currentWeatherBaseExposure * currentPresetExposureBoost;
 
     rainInst.visible = Boolean(weather.rain);
     sunsetRaysGroup.visible = currentWeatherId === 'sunset';
@@ -417,7 +488,7 @@ export function createGameScene(canvas, track, options = {}) {
     grassField.update(dt, carX, carZ);
 
     // Follow player with texel-snapped directional shadow camera (zero shadow-edge swimming!)
-    const shadowSpan = d * 2;
+    const shadowSpan = currentShadowFrustum * 2;
     const shadowMapDim = sunLight.shadow.mapSize.width || 1024;
     const snapX = snapShadowCoord(carX, shadowSpan, shadowMapDim);
     const snapZ = snapShadowCoord(carZ, shadowSpan, shadowMapDim);
@@ -544,26 +615,57 @@ export function createGameScene(canvas, track, options = {}) {
         sunLight.shadow.map = null;
       }
     }
+    const targetFrustum = preset.shadowFrustum ?? d;
+    if (Math.abs(currentShadowFrustum - targetFrustum) > 0.1) {
+      currentShadowFrustum = targetFrustum;
+      sunLight.shadow.camera.left = -targetFrustum;
+      sunLight.shadow.camera.right = targetFrustum;
+      sunLight.shadow.camera.top = targetFrustum;
+      sunLight.shadow.camera.bottom = -targetFrustum;
+      sunLight.shadow.camera.updateProjectionMatrix();
+    }
+    sunLight.shadow.radius = preset.shadowRadius ?? 2.0;
     renderer.shadowMap.needsUpdate = true;
+
+    // Scalable view distance: saves GPU fill/vertex work on Potato, unlocks full 1280m alpine range on Ultra!
+    const targetFar = isMobile
+      ? Math.min(preset.drawDistance ?? 780, 960)
+      : (preset.drawDistance ?? 820);
+    if (Math.abs(camera.far - targetFar) > 1) {
+      camera.far = targetFar;
+      camera.updateProjectionMatrix();
+    }
+    if (cameraP2 && Math.abs(cameraP2.far - targetFar) > 1) {
+      cameraP2.far = targetFar;
+      cameraP2.updateProjectionMatrix();
+    }
 
     // Real CC0 Poly Haven HDR IBL reflections + photorealistic 360° sky + volumetric clouds
     lastEnvMapEnabled = Boolean(preset.envMap);
     scene.environment = lastEnvMapEnabled ? (hdrEnvTex || fallbackEnvRT?.texture || null) : null;
     if ('environmentIntensity' in scene) {
-      scene.environmentIntensity = lastEnvMapEnabled ? 0.92 : 1.0;
+      scene.environmentIntensity = lastEnvMapEnabled ? (preset.envMapIntensity ?? 0.92) : 0;
     }
-    if (photoSkyTex) {
+    if (photoSkyTex && currentWeatherId === 'sunny') {
       scene.background = photoSkyTex;
       physicalSky.visible = false;
       skyDome.visible = false;
       sunGroup.visible = false;
-    } else {
+    } else if (currentWeatherId === 'sunny') {
       physicalSky.visible = false;
       skyDome.visible = true;
       sunGroup.visible = true;
     }
-    renderer.toneMappingExposure = 0.96;
-    sunLight.intensity = preset.envMap ? 2.65 : 2.15;
+    currentPresetExposureBoost = preset.exposureBoost ?? 1.0;
+    renderer.toneMappingExposure = currentWeatherBaseExposure * currentPresetExposureBoost;
+    sunLight.intensity = lastEnvMapEnabled ? currentWeatherBaseSun : currentWeatherBaseSun * 0.82;
+    rimLight.intensity = preset.rimLightIntensity ?? 0.42;
+
+    const showClouds = preset.cloudsVisible !== false;
+    for (let i = 0; i < clouds.length; i++) {
+      clouds[i].mesh.visible = showClouds;
+    }
+
     const showDetail = preset.foliageDetail !== false;
     detailFoliageGroup.visible = showDetail;
     fauna.setVisible?.(showDetail);
@@ -586,12 +688,13 @@ export function createGameScene(canvas, track, options = {}) {
       trackMesh.userData.setPbrEnabled(Boolean(preset.pbrRoad));
     }
 
-    // Ultra Forza Bloom post-processing (lazily allocated only when enabled!)
+    // Ultra Forza HDR Bloom + AAA Cinema Grading post-processing (lazily allocated only when enabled!)
     bloomEnabled = Boolean(preset.bloom);
     if (bloomEnabled) {
-      ensureComposer(pr);
-      bloomPass.strength = Math.min(0.22, preset.bloomStrength ?? 0.2);
-      bloomPass.threshold = 1.32;
+      ensureComposer(pr, Boolean(preset.cinemaGrading));
+      bloomPass.strength = preset.bloomStrength ?? 0.34;
+      bloomPass.threshold = preset.bloomThreshold ?? 1.05;
+      bloomPass.radius = preset.bloomRadius ?? 0.58;
     } else {
       disposeComposer();
     }
