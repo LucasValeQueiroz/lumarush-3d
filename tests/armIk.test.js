@@ -5,6 +5,7 @@ import {
   computeGearShiftBlend,
   computeShiftLightState,
   computeContinuousRimTangent,
+  computeSolidRimWristTarget,
 } from '../src/core/armIk.js';
 
 test('solveTwoBoneElbow preserves exact upperArm and foreArm bone lengths and bends toward pole hint', () => {
@@ -69,4 +70,24 @@ test('computeContinuousRimTangent stays continuous past ±90° steering lock wit
   const t105 = computeContinuousRimTangent(fwd, rad105, 1);
   const dot = t85.x * t105.x + t85.y * t105.y + t85.z * t105.z;
   assert.ok(dot > 0.9, `Expected continuous tangent across 90° (dot=${dot.toFixed(3)}, no 180° flip)`);
+});
+
+test('computeSolidRimWristTarget keeps wrist strictly outside steering rim radius across -110°..+110° turns', () => {
+  const center = { x: 0.34, y: 0.78, z: 0.35 };
+  const rimRadius = 0.175;
+  for (const deg of [-110, -90, -45, 0, 45, 90, 110]) {
+    const rad = (deg * Math.PI) / 180;
+    const grip = {
+      x: center.x + Math.cos(rad) * rimRadius,
+      y: center.y + Math.sin(rad) * rimRadius,
+      z: center.z,
+    };
+    const wrist = computeSolidRimWristTarget(center, grip, 0.054, 0.072, 0.008);
+    const wristRadialDist = Math.hypot(wrist.x - center.x, wrist.y - center.y);
+    assert.ok(
+      wristRadialDist > rimRadius + 0.04,
+      `Expected wrist strictly outside rim at ${deg}° (got ${wristRadialDist.toFixed(3)} vs rim ${rimRadius})`,
+    );
+    assert.ok(wrist.z < grip.z - 0.06, 'Expected wrist cleanly behind rim plane toward driver');
+  }
 });

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { solveTwoBoneElbow, computeContinuousRimTangent } from '../core/armIk.js';
+import {
+  solveTwoBoneElbow,
+  computeContinuousRimTangent,
+  computeSolidRimWristTarget,
+} from '../core/armIk.js';
 
 /**
  * Realistic first-person racing driver built on a full skinned human avatar
@@ -318,19 +322,25 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
 
     groupLocalPos(bones.arm, _shoulder);
     groupLocalPos(gripTarget, _grip);
+    groupLocalPos(wheelObj, _tmp);
 
-    // Snug outer-rim grip calibration: palm & knuckles hug the leather rim cleanly in BOTH 1st-person and side-window views
-    _wrist.set(_grip.x + sideSign * 0.050, _grip.y - 0.012, _grip.z - 0.068);
+    // P2 Rotating Radial Rim Clearance: wrist ALWAYS stays 5.4cm strictly OUTSIDE the solid circular rim
+    // at EVERY lock angle (-110°..+110°), eliminating rim/spoke clipping during turns!
+    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.054, 0.072, 0.008);
+    _wrist.set(solidWrist.x, solidWrist.y, solidWrist.z);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
     if (isShifting) {
       groupLocalPos(shifterTarget, _shiftPos);
       // Calibrated directly behind & level with the red-ringed GT shift knob (+X = left toward wheel)
-      // so the PALM lands squarely on top of the knob (zero right/upward overshoot!)
-      _shiftWrist.set(_shiftPos.x + 0.028, _shiftPos.y + 0.004, _shiftPos.z - 0.070);
+      // so the PALM lands squarely on top of the knob and physically travels with the lever throw!
+      _shiftWrist.set(_shiftPos.x + 0.024, _shiftPos.y + 0.008, _shiftPos.z - 0.068);
       _wrist.lerp(_shiftWrist, shiftBlend);
-      // Gentle vertical clearance arc over the lower console
-      _wrist.y += 0.022 * Math.sin(shiftBlend * Math.PI);
+      // Natural human clearance arc: pulls back (-Z) toward driver to cleanly clear the solid wheel rim!
+      const arc = Math.sin(shiftBlend * Math.PI);
+      _wrist.z -= 0.064 * arc;
+      _wrist.x -= 0.022 * arc;
+      _wrist.y -= 0.012 * arc;
     }
 
     groupLocalPos(bones.fore, _tmp);
