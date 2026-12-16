@@ -664,17 +664,17 @@ export function buildRealisticWindmill() {
   windmill.add(tailpole);
 
   // 7. Authentic 4-Blade Wooden Lattice Windmill Sails with Woven Linen Canvas
-  // Positioned forward + tilted slightly upward (like real Dutch windmills) so blades NEVER clip the tower!
+  // Positioned forward (+4.25m) & tilted outward (+0.08 rad around +X so bottom tips swing +0.86m AWAY from tower/balcony!)
   const bladesGroup = new THREE.Group();
-  bladesGroup.position.set(0, 15.9, 3.95);
-  bladesGroup.rotation.x = -0.08;
+  bladesGroup.position.set(0, 15.9, 4.25);
+  bladesGroup.rotation.x = 0.08;
   bladesGroup.userData.noBatch = true;
   bladesGroup.userData.dynamic = true;
 
-  // Heavy windshaft axle + iron-banded hub
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 3.4, 12), darkTimberMat);
+  // Heavy windshaft axle + iron-banded hub extending back into the shingled cap
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 4.0, 12), darkTimberMat);
   shaft.rotation.x = Math.PI / 2;
-  shaft.position.z = -1.35;
+  shaft.position.z = -1.65;
   bladesGroup.add(shaft);
 
   const hubCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.55, 12), ironMat);

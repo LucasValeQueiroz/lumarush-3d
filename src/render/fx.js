@@ -609,9 +609,10 @@ export function createCarEffects(scene) {
         Boolean(carState.justLandedJump));
 
     if (shouldLeaveSkids) {
-      const wy = carState.y + 0.032;
+      // Road ribbon sits at y + 0.06 -> place continuous rubber ribbons cleanly on top at +0.085 (zero underground clipping!)
+      const wy = carState.y + 0.085;
       const rearDist = 2.12;
-      const trackHalf = 1.32; // exact 1.70x Porsche GT 911 GLB rear tire lateral track!
+      const trackHalf = 1.32; // exact 1.70x Luma701 GT-RS rear tire lateral track!
       const lx = carState.x - fx * rearDist - rx * trackHalf;
       const lz = carState.z - fz * rearDist - rz * trackHalf;
       const rrx = carState.x - fx * rearDist + rx * trackHalf;
