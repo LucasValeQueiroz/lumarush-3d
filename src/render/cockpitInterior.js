@@ -288,6 +288,16 @@ export function createCockpitInterior() {
   gaugeScreen.rotation.x = 0.08;
   group.add(gaugeScreen);
 
+  // Physical 3D Brushed-Aluminum GT-RS Dial Bezel Rings mounted directly onto gaugeScreen for genuine sports-car depth!
+  const dialRingMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.88 });
+  const centerRing = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.0024, 10, 32), dialRingMat);
+  centerRing.position.set(0, -0.009, 0.003);
+  const leftRing = new THREE.Mesh(new THREE.TorusGeometry(0.0335, 0.0021, 10, 28), dialRingMat);
+  leftRing.position.set(-0.095, -0.010, 0.003);
+  const rightRing = new THREE.Mesh(new THREE.TorusGeometry(0.0335, 0.0021, 10, 28), dialRingMat);
+  rightRing.position.set(0.095, -0.010, 0.003);
+  gaugeScreen.add(centerRing, leftRing, rightRing);
+
   // 9-LED Sequential F1/GT3 RPM Shift-Light Strip mounted right along the top gauge bezel!
   const shiftLedGroup = new THREE.Group();
   const shiftLedColors = ['#22c55e', '#22c55e', '#22c55e', '#f59e0b', '#f59e0b', '#f59e0b', '#ef4444', '#ef4444', '#ef4444'];
