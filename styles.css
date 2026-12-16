@@ -1909,3 +1909,48 @@ body.platform-mobile #start-overlay .btn-primary {
   text-align: center;
 }
 
+.daily-challenge-card {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.86), rgba(30, 58, 138, 0.45));
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.daily-targets-row {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.unlock-liveries-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.livery-card {
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.8);
+  text-align: center;
+  font-size: 11px;
+  color: #e2e8f0;
+}
+
+.livery-swatch {
+  width: 100%;
+  height: 18px;
+  border-radius: 6px;
+  margin-bottom: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.livery-hint {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 4px;
+  line-height: 1.25;
+}
+
