@@ -22,7 +22,7 @@ import {
  */
 
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
-const LOWER_BODY_HIDE_RE = /^(Wolf3D_Outfit_Footwear|Wolf3D_Headwear|.*Hat.*|.*Cap.*)/i;
+const LOWER_BODY_HIDE_RE = /^(Wolf3D_Headwear|.*Hat.*|.*Cap.*)/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const FINGER_CURL = [0.78, 0.92, 0.62];
 const THUMB_TIP_CURL = [0.08, 0.10];
@@ -139,9 +139,9 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     stripe.position.set(0, 0.078, -0.005);
     helmet.add(stripe);
 
-    // Seated naturally at eye/head level on the proportional 0.40m GT driver with generous roof headroom
-    helmet.position.set(0, -0.008, 0.004);
-    helmet.scale.setScalar(0.92);
+    // Seated naturally at eye/head level on the proportional adult GT driver with clean roof headroom
+    helmet.position.set(0, -0.004, 0.004);
+    helmet.scale.setScalar(0.96);
 
     return helmet;
   }
@@ -156,8 +156,8 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     if (state.helmetGroup) {
       state.helmetGroup.visible = show;
     }
-    if (state.neckBone) state.neckBone.scale.setScalar(show ? 0.92 : 0.0001);
-    if (state.headBone) state.headBone.scale.setScalar(show ? 0.88 : 0.0001);
+    if (state.neckBone) state.neckBone.scale.setScalar(show ? 0.96 : 0.0001);
+    if (state.headBone) state.headBone.scale.setScalar(show ? 0.94 : 0.0001);
   }
 
   function boneByName(root, name) {
@@ -202,47 +202,71 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
       state.root.updateMatrixWorld(true);
     }
 
-    // Fit arm reach (shoulder -> wrist) to sleek 0.36 m proportional GT coupe driver scale!
+    // Fit arm reach (shoulder -> wrist) to realistic adult GT coupe driver scale (0.47 m reach -> ~1.62 m seated adult)
     const sh = groupLocalPos(Left.arm, new THREE.Vector3());
     const wr = groupLocalPos(Left.hand, new THREE.Vector3());
-    const reach = sh.distanceTo(wr) || 0.6;
-    const fit = THREE.MathUtils.clamp(0.36 / reach, 0.34, 1.5);
+    const reach = sh.distanceTo(wr) || 0.56;
+    const fit = THREE.MathUtils.clamp(0.47 / reach, 0.44, 1.5);
     state.root.scale.multiplyScalar(fit);
     state.root.updateMatrixWorld(true);
 
-    // Seat shoulders proportionally inside the low-slung GT bucket seat with natural elbow bend
+    // Seat shoulders proportionally inside the GT bucket seat (~128° athletic motorsport elbow bend)
     const sl = groupLocalPos(Left.arm, new THREE.Vector3());
     const sr = groupLocalPos(Right.arm, new THREE.Vector3());
     const mid = sl.add(sr).multiplyScalar(0.5);
-    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.038, swCenterLocal.z - 0.35);
+    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.012, swCenterLocal.z - 0.39);
     state.root.position.add(want.sub(mid));
     state.root.updateMatrixWorld(true);
 
-    // Pose seated racing legs FORWARD into the footwell (Ready Player Me +X bends thighs forward, -X bends knees down!)
-    const hips = boneByName(state.root, 'Hips');
-    const leftUpLeg = boneByName(state.root, 'LeftUpLeg');
-    const rightUpLeg = boneByName(state.root, 'RightUpLeg');
-    const leftLeg = boneByName(state.root, 'LeftLeg');
-    const rightLeg = boneByName(state.root, 'RightLeg');
-    if (leftUpLeg) {
-      leftUpLeg.rotation.x = 1.42;
-      leftUpLeg.rotation.z = 0.06;
-      leftUpLeg.scale.set(0.92, 0.80, 0.92);
-    }
-    if (rightUpLeg) {
-      rightUpLeg.rotation.x = 1.42;
-      rightUpLeg.rotation.z = -0.06;
-      rightUpLeg.scale.set(0.92, 0.80, 0.92);
-    }
-    if (leftLeg) {
-      leftLeg.rotation.x = -1.32;
-      leftLeg.scale.set(0.88, 0.72, 0.88);
-    }
-    if (rightLeg) {
-      rightLeg.rotation.x = -1.32;
-      rightLeg.scale.set(0.88, 0.72, 0.88);
-    }
-    if (hips) hips.position.y += 0.01;
+    // Deterministic world-space seated racing leg pose via aimBone (100% immune to RPM's 180° Z rest hip flip!):
+    // Thighs extend forward along the seat cushion (+Z), knees bend cleanly downward into the footwell,
+    // and racing boots rest forward on the pedals.
+    const poseSeatedLeg = (sideName, sideSign) => {
+      const upLeg = boneByName(state.root, `${sideName}UpLeg`);
+      const leg = boneByName(state.root, `${sideName}Leg`);
+      const foot = boneByName(state.root, `${sideName}Foot`);
+      const toeBase = boneByName(state.root, `${sideName}ToeBase`);
+      if (!upLeg || !leg || !foot) return;
+
+      const hipL = groupLocalPos(upLeg, new THREE.Vector3());
+      const kneeRestL = groupLocalPos(leg, new THREE.Vector3());
+      const footRestL = groupLocalPos(foot, new THREE.Vector3());
+      const thighLen = hipL.distanceTo(kneeRestL) || 0.38;
+      const shinLen = kneeRestL.distanceTo(footRestL) || 0.36;
+
+      // 1. Aim thigh forward (+Z) and slightly outward along the bucket seat bolster
+      const kneeTarget = new THREE.Vector3(
+        hipL.x + sideSign * 0.045,
+        hipL.y - 0.025,
+        hipL.z + thighLen * 0.96,
+      );
+      group.localToWorld(kneeTarget);
+      aimBone(upLeg, leg, kneeTarget);
+
+      // 2. Aim shin forward-downward (+Z, -Y) cleanly into the dark pedal footwell
+      const kneeActualL = groupLocalPos(leg, new THREE.Vector3());
+      const footTarget = new THREE.Vector3(
+        kneeActualL.x + sideSign * 0.015,
+        kneeActualL.y - shinLen * 0.78,
+        kneeActualL.z + shinLen * 0.62,
+      );
+      group.localToWorld(footTarget);
+      aimBone(leg, foot, footTarget);
+
+      // 3. Angle foot forward-upward against the racing pedals
+      if (toeBase) {
+        const footActualL = groupLocalPos(foot, new THREE.Vector3());
+        const toeTarget = new THREE.Vector3(
+          footActualL.x,
+          footActualL.y + 0.06,
+          footActualL.z + 0.14,
+        );
+        group.localToWorld(toeTarget);
+        aimBone(foot, toeBase, toeTarget);
+      }
+    };
+    poseSeatedLeg('Left', 1);
+    poseSeatedLeg('Right', -1);
 
     state.neckBone = boneByName(state.root, 'Neck');
     state.headBone = boneByName(state.root, 'Head');
@@ -285,8 +309,13 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const m of mats) {
               if (!m) continue;
-              if ((m.name || '').toLowerCase().includes('outfit_top') && m.color) {
+              const matName = (m.name || '').toLowerCase();
+              if (matName.includes('outfit_top') && m.color) {
                 m.color.set('#27438f');
+              } else if (matName.includes('outfit_bottom') && m.color) {
+                m.color.set('#1c2436');
+              } else if (matName.includes('outfit_footwear') && m.color) {
+                m.color.set('#141820');
               }
             }
           }
@@ -345,15 +374,13 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(wheelObj, _tmp);
 
     // Real-life 9h/3h Tangent Palm Grip + Smooth Upper-Rim Turn Clearance:
-    // Straight ahead (turnClimb = 0): exact 3.2cm tangent grip.
-    // As a hand climbs toward 11h/1h during a turn, smoothly add +2.4cm radial & +4.2cm axial clearance
-    // so neither palm nor thumb ever touches the thicker upper rim bolster!
+    // Calibrated for the realistic 0.47m adult driver hand scale (+4mm over 0.36m).
     const turnClimb = THREE.MathUtils.clamp((_grip.y - _tmp.y - 0.015) / 0.12, 0, 1);
     const solidWrist = computeSolidRimWristTarget(
       _tmp,
       _grip,
-      0.032 + turnClimb * 0.024,
-      0.026 + turnClimb * 0.042,
+      0.036 + turnClimb * 0.026,
+      0.030 + turnClimb * 0.044,
       0.004,
     );
     _wrist.set(solidWrist.x, solidWrist.y, solidWrist.z);
