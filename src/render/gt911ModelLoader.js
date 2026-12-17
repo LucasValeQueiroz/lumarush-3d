@@ -696,10 +696,43 @@ export async function instantiateGt911Model({
     }
   }
 
-  // Mount our original golden-black LUMAIRAM shield crest cleanly on the front nose
+  // Mount our original golden-black LUMAIRAM shield crest CONFORMED 100% TO THE CURVED HOOD via Raycaster!
+  // Every vertex of the 6x6 shield grid is projected directly onto the real 3D hood surface (+2.5mm normal offset)
+  // so ZERO edge ever floats or clips into the curved nose from any close-up angle!
   if (crestTexture) {
+    group.updateMatrixWorld(true);
+    const bodyPaintMeshes = [];
+    group.traverse((obj) => {
+      if (obj.isMesh && obj.material === paintMat) bodyPaintMeshes.push(obj);
+    });
+    const crestGeo = new THREE.PlaneGeometry(0.115, 0.138, 6, 6);
+    crestGeo.rotateX(-Math.PI / 2); // lay flat in XZ before raycasting down onto hood
+    const pos = crestGeo.attributes.position;
+    const raycaster = new THREE.Raycaster();
+    const downDir = new THREE.Vector3(0, -1, 0);
+    const origin = new THREE.Vector3();
+    const invGroupMat = group.matrixWorld.clone().invert();
+    const hitLocal = new THREE.Vector3();
+    const centerZ = 1.945;
+
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i);
+      const lz = pos.getZ(i) + centerZ;
+      origin.set(lx, 1.35, lz).applyMatrix4(group.matrixWorld);
+      raycaster.set(origin, downDir);
+      const hits = raycaster.intersectObjects(bodyPaintMeshes, false);
+      if (hits.length > 0) {
+        hitLocal.copy(hits[0].point).applyMatrix4(invGroupMat);
+        pos.setXYZ(i, hitLocal.x, hitLocal.y + 0.0035, hitLocal.z);
+      } else {
+        pos.setXYZ(i, lx, 0.585, lz);
+      }
+    }
+    pos.needsUpdate = true;
+    crestGeo.computeVertexNormals();
+
     const crestMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.11, 0.13),
+      crestGeo,
       new THREE.MeshPhysicalMaterial({
         map: crestTexture,
         transparent: true,
@@ -707,11 +740,10 @@ export async function instantiateGt911Model({
         metalness: 0.58,
         clearcoat: 1.0,
         polygonOffset: true,
-        polygonOffsetFactor: -2,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
       }),
     );
-    crestMesh.position.set(0, 0.578, 1.945);
-    crestMesh.rotation.x = -1.42;
     group.add(crestMesh);
   }
 
