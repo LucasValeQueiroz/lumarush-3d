@@ -24,8 +24,8 @@ import {
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
 const LOWER_BODY_HIDE_RE = /^(Wolf3D_Outfit_Footwear|Wolf3D_Headwear|.*Hat.*|.*Cap.*)/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
-const FINGER_CURL = [0.68, 0.86, 0.58];
-const THUMB_TIP_CURL = [0.18, 0.22];
+const FINGER_CURL = [0.78, 0.92, 0.62];
+const THUMB_TIP_CURL = [0.08, 0.10];
 
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
@@ -344,9 +344,10 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(gripTarget, _grip);
     groupLocalPos(wheelObj, _tmp);
 
-    // True Palm-on-Rim Grip matched to the exact 0.152m rim radius (1.6cm palm thickness = zero air gap,
-    // palm presses flush against the outer leather rim while all 4 fingers wrap cleanly around the front!)
-    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.016, 0.016, 0.002);
+    // Real-life 9h/3h Tangent Palm Grip:
+    // rim tube radius (~1.8cm) + palm thickness (~1.4cm) = 3.2cm exact tangent clearance (ZERO rim clipping!),
+    // with wrist 2.6cm toward driver so knuckles reach the far/dashboard edge and 4 fingers wrap BEHIND the rim!
+    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.032, 0.026, 0.004);
     _wrist.set(solidWrist.x, solidWrist.y, solidWrist.z);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
@@ -410,9 +411,9 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
       _wantAcross.copy(_tangent);
       _wantPalm.crossVectors(_wantFwd, _wantAcross).normalize();
 
-      // Slight natural 20° outward roll around _wantFwd so the back of the hand angles outward/upward
-      // matching real 9:30 / 2:30 racing hands!
-      _q1.setFromAxisAngle(_wantFwd, -sideSign * 0.34);
+      // Slight natural 12° outward roll around _wantFwd so the back of the hand angles outward/upward
+      // matching a real-life 9:00 / 3:00 sports-car grip!
+      _q1.setFromAxisAngle(_wantFwd, -sideSign * 0.22);
       _wantAcross.applyQuaternion(_q1).normalize();
       _wantPalm.crossVectors(_wantFwd, _wantAcross).normalize();
 
@@ -449,17 +450,16 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
         }
       }
 
-      // 4. Anatomical Thumb Placement: mirror-symmetric inner-bolster rest for both Left & Right thumbs!
+      // 4. Real-Life Upward Front-Rim Thumb Placement: thumb rests cleanly UPWARD along the front leather face
+      // of the steering rim (facing the driver) instead of diving inward through the solid wheel!
       const thumbRimWeight = isShifting ? 1 - shiftBlend : 1;
       if (bones.thumb[0] && thumbRimWeight > 0.05) {
-        rotateBoneWorld(bones.thumb[0], _wantPalm, -0.58 * thumbRimWeight);
-        if (sideSign < 0) {
-          rotateBoneWorld(bones.thumb[0], _curlAxis, 0.42 * thumbRimWeight);
-        }
+        rotateBoneWorld(bones.thumb[0], _wantPalm, 0.22 * thumbRimWeight);
+        rotateBoneWorld(bones.thumb[0], _curlAxis, -0.18 * thumbRimWeight);
       }
       if (bones.thumb[1]) {
-        rotateBoneWorld(bones.thumb[1], _wantPalm, -0.24 * thumbRimWeight);
-        rotateBoneWorld(bones.thumb[1], _curlAxis, sideSign < 0 ? 0.36 : THUMB_TIP_CURL[0]);
+        rotateBoneWorld(bones.thumb[1], _wantPalm, 0.08 * thumbRimWeight);
+        rotateBoneWorld(bones.thumb[1], _curlAxis, THUMB_TIP_CURL[0]);
       }
       if (bones.thumb[2]) {
         rotateBoneWorld(bones.thumb[2], _curlAxis, THUMB_TIP_CURL[1]);

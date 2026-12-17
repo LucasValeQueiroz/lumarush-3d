@@ -537,14 +537,14 @@ export function createCockpitInterior() {
     leftPaddle = null;
     rightPaddle = null;
 
-    // Exact 9:30 (+X) and 2:30 (-X) rim centerline anchors calibrated for the 0.92-scaled steering wheel (r = 0.152m)!
+    // True 9:00 (+X) and 3:00 (-X) rim centerline anchors calibrated for the 0.92-scaled steering wheel (r = 0.154m)!
     leftGripTarget = new THREE.Object3D();
     rightGripTarget = new THREE.Object3D();
     const leftWorld = group.localToWorld(
-      new THREE.Vector3(swCenterLocal.x + 0.152, swCenterLocal.y + 0.036, swCenterLocal.z + 0.008),
+      new THREE.Vector3(swCenterLocal.x + 0.154, swCenterLocal.y + 0.018, swCenterLocal.z + 0.008),
     );
     const rightWorld = group.localToWorld(
-      new THREE.Vector3(swCenterLocal.x - 0.152, swCenterLocal.y + 0.036, swCenterLocal.z + 0.008),
+      new THREE.Vector3(swCenterLocal.x - 0.154, swCenterLocal.y + 0.018, swCenterLocal.z + 0.008),
     );
     realSteeringWheel.worldToLocal(leftWorld);
     realSteeringWheel.worldToLocal(rightWorld);
