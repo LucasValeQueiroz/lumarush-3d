@@ -332,10 +332,11 @@
 
         <div class="custom-row">
           <span class="custom-label">🌦️ Clima / Horário</span>
-          <div id="weather-picker" class="seg-row">
+          <div id="weather-picker" class="seg-row" style="grid-template-columns:repeat(4,1fr);">
             <button type="button" class="seg-btn active" data-weather="sunny">☀️ Sol</button>
             <button type="button" class="seg-btn" data-weather="sunset">🌅 Pôr do Sol</button>
             <button type="button" class="seg-btn" data-weather="rain">🌧️ Chuva</button>
+            <button type="button" class="seg-btn" data-weather="dynamic" title="Ciclo contínuo Sol → Pôr do Sol → Chuva">🌦️ Dinâmico</button>
           </div>
         </div>
 

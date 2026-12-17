@@ -410,7 +410,7 @@ export function createGameScene(canvas, track, options = {}) {
 
   function applyWeatherPreset(weather, trackMesh) {
     if (!weather) return;
-    currentWeatherId = weather.id || 'sunny';
+    currentWeatherId = weather.dominantPhase || weather.id || 'sunny';
     sunLight.color.set(weather.sunColor || '#ffe4b0');
     currentWeatherBaseSun = weather.sunIntensity ?? 2.65;
     sunLight.intensity = lastEnvMapEnabled ? currentWeatherBaseSun : currentWeatherBaseSun * 0.82;
@@ -467,8 +467,14 @@ export function createGameScene(canvas, track, options = {}) {
     }
     renderer.toneMappingExposure = currentWeatherBaseExposure * currentPresetExposureBoost;
 
-    rainInst.visible = Boolean(weather.rain);
-    sunsetRaysGroup.visible = currentWeatherId === 'sunset';
+    const rainIntensity = weather.rainIntensity ?? (weather.rain ? 1 : 0);
+    rainInst.visible = rainIntensity > 0.04;
+    rainMat.opacity = 0.58 * Math.min(1, Math.max(0, rainIntensity));
+
+    const sunsetGlow = weather.sunsetGlow ?? (currentWeatherId === 'sunset' ? 1 : 0);
+    sunsetRaysGroup.visible = sunsetGlow > 0.05;
+    shaftMat.opacity = 0.085 * Math.min(1, Math.max(0, sunsetGlow));
+
     if (trackMesh && typeof trackMesh.userData.setRoadWetness === 'function') {
       trackMesh.userData.setRoadWetness(weather.wetness ?? 0);
     }

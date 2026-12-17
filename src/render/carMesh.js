@@ -843,29 +843,27 @@ export function createCarMesh(options = {}) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  // Soft Volumetric Fresnel Headlight Cones emerging cleanly from Luma701 oval headlamps (ZERO floating white spheres!)
+  // Soft Volumetric Fresnel Headlight Cones emerging 100% flush from Luma701 oval headlamps (ZERO floating spheres!)
   const headlightBeams = [];
-  for (const hx of [-0.66, 0.66]) {
+  for (const hx of [-0.64, 0.64]) {
     const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(hx, 0.63, 1.72);
-    beam.rotation.x = 0.07; // slightly angled down onto the wet asphalt
+    beam.position.set(hx, 0.65, 1.80);
+    beam.rotation.x = 0.065; // angled gently onto the asphalt ahead
     headlightGroup.add(beam);
     headlightBeams.push(beam);
   }
   bodyGroup.add(headlightGroup);
 
   // Real Three.js Dynamic Environment-Interacting Lights (Hero car only — zero FPS cost on 11 AI rivals!):
-  // 1) Dual Front SpotLights casting real light pools onto asphalt, guardrails, signs, trees & rivals
-  // 2) Rear PointLight projecting red brake glow or crisp white reverse glow onto wet asphalt behind the car
-  // 3) Front & Rear Amber PointLights splashing real turn-signal/hazard glow onto curbs & barriers
+  // Aligned flush to Luma701 optical assemblies (oval headlights, rear lightbar/reverse, amber corners):
   const envSpotLights = [];
   let envRearLight = null;
   let envFrontBlinkerLight = null;
   let envRearBlinkerLight = null;
   if (!isRival && !isMobile) {
-    for (const hx of [-0.66, 0.66]) {
+    for (const hx of [-0.64, 0.64]) {
       const spot = new THREE.SpotLight('#e0f2fe', 0, 76, 0.45, 0.58, 1.45);
-      spot.position.set(hx, 0.72, 1.98);
+      spot.position.set(hx, 0.66, 1.86);
       spot.castShadow = false;
       // Keep visible = true & drive intensity = 0 when off to avoid mid-race Three.js shader recompiles!
       const target = new THREE.Object3D();
@@ -877,22 +875,21 @@ export function createCarMesh(options = {}) {
     }
 
     envRearLight = new THREE.PointLight('#ff142c', 0, 18, 1.55);
-    envRearLight.position.set(0, 0.86, -2.55);
+    envRearLight.position.set(0, 0.78, -2.18);
     bodyGroup.add(envRearLight);
 
     envFrontBlinkerLight = new THREE.PointLight('#ff9500', 0, 13, 1.6);
-    envFrontBlinkerLight.position.set(0, 0.65, 2.35);
+    envFrontBlinkerLight.position.set(0, 0.56, 2.08);
     bodyGroup.add(envFrontBlinkerLight);
 
     envRearBlinkerLight = new THREE.PointLight('#ff9500', 0, 13, 1.6);
-    envRearBlinkerLight.position.set(0, 0.78, -2.45);
+    envRearBlinkerLight.position.set(0, 0.76, -2.14);
     bodyGroup.add(envRearBlinkerLight);
   }
 
   // Zero-Shader-Cost Additive Ground-Projected Light Pools (Asphalt 9 / Real Racing 3 technique):
-  // Restores real asphalt headlight beams, red brake / white reverse glow, and pulsing amber
-  // turn-signal reflections on mobile GPUs (and desktop Low/Potato presets) with 0 extra fragment
-  // shader lights!
+  // Sits at y = 0.032 inside bodyGroup (world carState.y + 0.087m, flush 2.7cm above the +0.06m road mesh!)
+  // so headlights, red brake, white reverse & amber turn signals illuminate the asphalt on ALL tiers!
   let groundHeadlightPool = null;
   let groundRearPool = null;
   let groundBlinkerPool = null;
@@ -913,21 +910,21 @@ export function createCarMesh(options = {}) {
 
     groundHeadlightPool = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 19.5), makePoolMat('#e0f2fe'));
     groundHeadlightPool.rotation.x = -Math.PI / 2;
-    groundHeadlightPool.position.set(0, 0.08, 10.6);
+    groundHeadlightPool.position.set(0, 0.032, 10.6);
     groundHeadlightPool.visible = false;
     groundHeadlightPool.renderOrder = 3;
     bodyGroup.add(groundHeadlightPool);
 
     groundRearPool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 5.4), makePoolMat('#ff142c'));
     groundRearPool.rotation.x = -Math.PI / 2;
-    groundRearPool.position.set(0, 0.08, -3.9);
+    groundRearPool.position.set(0, 0.032, -3.7);
     groundRearPool.visible = false;
     groundRearPool.renderOrder = 3;
     bodyGroup.add(groundRearPool);
 
     groundBlinkerPool = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 5.8), makePoolMat('#ff9500'));
     groundBlinkerPool.rotation.x = -Math.PI / 2;
-    groundBlinkerPool.position.set(1.5, 0.085, 0.1);
+    groundBlinkerPool.position.set(1.45, 0.035, 0.1);
     groundBlinkerPool.visible = false;
     groundBlinkerPool.renderOrder = 3;
     bodyGroup.add(groundBlinkerPool);
@@ -1037,67 +1034,63 @@ export function createCarMesh(options = {}) {
       }
     }
 
-    // Drive zero-shader-cost additive ground light pools whenever real dynamic lights are skipped
-    // (mobile GPUs or Low/Potato presets) so headlights, brakes, reverse & turn signals illuminate the road!
+    // Drive zero-shader-cost additive ground light pools across ALL tiers:
+    // full intensity (1.0x) on mobile / Low / Potato, and calibrated hybrid fill (0.48x) alongside
+    // real SpotLight/PointLight on Desktop Medium/High/Ultra so headlights, brake, white reverse,
+    // and amber turn-signal pools always visibly illuminate the asphalt & curbs!
     if (groundHeadlightPool && groundRearPool && groundBlinkerPool) {
-      const useGroundPools =
-        isMobile ||
-        envSpotLights.length === 0 ||
-        !envRig ||
-        (!envRig.headlights?.active && !envRig.rear?.active && !envRig.blinker?.active);
+      const hasRealLights =
+        !isMobile &&
+        envSpotLights.length > 0 &&
+        Boolean(envRig && (envRig.headlights?.active || envRig.rear?.active || envRig.blinker?.active));
+      const poolScale = hasRealLights ? 0.48 : 1.0;
 
-      if (!useGroundPools) {
-        groundHeadlightPool.visible = false;
-        groundRearPool.visible = false;
-        groundBlinkerPool.visible = false;
+      // 1. Headlight beam wash projected onto asphalt ahead
+      groundHeadlightPool.visible = active;
+      if (active) {
+        const isHigh = hlLevel >= 2;
+        groundHeadlightPool.material.color.set(isHigh ? '#ffffff' : colorHex);
+        groundHeadlightPool.material.opacity = (isHigh ? 0.62 : 0.40) * poolScale;
+        groundHeadlightPool.scale.set(isHigh ? 1.24 : 1.0, isHigh ? 1.48 : 1.0, 1);
+        groundHeadlightPool.position.z = isHigh ? 13.8 : 10.6;
+      }
+
+      // 2. Rear red brake / pure-white reverse glow projected behind bumper
+      const brakeLvlPool = snap.brakeLevel ?? 0;
+      if (snap.reversing) {
+        groundRearPool.visible = true;
+        groundRearPool.material.color.set('#f8fafc');
+        groundRearPool.material.opacity = 0.58 * poolScale;
+        groundRearPool.scale.set(1.12, 1.20, 1);
+      } else if (brakeLvlPool >= 2) {
+        groundRearPool.visible = true;
+        groundRearPool.material.color.set('#ff142c');
+        groundRearPool.material.opacity = 0.60 * poolScale;
+        groundRearPool.scale.set(1.18, 1.26, 1);
+      } else if (brakeLvlPool === 1) {
+        groundRearPool.visible = true;
+        groundRearPool.material.color.set('#ff1c34');
+        groundRearPool.material.opacity = 0.44 * poolScale;
+        groundRearPool.scale.set(1.06, 1.12, 1);
+      } else if (active) {
+        groundRearPool.visible = true;
+        groundRearPool.material.color.set('#ff142c');
+        groundRearPool.material.opacity = 0.22 * poolScale;
+        groundRearPool.scale.set(0.92, 0.90, 1);
       } else {
-        // 1. Headlight beam wash projected onto asphalt ahead
-        groundHeadlightPool.visible = active;
-        if (active) {
-          const isHigh = hlLevel >= 2;
-          groundHeadlightPool.material.color.set(isHigh ? '#ffffff' : colorHex);
-          groundHeadlightPool.material.opacity = isHigh ? 0.62 : 0.40;
-          groundHeadlightPool.scale.set(isHigh ? 1.24 : 1.0, isHigh ? 1.48 : 1.0, 1);
-          groundHeadlightPool.position.z = isHigh ? 13.8 : 10.6;
-        }
+        groundRearPool.visible = false;
+      }
 
-        // 2. Rear red brake / pure-white reverse glow projected behind bumper
-        const brakeLvlPool = snap.brakeLevel ?? 0;
-        if (snap.reversing) {
-          groundRearPool.visible = true;
-          groundRearPool.material.color.set('#f8fafc');
-          groundRearPool.material.opacity = 0.56;
-          groundRearPool.scale.set(1.12, 1.20, 1);
-        } else if (brakeLvlPool >= 2) {
-          groundRearPool.visible = true;
-          groundRearPool.material.color.set('#ff142c');
-          groundRearPool.material.opacity = 0.60;
-          groundRearPool.scale.set(1.18, 1.26, 1);
-        } else if (brakeLvlPool === 1) {
-          groundRearPool.visible = true;
-          groundRearPool.material.color.set('#ff1c34');
-          groundRearPool.material.opacity = 0.44;
-          groundRearPool.scale.set(1.06, 1.12, 1);
-        } else if (active) {
-          groundRearPool.visible = true;
-          groundRearPool.material.color.set('#ff142c');
-          groundRearPool.material.opacity = 0.22;
-          groundRearPool.scale.set(0.92, 0.90, 1);
-        } else {
-          groundRearPool.visible = false;
-        }
-
-        // 3. Pulsing amber turn-signal / 4-way hazard ground reflection
-        const leftOn = Boolean(snap.leftBlink);
-        const rightOn = Boolean(snap.rightBlink);
-        if (leftOn || rightOn) {
-          groundBlinkerPool.visible = true;
-          groundBlinkerPool.material.opacity = leftOn && rightOn ? 0.44 : 0.38;
-          groundBlinkerPool.position.x = leftOn && rightOn ? 0 : leftOn ? 1.55 : -1.55;
-          groundBlinkerPool.scale.set(leftOn && rightOn ? 1.85 : 1.0, 1.0, 1);
-        } else {
-          groundBlinkerPool.visible = false;
-        }
+      // 3. Pulsing amber turn-signal / 4-way hazard ground reflection
+      const leftOn = Boolean(snap.leftBlink);
+      const rightOn = Boolean(snap.rightBlink);
+      if (leftOn || rightOn) {
+        groundBlinkerPool.visible = true;
+        groundBlinkerPool.material.opacity = (leftOn && rightOn ? 0.46 : 0.40) * poolScale;
+        groundBlinkerPool.position.x = leftOn && rightOn ? 0 : leftOn ? 1.45 : -1.45;
+        groundBlinkerPool.scale.set(leftOn && rightOn ? 1.85 : 1.0, 1.0, 1);
+      } else {
+        groundBlinkerPool.visible = false;
       }
     }
 

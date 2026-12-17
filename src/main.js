@@ -40,6 +40,7 @@ import {
   stepVehicleLights,
   computeEnvironmentLightRig,
 } from './core/vehicleLights.js';
+import { sampleDynamicWeather } from './core/dynamicWeather.js';
 import { createGameScene } from './render/scene.js';
 import { buildTrackMesh } from './render/trackMesh.js';
 import { createCarMesh } from './render/carMesh.js';
@@ -344,7 +345,9 @@ let prevCompletedLaps = 0;
 let raceScoredRecord = false;
 let pilotProfile = loadPilotProfile(undefined, settings.playerName || 'Piloto');
 const cloudSync = createCloudLeaderboardSync(window.LUMARUSH_CLOUD_CONFIG || null);
-let rankingWeatherFilter = settings.weather || 'sunny';
+let rankingWeatherFilter = settings.weather === 'dynamic' ? 'sunny' : (settings.weather || 'sunny');
+let dynamicWeatherElapsed = 0;
+let dynamicWeatherSyncAcc = 0;
 
 const btnOpenRanking = document.getElementById('btn-open-ranking');
 const btnCloseRanking = document.getElementById('btn-close-ranking');
@@ -835,7 +838,10 @@ function syncSettingsUI() {
   }
 
   applyGraphicsPreset(resolveEffectiveGraphicsPreset(gfxSpec, isMobilePlatform), trackMesh, resSpec.scale);
-  const weatherSpec = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
+  const weatherSpec =
+    settings.weather === 'dynamic'
+      ? sampleDynamicWeather(dynamicWeatherElapsed, WEATHER_PRESETS)
+      : (WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny);
   applyWeatherPreset(weatherSpec, trackMesh);
   const hlOpacity = weatherSpec.id === 'rain' ? 0.38 : weatherSpec.id === 'sunset' ? 0.22 : 0;
   const hlColor = weatherSpec.id === 'sunset' ? '#fef3c7' : '#e0f2fe';
@@ -1791,7 +1797,17 @@ function renderLoop(now) {
       }
       const simFrameDt = frameDt * simScale;
 
-      const activeWeather = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
+      let activeWeather = WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny;
+      if (settings.weather === 'dynamic') {
+        dynamicWeatherElapsed += frameDt;
+        activeWeather = sampleDynamicWeather(dynamicWeatherElapsed, WEATHER_PRESETS);
+        dynamicWeatherSyncAcc += frameDt;
+        if (dynamicWeatherSyncAcc >= 0.066) {
+          dynamicWeatherSyncAcc = 0;
+          applyWeatherPreset(activeWeather, trackMesh);
+        }
+      }
+      const effectiveWeatherId = activeWeather.dominantPhase || activeWeather.id || 'sunny';
       activePhysicsConfig.weatherGripFactor = activeWeather.gripFactor ?? 1.0;
       // Mobile uses 60 Hz physics step (max 2 substeps) to prevent the 6-substep CPU spiral-of-death on slow frames
       const physicsStepDt = isMobilePlatform ? (1 / 60) : FIXED_DT;
@@ -2067,15 +2083,15 @@ function renderLoop(now) {
       const lightSnap = stepVehicleLights(vehicleLights, {
         dt: frameDt,
         steerInput: carState.steerInput || 0,
-        weatherId: settings.weather || 'sunny',
+        weatherId: effectiveWeatherId,
         braking: Boolean(carState.braking),
         hardBraking: Boolean(carState.hardBraking),
         reversing: Boolean(carState.reversing),
       });
-      const hlTint = settings.weather === 'sunset' ? '#fef3c7' : '#e0f2fe';
+      const hlTint = effectiveWeatherId === 'sunset' ? '#fef3c7' : '#e0f2fe';
       const activeGfx = resolveEffectiveGraphicsPreset(GRAPHICS_PRESETS[settings.graphics] || GRAPHICS_PRESETS.medium, isMobilePlatform);
       const envRig = computeEnvironmentLightRig(lightSnap, {
-        weatherId: settings.weather || 'sunny',
+        weatherId: effectiveWeatherId,
         enabled: Boolean(activeGfx.dynamicCarLights),
       });
       carMesh.applyLightState?.(lightSnap, hlTint, envRig);
@@ -2088,7 +2104,7 @@ function renderLoop(now) {
         gear: carState.reversing ? 'R' : String(gear),
         boostPct: carState.boostActive ? 1 : (carState.driftCharge || 0) / 100,
         lightSnap,
-        isRaining: settings.weather === 'rain',
+        isRaining: Boolean(activeWeather.rain),
         renderer,
         scene,
         carState,

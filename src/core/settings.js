@@ -252,6 +252,22 @@ export const WEATHER_PRESETS = {
     fogFar: 520,
     rain: true,
   },
+  dynamic: {
+    id: 'dynamic',
+    label: '🌦️ Dinâmico (Sol → Pôr do Sol → Chuva)',
+    dynamic: true,
+    gripFactor: 1.0,
+    wetness: 0.0,
+    sunColor: '#ffe4b0',
+    sunIntensity: 2.65,
+    hemiSky: '#b8ddff',
+    hemiGround: '#2b5e2e',
+    hemiIntensity: 0.68,
+    fogColor: '#bfe3ff',
+    fogNear: 240,
+    fogFar: 980,
+    rain: false,
+  },
 };
 
 export const RESOLUTION_PRESETS = {
