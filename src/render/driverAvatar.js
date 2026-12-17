@@ -24,8 +24,8 @@ import {
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
 const LOWER_BODY_HIDE_RE = /^(Wolf3D_Outfit_Footwear|Wolf3D_Headwear|.*Hat.*|.*Cap.*)/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
-const FINGER_CURL = [0.92, 1.08, 0.74];
-const THUMB_TIP_CURL = [0.22, 0.24];
+const FINGER_CURL = [0.68, 0.86, 0.58];
+const THUMB_TIP_CURL = [0.18, 0.22];
 
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
@@ -202,19 +202,19 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
       state.root.updateMatrixWorld(true);
     }
 
-    // Fit arm reach (shoulder -> wrist) to sleek 0.40 m proportional GT coupe driver scale!
+    // Fit arm reach (shoulder -> wrist) to sleek 0.36 m proportional GT coupe driver scale!
     const sh = groupLocalPos(Left.arm, new THREE.Vector3());
     const wr = groupLocalPos(Left.hand, new THREE.Vector3());
     const reach = sh.distanceTo(wr) || 0.6;
-    const fit = THREE.MathUtils.clamp(0.40 / reach, 0.38, 1.5);
+    const fit = THREE.MathUtils.clamp(0.36 / reach, 0.34, 1.5);
     state.root.scale.multiplyScalar(fit);
     state.root.updateMatrixWorld(true);
 
-    // Seat shoulders proportionally inside the low-slung GT bucket seat at natural head/window height
+    // Seat shoulders proportionally inside the low-slung GT bucket seat with natural elbow bend
     const sl = groupLocalPos(Left.arm, new THREE.Vector3());
     const sr = groupLocalPos(Right.arm, new THREE.Vector3());
     const mid = sl.add(sr).multiplyScalar(0.5);
-    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.032, swCenterLocal.z - 0.39);
+    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.038, swCenterLocal.z - 0.35);
     state.root.position.add(want.sub(mid));
     state.root.updateMatrixWorld(true);
 
@@ -344,8 +344,10 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(gripTarget, _grip);
     groupLocalPos(wheelObj, _tmp);
 
-    // Precision 3.1cm palm grip on the outer leather steering rim (zero rim poke while palm hugs the wheel!)
-    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.031, 0.054, 0.006);
+    // True Palm-on-Rim Grip: wrist sits almost flush in the rim Z-plane (axialBack = 0.014, radial = 0.024)
+    // so the PALM presses directly against the outer leather rim and the 4 curled fingers wrap cleanly
+    // around the FRONT face of the rim instead of poking through the back!
+    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.024, 0.014, 0.004);
     _wrist.set(solidWrist.x, solidWrist.y, solidWrist.z);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
