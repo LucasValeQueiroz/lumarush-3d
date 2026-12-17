@@ -360,15 +360,14 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
     if (isShifting) {
       groupLocalPos(shifterTarget, _shiftPos);
-      // Calibrated directly behind & level with the red-ringed GT shift knob (+X = left toward wheel)
-      // so the PALM lands squarely on top of the knob and physically travels with the lever throw!
-      _shiftWrist.set(_shiftPos.x + 0.024, _shiftPos.y + 0.008, _shiftPos.z - 0.068);
+      // Land palm cleanly ON TOP of the spherical GT shift knob so all 5 fingers cup snugly over it!
+      _shiftWrist.set(_shiftPos.x + 0.018, _shiftPos.y + 0.026, _shiftPos.z - 0.056);
       _wrist.lerp(_shiftWrist, shiftBlend);
       // Natural human clearance arc: pulls back (-Z) toward driver to cleanly clear the solid wheel rim!
       const arc = Math.sin(shiftBlend * Math.PI);
-      _wrist.z -= 0.064 * arc;
+      _wrist.z -= 0.068 * arc;
       _wrist.x -= 0.022 * arc;
-      _wrist.y -= 0.012 * arc;
+      _wrist.y -= 0.010 * arc;
     }
 
     groupLocalPos(bones.fore, _tmp);
@@ -457,19 +456,25 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
         }
       }
 
-      // 4. Real-Life Upward Front-Rim Thumb Placement: thumb rests cleanly UPWARD along the front leather face
-      // of the steering rim (facing the driver) instead of diving inward through the solid wheel!
+      // 4. Real-Life Upward Front-Rim Thumb Placement on wheel, and cupped inward around the shift knob during gear changes!
       const thumbRimWeight = isShifting ? 1 - shiftBlend : 1;
-      if (bones.thumb[0] && thumbRimWeight > 0.05) {
-        rotateBoneWorld(bones.thumb[0], _wantPalm, 0.22 * thumbRimWeight);
-        rotateBoneWorld(bones.thumb[0], _curlAxis, -0.18 * thumbRimWeight);
+      const thumbShiftWeight = isShifting ? shiftBlend : 0;
+      if (bones.thumb[0]) {
+        if (thumbRimWeight > 0.05) {
+          rotateBoneWorld(bones.thumb[0], _wantPalm, 0.22 * thumbRimWeight);
+          rotateBoneWorld(bones.thumb[0], _curlAxis, -0.18 * thumbRimWeight);
+        }
+        if (thumbShiftWeight > 0.05) {
+          rotateBoneWorld(bones.thumb[0], _wantPalm, -0.45 * thumbShiftWeight);
+          rotateBoneWorld(bones.thumb[0], _curlAxis, 0.55 * thumbShiftWeight);
+        }
       }
       if (bones.thumb[1]) {
-        rotateBoneWorld(bones.thumb[1], _wantPalm, 0.08 * thumbRimWeight);
-        rotateBoneWorld(bones.thumb[1], _curlAxis, THUMB_TIP_CURL[0]);
+        rotateBoneWorld(bones.thumb[1], _wantPalm, 0.08 * thumbRimWeight - 0.22 * thumbShiftWeight);
+        rotateBoneWorld(bones.thumb[1], _curlAxis, THUMB_TIP_CURL[0] + 0.45 * thumbShiftWeight);
       }
       if (bones.thumb[2]) {
-        rotateBoneWorld(bones.thumb[2], _curlAxis, THUMB_TIP_CURL[1]);
+        rotateBoneWorld(bones.thumb[2], _curlAxis, THUMB_TIP_CURL[1] + 0.35 * thumbShiftWeight);
       }
     }
   }
