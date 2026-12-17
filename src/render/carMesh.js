@@ -969,8 +969,8 @@ export function createCarMesh(options = {}) {
     cockpitViewActive = Boolean(active);
     const interior = cockpitViewActive ? ensureCockpitInterior() : cockpitInterior;
     if (interior) {
-      // Unified exterior+interior car: keep interior & driver seated inside the car in all cameras!
-      interior.group.visible = true;
+      // Unified exterior+interior car: immediately sync 1P vs 3P/Photo visibility (prevents 1P shell showing in Photo Mode!)
+      interior.setCockpitActive?.(cockpitViewActive);
     }
     for (const wm of glbWindshieldMeshes) {
       // Hide opaque Pixar eyes windshield ONLY while inside 1st-person Cockpit so driver has crystal-clear forward vision!

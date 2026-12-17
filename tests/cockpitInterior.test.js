@@ -16,8 +16,8 @@ test('cockpitInterior.js strips static grey GLB rearview mirror unconditionally 
   );
   assert.match(
     src,
-    /topMirrorStalk\.position\.set\(\s*0\s*,\s*0\.056\s*,\s*0\.024\s*\)/,
-    'topMirrorStalk must sit behind the mirror housing so it never blocks the mirror glass',
+    /topMirrorStalk\.position\.set\(\s*0\s*,\s*0\.092\s*,\s*0\.036\s*\)/,
+    'topMirrorStalk must sit behind the mirror housing and anchor solidly up into the roof headliner',
   );
   assert.match(
     src,

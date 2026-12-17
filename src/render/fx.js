@@ -293,7 +293,7 @@ export function createCarEffects(scene) {
   const jetPairs = [];
   for (const ex of [-0.46, 0.46]) {
     const jetRoot = new THREE.Group();
-    jetRoot.position.set(ex, 0.34, -2.06);
+    jetRoot.position.set(ex, 0.34, -1.94);
     const outer = new THREE.Mesh(outerJetGeo, outerJetMat);
     const inner = new THREE.Mesh(innerJetGeo, innerJetMat);
     jetRoot.add(outer, inner);

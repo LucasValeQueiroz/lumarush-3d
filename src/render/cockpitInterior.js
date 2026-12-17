@@ -378,15 +378,15 @@ export function createCockpitInterior() {
   sensorLed.rotation.y = Math.PI;
   sensorLed.position.set(0, -0.024, -0.007);
 
-  // Articulated rear ball-joint socket + angled aluminum stalk + roof headliner mount pod (strictly BEHIND mirror!)
+  // Articulated rear ball-joint socket + tall angled aluminum stalk anchored solidly INTO the roof headliner!
   const ballJoint = new THREE.Mesh(new THREE.SphereGeometry(0.011, 12, 10), mirrorChromeMat);
   ballJoint.position.set(0, 0.006, 0.020);
-  const topMirrorStalk = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.088, 10), mirrorFrameMat);
-  topMirrorStalk.position.set(0, 0.056, 0.024);
-  topMirrorStalk.rotation.x = -0.34;
-  const roofMountPod = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.014, 0.022, 12), mirrorFrameMat);
-  roofMountPod.position.set(0, 0.095, 0.040);
-  roofMountPod.rotation.x = -0.25;
+  const topMirrorStalk = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.165, 10), mirrorFrameMat);
+  topMirrorStalk.position.set(0, 0.092, 0.036);
+  topMirrorStalk.rotation.x = -0.26;
+  const roofMountPod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.015, 0.028, 12), mirrorFrameMat);
+  roofMountPod.position.set(0, 0.168, 0.056);
+  roofMountPod.rotation.x = -0.20;
 
   topMirrorGroup.add(topMirrorHousing, topMirrorGlass, sensorLed, ballJoint, topMirrorStalk, roofMountPod);
   topMirrorGroup.position.set(swCenterLocal.x - 0.30, swCenterLocal.y + 0.285, swCenterLocal.z + 0.10);
@@ -868,6 +868,30 @@ export function createCockpitInterior() {
     return Number.isFinite(n) ? n : 1;
   }
 
+  function setCockpitActive(isCockpit) {
+    const active = Boolean(isCockpit);
+    group.visible = true;
+    for (let i = 0; i < exteriorClipShellMeshes.length; i++) {
+      exteriorClipShellMeshes[i].visible = active;
+    }
+    bucketSeatsGroup.visible = !active;
+    cabinTubGroup.visible = !active;
+    doorBolster.visible = active;
+    dashBacking.visible = active;
+    clusterShroud.visible = active;
+    binnacleHoodGroup.visible = active;
+    topMirrorGroup.visible = active;
+    // Exterior side mirrors render live reflection directly on the real GLB mirror glass meshes!
+    leftSideMirrorGroup.visible = false;
+    rightSideMirrorGroup.visible = false;
+    shiftLedGroup.visible = active;
+    gaugeScreen.visible = active;
+    cabinLight.intensity = active ? 1.65 : 0.75;
+    if (driver) {
+      driver.setHeadVisible?.(!active);
+    }
+  }
+
   function update({
     steerAngle = 0,
     kmh = 0,
@@ -883,29 +907,7 @@ export function createCockpitInterior() {
     dt = 1 / 60,
   }) {
     const active = Boolean(isCockpit);
-    // Keep sculpted GT interior + seated human driver visible inside the car in ALL cameras (3P, Photo, 1P)!
-    // Show 1st-person-only helper panels & live mirrors exclusively in 1st-person Cockpit, and show driver's
-    // head/face in 3rd-person/Photo Mode while hiding it in 1st-person so camera never clips inside the head.
-    group.visible = true;
-    for (let i = 0; i < exteriorClipShellMeshes.length; i++) {
-      exteriorClipShellMeshes[i].visible = active;
-    }
-    bucketSeatsGroup.visible = !active;
-    cabinTubGroup.visible = !active;
-    doorBolster.visible = active;
-    dashBacking.visible = active;
-    clusterShroud.visible = active;
-    binnacleHoodGroup.visible = active;
-    topMirrorGroup.visible = active;
-    // Exterior side mirrors now render live reflection directly on the real GLB mirror glass meshes!
-    leftSideMirrorGroup.visible = false;
-    rightSideMirrorGroup.visible = false;
-    shiftLedGroup.visible = active;
-    gaugeScreen.visible = active;
-    cabinLight.intensity = active ? 1.65 : 0.75;
-    if (driver) {
-      driver.setHeadVisible?.(!active);
-    }
+    setCockpitActive(active);
     if (!active) {
       prevGearStr = String(gear);
       shiftTimer = 0;
@@ -1009,5 +1011,5 @@ export function createCockpitInterior() {
     }
   }
 
-  return { group, update, readyPromise, mirrorTexture: mirrorRT.texture };
+  return { group, update, setCockpitActive, readyPromise, mirrorTexture: mirrorRT.texture };
 }
