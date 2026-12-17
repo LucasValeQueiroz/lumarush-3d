@@ -344,10 +344,17 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(gripTarget, _grip);
     groupLocalPos(wheelObj, _tmp);
 
-    // Real-life 9h/3h Tangent Palm Grip:
-    // rim tube radius (~1.8cm) + palm thickness (~1.4cm) = 3.2cm exact tangent clearance (ZERO rim clipping!),
-    // with wrist 2.6cm toward driver so knuckles reach the far/dashboard edge and 4 fingers wrap BEHIND the rim!
-    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.032, 0.026, 0.004);
+    // Real-life 9h/3h Tangent Palm Grip + Dynamic Turn Forearm Clearance:
+    // As a hand climbs toward 12 o'clock during a hard turn, smoothly pull the wrist slightly back (-Z)
+    // toward the driver so the sleeve & forearm clear the solid rim/airbag hub cleanly!
+    const turnClimb = THREE.MathUtils.clamp((_grip.y - _tmp.y - 0.03) / 0.14, 0, 1);
+    const solidWrist = computeSolidRimWristTarget(
+      _tmp,
+      _grip,
+      0.032 + turnClimb * 0.014,
+      0.026 + turnClimb * 0.034,
+      0.004,
+    );
     _wrist.set(solidWrist.x, solidWrist.y, solidWrist.z);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;

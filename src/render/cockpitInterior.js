@@ -908,8 +908,9 @@ export function createCockpitInterior() {
     }
 
     cockpitClock += dt;
-    // Left steer (+steerAngle) turns the wheel counter-clockwise; wide ±110° (±1.92 rad) silky-spring GT lock!
-    const targetWheelTurn = Math.max(-1.92, Math.min(1.92, steerAngle * 3.1));
+    // Left steer (+steerAngle) turns the wheel counter-clockwise; authentic GT3 ±75° (±1.31 rad) motorsport lock
+    // so hands & forearms stay 100% clear of the center airbag hub during hard turns!
+    const targetWheelTurn = Math.max(-1.31, Math.min(1.31, steerAngle * 2.25));
     smoothWheelTurn += (targetWheelTurn - smoothWheelTurn) * (1 - Math.exp(-13.5 * dt));
     if (realSteeringWheel) {
       realSteeringWheel.rotation.y = realSteeringBaseRotY - smoothWheelTurn;
