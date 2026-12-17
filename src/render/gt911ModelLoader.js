@@ -699,7 +699,7 @@ export async function instantiateGt911Model({
   // Mount our original golden-black LUMAIRAM shield crest cleanly on the front nose
   if (crestTexture) {
     const crestMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.14, 0.17),
+      new THREE.PlaneGeometry(0.11, 0.13),
       new THREE.MeshPhysicalMaterial({
         map: crestTexture,
         transparent: true,
@@ -710,8 +710,8 @@ export async function instantiateGt911Model({
         polygonOffsetFactor: -2,
       }),
     );
-    crestMesh.position.set(0, 0.594, 1.985);
-    crestMesh.rotation.x = -1.32;
+    crestMesh.position.set(0, 0.578, 1.945);
+    crestMesh.rotation.x = -1.42;
     group.add(crestMesh);
   }
 

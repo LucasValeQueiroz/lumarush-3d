@@ -22,7 +22,7 @@ import {
  */
 
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
-const LOWER_BODY_HIDE_RE = /^(Wolf3D_Outfit_Bottom|Wolf3D_Outfit_Footwear|Wolf3D_Legs|Wolf3D_Headwear|.*Hat.*|.*Cap.*)/i;
+const LOWER_BODY_HIDE_RE = /^(Wolf3D_Outfit_Footwear|Wolf3D_Headwear|.*Hat.*|.*Cap.*)/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const FINGER_CURL = [0.92, 1.08, 0.74];
 const THUMB_TIP_CURL = [0.22, 0.24];
@@ -199,30 +199,47 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
       state.root.updateMatrixWorld(true);
     }
 
-    // Fit arm reach (shoulder -> wrist) to proportional 0.47 m athletic GT coupe driver scale!
+    // Fit arm reach (shoulder -> wrist) to sleek 0.40 m proportional GT coupe driver scale!
     const sh = groupLocalPos(Left.arm, new THREE.Vector3());
     const wr = groupLocalPos(Left.hand, new THREE.Vector3());
     const reach = sh.distanceTo(wr) || 0.6;
-    const fit = THREE.MathUtils.clamp(0.47 / reach, 0.45, 1.5);
+    const fit = THREE.MathUtils.clamp(0.40 / reach, 0.38, 1.5);
     state.root.scale.multiplyScalar(fit);
     state.root.updateMatrixWorld(true);
 
-    // Seat shoulders proportionally inside the low-slung GT bucket seat with generous roof headroom
-    // and zero jacket hem poking beneath the car floor pan!
+    // Seat shoulders deeper & proportionally inside the low-slung GT bucket seat
     const sl = groupLocalPos(Left.arm, new THREE.Vector3());
     const sr = groupLocalPos(Right.arm, new THREE.Vector3());
     const mid = sl.add(sr).multiplyScalar(0.5);
-    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.02, swCenterLocal.z - 0.42);
+    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.055, swCenterLocal.z - 0.39);
     state.root.position.add(want.sub(mid));
     state.root.updateMatrixWorld(true);
 
-    // Collapse standing avatar legs & shorten lower waist so ZERO blue hem/foot pokes beneath the door sill!
+    // Pose seated racing legs naturally into the footwell (bent thighs + knees, tucked safely above floor pan!)
     const hips = boneByName(state.root, 'Hips');
-    const leftLeg = boneByName(state.root, 'LeftUpLeg');
-    const rightLeg = boneByName(state.root, 'RightUpLeg');
-    if (leftLeg) leftLeg.scale.setScalar(0.0001);
-    if (rightLeg) rightLeg.scale.setScalar(0.0001);
-    if (hips) hips.position.y += 0.08;
+    const leftUpLeg = boneByName(state.root, 'LeftUpLeg');
+    const rightUpLeg = boneByName(state.root, 'RightUpLeg');
+    const leftLeg = boneByName(state.root, 'LeftLeg');
+    const rightLeg = boneByName(state.root, 'RightLeg');
+    if (leftUpLeg) {
+      leftUpLeg.rotation.x = -1.42;
+      leftUpLeg.rotation.z = 0.08;
+      leftUpLeg.scale.set(0.92, 0.82, 0.92);
+    }
+    if (rightUpLeg) {
+      rightUpLeg.rotation.x = -1.42;
+      rightUpLeg.rotation.z = -0.08;
+      rightUpLeg.scale.set(0.92, 0.82, 0.92);
+    }
+    if (leftLeg) {
+      leftLeg.rotation.x = 1.28;
+      leftLeg.scale.set(0.88, 0.72, 0.88);
+    }
+    if (rightLeg) {
+      rightLeg.rotation.x = 1.28;
+      rightLeg.scale.set(0.88, 0.72, 0.88);
+    }
+    if (hips) hips.position.y += 0.02;
 
     state.neckBone = boneByName(state.root, 'Neck');
     state.headBone = boneByName(state.root, 'Head');
@@ -324,9 +341,9 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(gripTarget, _grip);
     groupLocalPos(wheelObj, _tmp);
 
-    // P2 Rotating Radial Rim Clearance: wrist ALWAYS stays 5.4cm strictly OUTSIDE the solid circular rim
-    // at EVERY lock angle (-110°..+110°), eliminating rim/spoke clipping during turns!
-    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.054, 0.072, 0.008);
+    // Flush palm grip on the outer leather steering rim (2.2cm radial clearance = palm rests right against
+    // the solid leather rim while all 4 curled fingers wrap snugly around the wheel across -110°..+110°!)
+    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.022, 0.048, 0.006);
     _wrist.set(solidWrist.x, solidWrist.y, solidWrist.z);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
