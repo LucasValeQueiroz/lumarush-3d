@@ -217,30 +217,74 @@ export function createCarEffects(scene) {
   }
   let plasmaCursor = 0;
 
-  // 4. Dual live Nitro Afterburner Exhaust Cones (outer cyan plasma + inner white-hot core)
+  // 4. Dual Volumetric Nitro Afterburner Exhaust Jets (base inside exhaust tip -> tapered flame tip trailing -Z!)
+  // Uses a Fresnel + mach-diamond ShaderMaterial so flames look sleek from behind (ZERO flat cyan circles!).
   const CAR_SCALE = 1.70;
   const afterburnerGroup = new THREE.Group();
   afterburnerGroup.scale.setScalar(CAR_SCALE);
   afterburnerGroup.visible = false;
-  const outerJetGeo = new THREE.ConeGeometry(0.19, 1.75, 12, 1, true);
-  outerJetGeo.translate(0, -0.875, 0);
-  outerJetGeo.rotateX(Math.PI / 2);
-  const outerJetMat = new THREE.MeshBasicMaterial({
-    color: '#0ea5e9',
+
+  // ConeGeometry has base at -y and pointy tip at +y.
+  // Translating +h/2 puts base at y=0 and tip at y=+h; rotating -PI/2 around X maps +y -> -z (trailing backward!).
+  const outerJetGeo = new THREE.ConeGeometry(0.115, 1.65, 16, 1, true);
+  outerJetGeo.translate(0, 0.825, 0);
+  outerJetGeo.rotateX(-Math.PI / 2);
+
+  const nitroJetUniforms = {
+    uTime: { value: 0 },
+    uCoreColor: { value: new THREE.Color('#ffffff') },
+    uMidColor: { value: new THREE.Color('#38bdf8') },
+    uTipColor: { value: new THREE.Color('#1d4ed8') },
+  };
+
+  const outerJetMat = new THREE.ShaderMaterial({
+    uniforms: nitroJetUniforms,
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uCoreColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uTipColor;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        // vUv.y = 0 at exhaust nozzle base, 1 at trailing flame tip
+        float along = clamp(vUv.y, 0.0, 1.0);
+        float edge = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.15);
+        float mach = 0.78 + 0.22 * sin(along * 22.0 - uTime * 36.0);
+        float nozzleFade = smoothstep(0.0, 0.08, along);
+        float tipFade = pow(1.0 - along, 1.45);
+        vec3 col = mix(uCoreColor, uMidColor, smoothstep(0.0, 0.42, along));
+        col = mix(col, uTipColor, smoothstep(0.42, 0.95, along)) * (1.25 * mach);
+        float alpha = clamp(edge * nozzleFade * tipFade * 0.92, 0.0, 0.95);
+        gl_FragColor = vec4(col * alpha, alpha);
+      }
+    `,
     transparent: true,
-    opacity: 0.72,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
 
-  const innerJetGeo = new THREE.ConeGeometry(0.1, 1.15, 10, 1, true);
-  innerJetGeo.translate(0, -0.575, 0);
-  innerJetGeo.rotateX(Math.PI / 2);
+  const innerJetGeo = new THREE.ConeGeometry(0.062, 0.95, 12, 1, true);
+  innerJetGeo.translate(0, 0.475, 0);
+  innerJetGeo.rotateX(-Math.PI / 2);
   const innerJetMat = new THREE.MeshBasicMaterial({
-    color: '#f0f9ff',
+    color: '#e0f2fe',
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.78,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     depthWrite: false,
@@ -249,7 +293,7 @@ export function createCarEffects(scene) {
   const jetPairs = [];
   for (const ex of [-0.46, 0.46]) {
     const jetRoot = new THREE.Group();
-    jetRoot.position.set(ex, 0.36, -2.14);
+    jetRoot.position.set(ex, 0.34, -2.06);
     const outer = new THREE.Mesh(outerJetGeo, outerJetMat);
     const inner = new THREE.Mesh(innerJetGeo, innerJetMat);
     jetRoot.add(outer, inner);
@@ -584,14 +628,15 @@ export function createCarEffects(scene) {
     const rx = -fz;
     const rz = fx;
 
-    // Live Dual Nitro Afterburner Jets attached to rear exhaust tips
+    // Live Dual Volumetric Nitro Afterburner Jets attached to rear exhaust tips
     if (carState.boostActive) {
       afterburnerGroup.visible = true;
-      afterburnerGroup.position.set(carState.x, carState.y, carState.z);
+      afterburnerGroup.position.set(carState.x, carState.y + 0.055, carState.z);
       afterburnerGroup.rotation.y = visualHeading;
-      const pulse = 0.85 + Math.sin(flickerTime) * 0.22 + Math.cos(flickerTime * 1.7) * 0.12;
+      nitroJetUniforms.uTime.value = flickerTime;
+      const pulse = 0.88 + Math.sin(flickerTime) * 0.18 + Math.cos(flickerTime * 1.7) * 0.10;
       for (const jet of jetPairs) {
-        jet.scale.set(0.95 + Math.random() * 0.15, 0.95 + Math.random() * 0.15, pulse);
+        jet.scale.set(0.96 + Math.random() * 0.08, 0.96 + Math.random() * 0.08, pulse);
       }
     } else {
       afterburnerGroup.visible = false;

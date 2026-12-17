@@ -1204,20 +1204,21 @@ export function createCarMesh(options = {}) {
   const rivalNitroGroup = new THREE.Group();
   rivalNitroGroup.visible = false;
   if (isRival) {
-    const rivalJetGeo = new THREE.ConeGeometry(0.14, 1.35, 8, 1, true);
-    rivalJetGeo.translate(0, -0.675, 0);
-    rivalJetGeo.rotateX(Math.PI / 2);
+    // Base inside exhaust tip (y=0), tapered flame tip trailing backward (-Z after -PI/2 X rotation!)
+    const rivalJetGeo = new THREE.ConeGeometry(0.105, 1.35, 10, 1, true);
+    rivalJetGeo.translate(0, 0.675, 0);
+    rivalJetGeo.rotateX(-Math.PI / 2);
     const rivalJetMat = new THREE.MeshBasicMaterial({
       color: '#38bdf8',
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.72,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     for (const ex of [-0.46, 0.46]) {
       const cone = new THREE.Mesh(rivalJetGeo, rivalJetMat);
-      cone.position.set(ex, 0.36, -2.18);
+      cone.position.set(ex, 0.34, -2.06);
       rivalNitroGroup.add(cone);
     }
     bodyGroup.add(rivalNitroGroup);

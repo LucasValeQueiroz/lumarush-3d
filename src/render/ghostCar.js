@@ -1,59 +1,112 @@
 import * as THREE from 'three';
 import { formatGhostTime, sampleGhostPose } from '../core/ghostReplay.js';
+import { loadGt911Template } from './gt911ModelLoader.js';
 
 /**
- * Lightweight Translucent Holographic Ghost Car (Luma701 GT-RS silhouette)
- * Renders the player's Personal Best (or friend's online challenge) Ghost Lap
- * with zero extra physics cost and automatic proximity fade so it never obstructs
- * 1st-person or 3rd-person visibility!
+ * Translucent Holographic Ghost Car using the REAL 3D `Luma701 GT-RS` silhouette
+ * (clones the already-cached `gt911-draco.glb` with a Gran Turismo / Forza-style
+ * Fresnel holographic cyan shader, zero extra physics cost, and smooth proximity fade).
  */
 export function createGhostCarRenderer(scene) {
   const root = new THREE.Group();
   root.name = 'lumarush-ghost-car';
   root.visible = false;
 
-  const holoBodyMat = new THREE.MeshStandardMaterial({
-    color: '#38bdf8',
-    emissive: new THREE.Color('#0ea5e9'),
-    emissiveIntensity: 1.65,
-    roughness: 0.18,
-    metalness: 0.35,
-    transparent: true,
-    opacity: 0.34,
-    depthWrite: false,
-  });
+  const holoUniforms = {
+    uColor: { value: new THREE.Color('#38bdf8') },
+    uRimColor: { value: new THREE.Color('#e0f2fe') },
+    uOpacity: { value: 0.42 },
+    uTime: { value: 0 },
+  };
 
-  const holoTrimMat = new THREE.MeshBasicMaterial({
-    color: '#e0f2fe',
+  const holoShaderMat = new THREE.ShaderMaterial({
+    uniforms: holoUniforms,
+    vertexShader: `
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      varying float vWorldY;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        vWorldY = (modelMatrix * vec4(position, 1.0)).y;
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform vec3 uRimColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      varying float vWorldY;
+      void main() {
+        float ndotv = clamp(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndotv, 2.2);
+        float scan = 0.88 + 0.12 * sin(vWorldY * 26.0 - uTime * 5.0);
+        vec3 col = mix(uColor, uRimColor, fresnel * 0.85) * (0.95 + fresnel * 1.1) * scan;
+        float alpha = clamp((0.16 + fresnel * 0.72) * uOpacity, 0.0, 0.92);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
     transparent: true,
-    opacity: 0.55,
-    wireframe: true,
     depthWrite: false,
+    side: THREE.FrontSide,
+    blending: THREE.AdditiveBlending,
   });
 
   const holoTailMat = new THREE.MeshBasicMaterial({
-    color: '#f43f5e',
+    color: '#fb7185',
     transparent: true,
-    opacity: 0.68,
+    opacity: 0.72,
     depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
 
-  // Sculpted fastback GT-RS holographic silhouette scaled to match the 1.70x Luma701 GT-RS
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.72, 6.95), holoBodyMat);
-  chassis.position.set(0, 0.78, 0);
-  const chassisWire = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.74, 6.98), holoTrimMat);
-  chassisWire.position.copy(chassis.position);
+  // Real 3D Luma701 GT-RS Holographic Shell (reuses cached gt911-draco.glb — zero extra decode!)
+  const glbHoloHolder = new THREE.Group();
+  glbHoloHolder.scale.setScalar(1.70);
+  glbHoloHolder.position.y = 0.055;
+  root.add(glbHoloHolder);
 
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.66, 3.25), holoBodyMat);
-  cabin.position.set(0, 1.38, -0.35);
+  // Minimal fallback sleek low-poly silhouette ONLY while GLB cache resolves on first boot
+  const fallbackGroup = new THREE.Group();
+  const fallbackMat = new THREE.MeshBasicMaterial({
+    color: '#38bdf8',
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+  });
+  const fbBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.92, 4.2, 6, 12), fallbackMat);
+  fbBody.rotation.x = Math.PI / 2;
+  fbBody.scale.set(1.38, 1.0, 0.52);
+  fbBody.position.set(0, 0.82, 0);
+  fallbackGroup.add(fbBody);
+  root.add(fallbackGroup);
 
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.08, 0.48), holoBodyMat);
-  wing.position.set(0, 1.62, -2.95);
-
-  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.14, 0.08), holoTailMat);
-  tailBar.position.set(0, 1.05, -3.50);
-
-  root.add(chassis, chassisWire, cabin, wing, tailBar);
+  if (typeof window !== 'undefined') {
+    loadGt911Template()
+      .then((template) => {
+        const clone = template.clone(true);
+        clone.traverse((obj) => {
+          if (!obj.isMesh) return;
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          const nm = (obj.name || '').toLowerCase();
+          if (/boot\.?003_0|plane\.?001_0/i.test(nm)) {
+            obj.material = holoTailMat;
+          } else {
+            obj.material = holoShaderMat;
+          }
+        });
+        glbHoloHolder.add(clone);
+        fallbackGroup.visible = false;
+      })
+      .catch(() => {
+        // Keep sleek fallback capsule if GLB is unavailable
+      });
+  }
 
   // Floating holographic Ghost Lap badge sprite above the roof
   const labelCanvas = document.createElement('canvas');
@@ -124,9 +177,10 @@ export function createGhostCarRenderer(scene) {
       // Auto-fade opacity when close to player car so the ghost NEVER obstructs driving visibility
       const dist = Math.hypot(pose.x - playerCarState.x, pose.z - playerCarState.z);
       const proxFade = THREE.MathUtils.clamp((dist - 2.4) / 6.0, 0.22, 1.0);
-      holoBodyMat.opacity = 0.34 * proxFade;
-      holoTrimMat.opacity = 0.52 * proxFade;
-      holoTailMat.opacity = 0.66 * proxFade;
+      holoUniforms.uTime.value = (playerCarState.currentLapTime || 0) * 0.001;
+      holoUniforms.uOpacity.value = 0.56 * proxFade;
+      holoTailMat.opacity = 0.72 * proxFade;
+      fallbackMat.opacity = 0.24 * proxFade;
       labelMat.opacity = 0.92 * proxFade;
     },
   };
