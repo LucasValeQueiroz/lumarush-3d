@@ -76,6 +76,7 @@ export function createCarMesh(options = {}) {
         roughness: 0.13,
         metalness: 0.78,
         envMapIntensity: 2.35,
+        side: THREE.DoubleSide,
       })
     : new THREE.MeshPhysicalMaterial({
         color: primaryColor,
@@ -84,6 +85,7 @@ export function createCarMesh(options = {}) {
         clearcoat: 1.0,
         clearcoatRoughness: 0.055,
         envMapIntensity: 1.85,
+        side: THREE.DoubleSide,
       });
 
   const caliperMat = isRival

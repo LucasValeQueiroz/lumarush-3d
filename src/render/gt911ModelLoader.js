@@ -737,27 +737,27 @@ export async function instantiateGt911Model({
   });
   accentMaterials.push(endplateAccentMat);
 
-  // Dual CNC-machined Swan-Neck Uprights anchored cleanly on the silver rear engine decklid ahead of the lightbar
+  // Dual CNC-machined GT-RS Uprights bolted cleanly onto the silver rear decklid and sweeping
+  // directly into the underside of the airfoil blade at z = -1.66, y = 1.00 (ZERO forward-protruding hooks!)
   const pylonShape = new THREE.Shape();
-  pylonShape.moveTo(0, -0.05);
-  pylonShape.lineTo(0.18, -0.05);
-  pylonShape.lineTo(0.16, 0.02);
-  pylonShape.quadraticCurveTo(0.12, 0.16, 0.04, 0.26);
-  pylonShape.lineTo(-0.08, 0.28);
-  pylonShape.lineTo(-0.10, 0.22);
-  pylonShape.quadraticCurveTo(0.0, 0.18, 0.03, 0.08);
+  // Note: rotateY(Math.PI / 2) maps shape +x -> car -z (backward toward tail)
+  pylonShape.moveTo(0.0, -0.04);
+  pylonShape.lineTo(0.20, -0.04);
+  pylonShape.lineTo(0.26, 0.255);
+  pylonShape.lineTo(0.12, 0.255);
+  pylonShape.quadraticCurveTo(0.06, 0.12, 0.0, -0.04);
   pylonShape.closePath();
   const pylonGeo = new THREE.ExtrudeGeometry(pylonShape, {
-    depth: 0.026,
+    depth: 0.024,
     bevelEnabled: true,
-    bevelThickness: 0.005,
-    bevelSize: 0.005,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
     bevelSegments: 2,
   });
   pylonGeo.rotateY(Math.PI / 2);
   for (const sx of [-0.36, 0.36]) {
     const pylon = new THREE.Mesh(pylonGeo, pylonMat);
-    pylon.position.set(sx - 0.013, 0.75, -1.48);
+    pylon.position.set(sx - 0.012, 0.745, -1.48);
     pylon.castShadow = true;
     spoilerWingGroup.add(pylon);
   }
@@ -769,18 +769,18 @@ export async function instantiateGt911Model({
 
   // Sculpted NACA-style curved GT-RS airfoil profile
   const foilShape = new THREE.Shape();
-  foilShape.moveTo(-0.16, 0.012);
-  foilShape.quadraticCurveTo(-0.04, 0.032, 0.14, 0.018);
-  foilShape.lineTo(0.16, 0.002);
-  foilShape.quadraticCurveTo(0.0, -0.016, -0.16, -0.002);
+  foilShape.moveTo(-0.15, 0.010);
+  foilShape.quadraticCurveTo(-0.03, 0.028, 0.13, 0.016);
+  foilShape.lineTo(0.15, 0.001);
+  foilShape.quadraticCurveTo(0.0, -0.014, -0.15, -0.002);
   foilShape.closePath();
 
-  const wingSpan = 1.62;
+  const wingSpan = 1.56;
   const wingGeo = new THREE.ExtrudeGeometry(foilShape, {
     depth: wingSpan,
     bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.008,
+    bevelThickness: 0.007,
+    bevelSize: 0.007,
     bevelSegments: 3,
   });
   wingGeo.rotateY(Math.PI / 2);
@@ -790,46 +790,33 @@ export async function instantiateGt911Model({
   mainWingMesh.receiveShadow = true;
   spoilerBladePivot.add(mainWingMesh);
 
-  // Sculpted aerodynamic GT-RS endplates with matching livery accent racing stripe!
+  // Sleek proportional aerodynamic GT-RS endplates with matching livery accent racing stripe!
   const endplateShape = new THREE.Shape();
-  endplateShape.moveTo(-0.20, -0.06);
-  endplateShape.lineTo(0.18, -0.03);
-  endplateShape.lineTo(0.21, 0.05);
-  endplateShape.lineTo(-0.16, 0.075);
+  endplateShape.moveTo(-0.17, -0.044);
+  endplateShape.lineTo(0.16, -0.024);
+  endplateShape.lineTo(0.18, 0.042);
+  endplateShape.lineTo(-0.14, 0.056);
   endplateShape.closePath();
   const endplateGeo = new THREE.ExtrudeGeometry(endplateShape, {
-    depth: 0.014,
+    depth: 0.012,
     bevelEnabled: true,
-    bevelThickness: 0.004,
-    bevelSize: 0.004,
+    bevelThickness: 0.003,
+    bevelSize: 0.003,
     bevelSegments: 2,
   });
   endplateGeo.rotateY(Math.PI / 2);
   for (const side of [-1, 1]) {
     const ep = new THREE.Mesh(endplateGeo, carbonWingMat);
-    ep.position.set(side * (wingSpan * 0.5 + 0.006) - 0.007, 0.0, 0);
+    ep.position.set(side * (wingSpan * 0.5 + 0.005) - 0.006, 0.0, 0);
     ep.castShadow = true;
     spoilerBladePivot.add(ep);
 
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.018, 0.30), endplateAccentMat);
-    stripe.position.set(side * (wingSpan * 0.5 + 0.016), 0.005, 0.01);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.014, 0.26), endplateAccentMat);
+    stripe.position.set(side * (wingSpan * 0.5 + 0.014), 0.004, 0.0);
     spoilerBladePivot.add(stripe);
   }
 
   group.add(spoilerWingGroup);
-
-  // Original sleek gloss-carbon LUMA701 GT-RS rear emblem (tightly bonded flush onto the sloped rear fascia!)
-  const rearBadgeMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.38, 0.070, 0.006),
-    new THREE.MeshStandardMaterial({
-      map: getRearLuma701BadgeTexture(),
-      roughness: 0.24,
-      metalness: 0.62,
-    }),
-  );
-  rearBadgeMesh.position.set(0, 0.742, -2.012);
-  rearBadgeMesh.rotation.set(-0.20, Math.PI, 0);
-  group.add(rearBadgeMesh);
 
   // Split combined axle meshes into 4 independent spinning & steering wheels!
   const { wheelSpins, frontPivots } = rigIndependentWheels(group);

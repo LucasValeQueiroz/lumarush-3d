@@ -21,12 +21,17 @@ test('cockpitInterior.js strips static grey GLB rearview mirror unconditionally 
   );
 });
 
-test('cockpitInterior.js tucks 3P cabin tub strictly inside body shell and hides 1P-only attachments by default', () => {
+test('cockpitInterior.js seals 3P rear parcel shelf & cabin tub cleanly and hides 1P-only attachments by default', () => {
   const src = fs.readFileSync(new URL('../src/render/cockpitInterior.js', import.meta.url), 'utf8');
   assert.match(
     src,
-    /binnacleDome3P\.position\.set\(\s*0\.34\s*,\s*0\.74\s*,\s*0\.41\s*\)/,
-    'binnacleDome3P must stay strictly tucked below the sloped windshield cowl',
+    /rearParcelShelf/,
+    '3P cabin tub must include dark rearParcelShelf sealing the rear window against road bleed',
+  );
+  assert.doesNotMatch(
+    src,
+    /binnacleDome3P/,
+    'legacy boxy binnacleDome3P cylinder must be removed from 3P cabin',
   );
   assert.match(
     src,

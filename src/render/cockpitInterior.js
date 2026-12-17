@@ -147,27 +147,40 @@ export function createCockpitInterior() {
   }
   group.add(bucketSeatsGroup);
 
-  // Solid Dark 3rd-Person Cabin Tub (floor pan, dashboard cowl, center tunnel & rear bulkhead)
-  // Tucked strictly inside the tapered Luma701 bodywork so ZERO road asphalt shows through AND ZERO parts poke outside!
+  // Solid Dark 3rd-Person Cabin Tub (floor pan, rear parcel shelf sealing rear glass, inner door cards & sculpted low dash cowl)
+  // Eliminates 100% of see-through road asphalt under the rear/side windows AND removes boxy grey cylinders from 3P view!
   const cabinTubGroup = new THREE.Group();
-  const tubMat = new THREE.MeshStandardMaterial({ color: '#11151d', roughness: 0.85, metalness: 0.08 });
-  const dashCowlMat = new THREE.MeshStandardMaterial({ color: '#161b26', roughness: 0.68, metalness: 0.14 });
-  const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.04, 1.06), tubMat);
-  floorPan.position.set(0, 0.36, 0.02);
-  const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.00, 0.34, 0.05), tubMat);
-  rearBulkhead.position.set(0, 0.54, -0.50);
-  const centerTunnel = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.24, 0.94), dashCowlMat);
-  centerTunnel.position.set(0, 0.48, 0.04);
-  const dashUpper = new THREE.Mesh(new THREE.BoxGeometry(1.00, 0.14, 0.24), dashCowlMat);
-  dashUpper.position.set(0, 0.67, 0.42);
-  const binnacleDome3P = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.105, 0.115, 0.20, 12, 1, false, 0, Math.PI),
-    dashCowlMat,
-  );
-  binnacleDome3P.rotation.z = Math.PI * 0.5;
-  binnacleDome3P.rotation.y = Math.PI * 0.5;
-  binnacleDome3P.position.set(0.34, 0.74, 0.41);
-  cabinTubGroup.add(floorPan, rearBulkhead, centerTunnel, dashUpper, binnacleDome3P);
+  const tubMat = new THREE.MeshStandardMaterial({ color: '#0d1017', roughness: 0.88, metalness: 0.06, side: THREE.DoubleSide });
+  const dashCowlMat = new THREE.MeshStandardMaterial({
+    color: '#151a24',
+    roughness: 0.72,
+    metalness: 0.12,
+    bumpMap: leatherGrainTex || null,
+    bumpScale: 0.004,
+  });
+  const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.05, 1.85), tubMat);
+  floorPan.position.set(0, 0.34, -0.18);
+  const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.36, 0.06), tubMat);
+  rearBulkhead.position.set(0, 0.52, -0.52);
+  // Dark alcantara rear parcel shelf completely seals the rear glass deck so zero asphalt ever shows through!
+  const rearParcelShelf = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 0.96), tubMat);
+  rearParcelShelf.position.set(0, 0.64, -0.98);
+  const centerTunnel = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.22, 1.06), dashCowlMat);
+  centerTunnel.position.set(0, 0.46, 0.04);
+  // Lower dark inner door cards & front firewall (seals side-window lower gaps cleanly)
+  const leftDoorInner = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 1.24), tubMat);
+  leftDoorInner.position.set(0.62, 0.51, 0.02);
+  const rightDoorInner = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 1.24), tubMat);
+  rightDoorInner.position.set(-0.62, 0.51, 0.02);
+  const frontFirewall = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.34, 0.06), tubMat);
+  frontFirewall.position.set(0, 0.52, 0.68);
+  // Sleek low-profile sculpted dark leather GT dashboard cowl tucked cleanly AHEAD of the steering wheel!
+  const dashSculptGeo = new THREE.CylinderGeometry(0.11, 0.13, 1.12, 14, 1, false, 0, Math.PI);
+  dashSculptGeo.rotateZ(Math.PI / 2);
+  const dashUpper = new THREE.Mesh(dashSculptGeo, dashCowlMat);
+  dashUpper.scale.set(1.0, 0.72, 1.35);
+  dashUpper.position.set(0, 0.64, 0.56);
+  cabinTubGroup.add(floorPan, rearBulkhead, rearParcelShelf, centerTunnel, leftDoorInner, rightDoorInner, frontFirewall, dashUpper);
   group.add(cabinTubGroup);
 
   // Sculpted 3D GT Center-Console Transmission Tunnel + Sport Gear Shifter
