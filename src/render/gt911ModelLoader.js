@@ -14,7 +14,7 @@ const DRACO_DECODER_PATH = './vendor/three/addons/libs/draco/gltf/';
 
 let cachedTemplatePromise = null;
 
-function loadGt911Template() {
+export function loadGt911Template() {
   if (cachedTemplatePromise) return cachedTemplatePromise;
 
   cachedTemplatePromise = new Promise((resolve, reject) => {
