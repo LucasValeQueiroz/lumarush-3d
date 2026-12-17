@@ -19,6 +19,16 @@ test('cockpitInterior.js strips static grey GLB rearview mirror unconditionally 
     /topMirrorStalk\.position\.set\(\s*0\s*,\s*0\.056\s*,\s*0\.024\s*\)/,
     'topMirrorStalk must sit behind the mirror housing so it never blocks the mirror glass',
   );
+  assert.match(
+    src,
+    /createGtMirrorShape/,
+    'center rearview mirror must use a sculpted beveled GT trapezoid housing (not a raw BoxGeometry)',
+  );
+  assert.match(
+    src,
+    /createSideMirrorShape/,
+    'side mirrors must use sculpted aerodynamic asymmetric contours',
+  );
 });
 
 test('cockpitInterior.js seals 3P rear parcel shelf & cabin tub cleanly and hides 1P-only attachments by default', () => {
