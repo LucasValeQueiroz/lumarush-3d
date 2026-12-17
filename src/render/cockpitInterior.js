@@ -533,30 +533,9 @@ export function createCockpitInterior() {
     leftSideMirrorGroup.position.set(swCenterLocal.x + 0.62, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
     rightSideMirrorGroup.position.set(swCenterLocal.x - 1.26, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
 
-    // 3D Carbon-Fiber Paddle Shifters (+ right / - left) visibly peeking through upper wheel cutouts
-    const paddleCarbonMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.32, metalness: 0.55 });
-    const paddleTipMat = new THREE.MeshStandardMaterial({
-      color: '#ef4444',
-      emissive: new THREE.Color('#ef4444'),
-      emissiveIntensity: 0.55,
-      roughness: 0.25,
-    });
-    const buildPaddle = (sideSign) => {
-      const p = new THREE.Group();
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.082, 0.006), paddleCarbonMat);
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.014, 0.007), paddleTipMat);
-      tip.position.y = 0.038;
-      p.add(blade, tip);
-      const pWorld = group.localToWorld(
-        new THREE.Vector3(swCenterLocal.x + sideSign * 0.088, swCenterLocal.y + 0.052, swCenterLocal.z + 0.036),
-      );
-      realSteeringWheel.worldToLocal(pWorld);
-      p.position.copy(pWorld);
-      realSteeringWheel.add(p);
-      return p;
-    };
-    leftPaddle = buildPaddle(1);
-    rightPaddle = buildPaddle(-1);
+    // Real GLB steering wheel already has sculpted motorsport controls; skip floating procedural paddle boxes!
+    leftPaddle = null;
+    rightPaddle = null;
 
     // 9:45 (+X) and 2:15 (-X) outer rim grip anchors — cleanly ABOVE the horizontal spoke button blocks (zero clipping!)
     leftGripTarget = new THREE.Object3D();
