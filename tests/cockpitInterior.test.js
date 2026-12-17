@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+test('cockpitInterior.js strips static grey GLB rearview mirror unconditionally across all non-wheel meshes', () => {
+  const src = fs.readFileSync(new URL('../src/render/cockpitInterior.js', import.meta.url), 'utf8');
+  assert.match(
+    src,
+    /if\s*\(\s*!isWheelPart\s*\)\s*\{[\s\S]{0,160}stripStaticRearviewMirror\(obj\);/,
+    'stripStaticRearviewMirror(obj) must run unconditionally on every non-wheel mesh (including interior_light)',
+  );
+  assert.match(
+    src,
+    /topMirrorGroup\.position\.set\(\s*swCenterLocal\.x\s*-\s*0\.30\s*,\s*swCenterLocal\.y\s*\+\s*0\.285\s*,\s*swCenterLocal\.z\s*\+\s*0\.10\s*\)/,
+    'topMirrorGroup must mount high at upper windshield instead of sitting on the dashboard',
+  );
+  assert.match(
+    src,
+    /topMirrorStalk\.position\.set\(\s*0\s*,\s*0\.056\s*,\s*0\.024\s*\)/,
+    'topMirrorStalk must sit behind the mirror housing so it never blocks the mirror glass',
+  );
+});
+
+test('cockpitInterior.js tucks 3P cabin tub strictly inside body shell and hides 1P-only attachments by default', () => {
+  const src = fs.readFileSync(new URL('../src/render/cockpitInterior.js', import.meta.url), 'utf8');
+  assert.match(
+    src,
+    /binnacleDome3P\.position\.set\(\s*0\.34\s*,\s*0\.74\s*,\s*0\.41\s*\)/,
+    'binnacleDome3P must stay strictly tucked below the sloped windshield cowl',
+  );
+  assert.match(
+    src,
+    /topMirrorGroup\.visible\s*=\s*false;/,
+    '1P-only mirror attachments must initialize hidden until 1st-person Cockpit is active',
+  );
+  assert.match(
+    src,
+    /interiorRoot\.scale\.setScalar\(\s*0\.92\s*\)/,
+    'interiorRoot must be scaled to 0.92 so dash trim never pokes through exterior fenders',
+  );
+});

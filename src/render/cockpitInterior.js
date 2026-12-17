@@ -91,25 +91,25 @@ export function createCockpitInterior() {
   group.add(bucketSeatsGroup);
 
   // Solid Dark 3rd-Person Cabin Tub (floor pan, dashboard cowl, center tunnel & rear bulkhead)
-  // Tucked strictly inside the Luma701 bodywork so ZERO road asphalt ever shows through the interior!
+  // Tucked strictly inside the tapered Luma701 bodywork so ZERO road asphalt shows through AND ZERO parts poke outside!
   const cabinTubGroup = new THREE.Group();
   const tubMat = new THREE.MeshStandardMaterial({ color: '#11151d', roughness: 0.85, metalness: 0.08 });
   const dashCowlMat = new THREE.MeshStandardMaterial({ color: '#161b26', roughness: 0.68, metalness: 0.14 });
-  const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.04, 1.24), tubMat);
-  floorPan.position.set(0, 0.36, 0.04);
-  const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.38, 0.06), tubMat);
-  rearBulkhead.position.set(0, 0.56, -0.56);
-  const centerTunnel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 1.04), dashCowlMat);
-  centerTunnel.position.set(0, 0.49, 0.06);
-  const dashUpper = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.22, 0.32), dashCowlMat);
-  dashUpper.position.set(0, 0.72, 0.56);
+  const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.04, 1.06), tubMat);
+  floorPan.position.set(0, 0.36, 0.02);
+  const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.00, 0.34, 0.05), tubMat);
+  rearBulkhead.position.set(0, 0.54, -0.50);
+  const centerTunnel = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.24, 0.94), dashCowlMat);
+  centerTunnel.position.set(0, 0.48, 0.04);
+  const dashUpper = new THREE.Mesh(new THREE.BoxGeometry(1.00, 0.14, 0.24), dashCowlMat);
+  dashUpper.position.set(0, 0.67, 0.42);
   const binnacleDome3P = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.18, 0.28, 12, 1, false, 0, Math.PI),
+    new THREE.CylinderGeometry(0.105, 0.115, 0.20, 12, 1, false, 0, Math.PI),
     dashCowlMat,
   );
   binnacleDome3P.rotation.z = Math.PI * 0.5;
   binnacleDome3P.rotation.y = Math.PI * 0.5;
-  binnacleDome3P.position.set(0.34, 0.81, 0.55);
+  binnacleDome3P.position.set(0.34, 0.74, 0.41);
   cabinTubGroup.add(floorPan, rearBulkhead, centerTunnel, dashUpper, binnacleDome3P);
   group.add(cabinTubGroup);
 
@@ -165,17 +165,20 @@ export function createCockpitInterior() {
     new THREE.MeshStandardMaterial({ color: '#161b24', roughness: 0.72, metalness: 0.12 }),
   );
   doorBolster.position.set(swCenterLocal.x + 0.45, swCenterLocal.y - 0.18, swCenterLocal.z + 0.06);
+  doorBolster.visible = false;
   group.add(doorBolster);
 
   // Dark lower passenger-dash backing panel (strictly on passenger side, 13cm clear of right KM/H gauge dial!)
   const dashMatDark = new THREE.MeshStandardMaterial({ color: '#121720', roughness: 0.78, metalness: 0.12 });
   const dashBacking = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.05), dashMatDark);
   dashBacking.position.set(swCenterLocal.x - 0.50, swCenterLocal.y - 0.14, swCenterLocal.z + 0.23);
+  dashBacking.visible = false;
   group.add(dashBacking);
 
   // Full-width dark lower instrument-cluster shroud strictly BELOW the 3 dials (100% seals hood/road light leaks!)
   const clusterShroud = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.18, 0.05), dashMatDark);
   clusterShroud.position.set(swCenterLocal.x - 0.08, swCenterLocal.y - 0.12, swCenterLocal.z + 0.22);
+  clusterShroud.visible = false;
   group.add(clusterShroud);
 
   // Sculpted 3D Curved Alcantara GT-RS Instrument Binnacle Hood arching cleanly over the 3-dial cluster!
@@ -192,6 +195,7 @@ export function createCockpitInterior() {
   hoodBack.position.set(0, -0.002, 0.02);
   binnacleHoodGroup.add(hoodArch, hoodBack);
   binnacleHoodGroup.position.set(0.35, 0.835, 0.565);
+  binnacleHoodGroup.visible = false;
   group.add(binnacleHoodGroup);
 
   // Live Real-Time Rearview Mirror System (crisp 512x192 HDR-clean render target @ 25 Hz -> feeds center + left/right mirrors!)
@@ -227,32 +231,35 @@ export function createCockpitInterior() {
     return geo;
   }
 
-  // 1. Frameless Top-Center Rearview Mirror with sculpted ceiling mounting stalk (unobstructed in upper windshield!)
+  // 1. Sleek Frameless Top-Center Rearview Mirror mounted high at upper windshield (NEVER sitting on the dashboard!)
+  // Stalk attaches BEHIND the housing angling upward into the headliner so the mirror glass is 100% unobstructed.
   const topMirrorGroup = new THREE.Group();
-  const topMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.295, 0.088, 0.016), mirrorFrameMat);
-  topMirrorHousing.position.z = 0.010;
-  const topMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.280, 0.076), mirrorGlassMat);
+  const topMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.225, 0.060, 0.014), mirrorFrameMat);
+  topMirrorHousing.position.z = 0.009;
+  const topMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.214, 0.050), mirrorGlassMat);
   topMirrorGlass.rotation.y = Math.PI; // faces -Z toward driver
-  const topMirrorStalk = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.013, 0.095, 8), mirrorFrameMat);
-  topMirrorStalk.position.set(0, 0.075, 0.014);
-  topMirrorStalk.rotation.x = 0.25;
+  const topMirrorStalk = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.085, 8), mirrorFrameMat);
+  topMirrorStalk.position.set(0, 0.056, 0.024);
+  topMirrorStalk.rotation.x = -0.34;
   topMirrorGroup.add(topMirrorHousing, topMirrorGlass, topMirrorStalk);
-  topMirrorGroup.position.set(swCenterLocal.x - 0.34, swCenterLocal.y + 0.185, swCenterLocal.z - 0.12);
-  topMirrorGroup.rotation.set(0.02, 0.18, 0);
+  topMirrorGroup.position.set(swCenterLocal.x - 0.30, swCenterLocal.y + 0.285, swCenterLocal.z + 0.10);
+  topMirrorGroup.rotation.set(0.03, 0.14, 0);
+  topMirrorGroup.visible = false;
   group.add(topMirrorGroup);
 
   // 2. Left Side-View Mirror (cropped left-lane reflection UVs u=0.54..0.98, nested flush on exterior silver mirror face!)
   const leftSideMirrorGroup = new THREE.Group();
-  const leftBezelGeo = new THREE.CircleGeometry(0.074, 28);
+  const leftBezelGeo = new THREE.CircleGeometry(0.070, 28);
   leftBezelGeo.scale(1.24, 0.74, 1);
   const leftBezel = new THREE.Mesh(leftBezelGeo, mirrorFrameMat);
   leftBezel.rotation.y = Math.PI;
   leftBezel.position.z = 0.004;
-  const leftGlass = new THREE.Mesh(makeCroppedOvalGeo(0.068, 1.24, 0.74, 0.54, 0.98), mirrorGlassMat);
+  const leftGlass = new THREE.Mesh(makeCroppedOvalGeo(0.064, 1.24, 0.74, 0.54, 0.98), mirrorGlassMat);
   leftGlass.rotation.y = Math.PI;
   leftSideMirrorGroup.add(leftBezel, leftGlass);
   leftSideMirrorGroup.position.set(swCenterLocal.x + 0.62, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
   leftSideMirrorGroup.rotation.set(0.01, -0.34, 0);
+  leftSideMirrorGroup.visible = false;
   group.add(leftSideMirrorGroup);
 
   // 3. Right Side-View Mirror (cropped right-lane reflection UVs u=0.02..0.46, visible on passenger side!)
@@ -260,11 +267,12 @@ export function createCockpitInterior() {
   const rightBezel = new THREE.Mesh(leftBezelGeo, mirrorFrameMat);
   rightBezel.rotation.y = Math.PI;
   rightBezel.position.z = 0.004;
-  const rightGlass = new THREE.Mesh(makeCroppedOvalGeo(0.068, 1.24, 0.74, 0.02, 0.46), mirrorGlassMat);
+  const rightGlass = new THREE.Mesh(makeCroppedOvalGeo(0.064, 1.24, 0.74, 0.02, 0.46), mirrorGlassMat);
   rightGlass.rotation.y = Math.PI;
   rightSideMirrorGroup.add(rightBezel, rightGlass);
   rightSideMirrorGroup.position.set(swCenterLocal.x - 1.26, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
   rightSideMirrorGroup.rotation.set(0.01, 0.40, 0);
+  rightSideMirrorGroup.visible = false;
   group.add(rightSideMirrorGroup);
 
   // Backlit 3-dial gauge cluster
@@ -286,6 +294,7 @@ export function createCockpitInterior() {
   gaugeScreen.position.set(0.35, 0.835, 0.56);
   gaugeScreen.rotation.y = Math.PI;
   gaugeScreen.rotation.x = 0.08;
+  gaugeScreen.visible = false;
   group.add(gaugeScreen);
 
   // Physical 3D Brushed-Aluminum GT-RS Dial Bezel Rings mounted directly onto gaugeScreen for genuine sports-car depth!
@@ -321,6 +330,7 @@ export function createCockpitInterior() {
     shiftLedMats.push(mat);
   }
   shiftLedGroup.position.set(0.35, 0.902, 0.552);
+  shiftLedGroup.visible = false;
   group.add(shiftLedGroup);
 
   let leftPaddle = null;
@@ -356,7 +366,7 @@ export function createCockpitInterior() {
     doorBolster.position.set(swCenterLocal.x + 0.45, swCenterLocal.y - 0.18, swCenterLocal.z + 0.06);
     dashBacking.position.set(swCenterLocal.x - 0.50, swCenterLocal.y - 0.14, swCenterLocal.z + 0.23);
     clusterShroud.position.set(swCenterLocal.x - 0.08, swCenterLocal.y - 0.12, swCenterLocal.z + 0.22);
-    topMirrorGroup.position.set(swCenterLocal.x - 0.34, swCenterLocal.y + 0.185, swCenterLocal.z - 0.12);
+    topMirrorGroup.position.set(swCenterLocal.x - 0.30, swCenterLocal.y + 0.285, swCenterLocal.z + 0.10);
     leftSideMirrorGroup.position.set(swCenterLocal.x + 0.62, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
     rightSideMirrorGroup.position.set(swCenterLocal.x - 1.26, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
 
@@ -422,7 +432,7 @@ export function createCockpitInterior() {
       (gltf) => {
         const interiorRoot = gltf.scene;
         interiorRoot.rotation.y = Math.PI;
-        interiorRoot.scale.setScalar(0.96);
+        interiorRoot.scale.setScalar(0.92);
         interiorRoot.position.set(0, -0.02, 0.04);
         group.add(interiorRoot);
         group.updateMatrixWorld(true);
@@ -450,8 +460,8 @@ export function createCockpitInterior() {
             const cx = (vA.x + vB.x + vC.x) / 3;
             const cy = (vA.y + vB.y + vC.y) / 3;
             const cz = (vA.z + vB.z + vC.z) / 3;
-            // Remove static grey GLB center rearview mirror housing & protruding ball-joint arm
-            if (cx > -0.35 && cx < 0.25 && cy > 0.90 && cy < 1.18 && cz > 0.02 && cz < 0.62) {
+            // Remove static grey GLB center rearview mirror housing & protruding ball-joint arm across ALL interior meshes!
+            if (cx > -0.45 && cx < 0.30 && cy > 0.88 && cy < 1.25 && cz > -0.15 && cz < 0.75) {
               continue;
             }
             kept.push(i0, i1, i2);
@@ -491,9 +501,8 @@ export function createCockpitInterior() {
             p = p.parent;
           }
           if (!isWheelPart) {
-            if (/interior_dark|plastic_gray|trim|glass|chrome|metal/i.test(name)) {
-              stripStaticRearviewMirror(obj);
-            }
+            // Unconditionally strip static grey GLB rearview mirror across ALL non-wheel meshes (incl. interior_light!)
+            stripStaticRearviewMirror(obj);
             exteriorClipShellMeshes.push(obj);
             obj.visible = false;
           }
