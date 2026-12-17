@@ -372,8 +372,8 @@ function createLowShrubGeometry() {
 
 export function createGrassField(scene, track, options = {}) {
   const isMobile = Boolean(options.isMobile);
-  const grassFadeStart = isMobile ? 118.0 : 135.0;
-  const grassFadeEnd = isMobile ? 168.0 : 195.0;
+  const grassFadeStart = isMobile ? 150.0 : 220.0;
+  const grassFadeEnd = isMobile ? 230.0 : 340.0;
   const timeUniform = { value: 0 };
   const carPosUniform = { value: new THREE.Vector3(9999, 0, 9999) };
 
@@ -473,7 +473,7 @@ export function createGrassField(scene, track, options = {}) {
     attempts++;
     const s = samples[Math.floor(rand() * n)];
     const side = rand() < 0.5 ? -1 : 1;
-    const dist = track.halfWidth + 2.45 + Math.pow(rand(), 1.6) * 36;
+    const dist = track.halfWidth + 2.45 + Math.pow(rand(), 1.45) * 62;
     const gx = s.x + s.rx * side * dist + (rand() - 0.5) * 3.6;
     const gz = s.z + s.rz * side * dist + (rand() - 0.5) * 3.6;
     if (isNearTrack(track, gx, gz, clearance)) continue;
