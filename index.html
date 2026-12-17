@@ -368,6 +368,16 @@
             <button type="button" class="seg-btn" data-resolution="200">200% 4K</button>
           </div>
         </div>
+
+        <div id="render-distance-row" class="custom-row">
+          <span class="custom-label">🔭 Distância de Renderização: <strong id="selected-distance-label">Longa (Vale Completo)</strong></span>
+          <div id="distance-picker" class="seg-row" style="grid-template-columns:repeat(4,1fr);">
+            <button type="button" class="seg-btn" data-distance="near">Curta</button>
+            <button type="button" class="seg-btn" data-distance="medium">Média</button>
+            <button type="button" class="seg-btn active" data-distance="far">Longa</button>
+            <button type="button" class="seg-btn seg-ultra" data-distance="cinema" title="Renderiza tudo até as montanhas do fundo — digno de cinema!">🏔️ Cinema</button>
+          </div>
+        </div>
       </div>
 
       <button id="btn-start" class="btn-primary" type="button">🏁 LARGAR AGORA!</button>

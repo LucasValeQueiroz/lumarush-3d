@@ -4,6 +4,7 @@ import {
   CAR_PRESETS,
   GRAPHICS_PRESETS,
   RESOLUTION_PRESETS,
+  RENDER_DISTANCE_PRESETS,
   DIFFICULTY_PRESETS,
   WEATHER_PRESETS,
   DEFAULT_SETTINGS,
@@ -36,6 +37,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     carPreset: 'coral',
     graphics: 'ultra',
     resolutionScale: '150',
+    renderDistance: 'cinema',
     difficulty: 'kids',
     weather: 'rain',
     players: 2,
@@ -54,6 +56,8 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
   assert.ok(GRAPHICS_PRESETS[loaded.graphics]);
   assert.ok(RESOLUTION_PRESETS[loaded.resolutionScale]);
   assert.equal(RESOLUTION_PRESETS['200'].scale, 2.0);
+  assert.ok(RENDER_DISTANCE_PRESETS[loaded.renderDistance]);
+  assert.ok(RENDER_DISTANCE_PRESETS.cinema.cameraFar >= 2000, 'Cinema render distance must reach >= 2000m alpine horizon');
   assert.ok(DIFFICULTY_PRESETS[loaded.difficulty]);
   assert.ok(WEATHER_PRESETS[loaded.weather]);
   assert.ok(WEATHER_PRESETS.rain.gripFactor < WEATHER_PRESETS.sunny.gripFactor);
