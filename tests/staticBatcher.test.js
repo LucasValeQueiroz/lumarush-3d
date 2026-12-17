@@ -110,9 +110,10 @@ test('carMesh.js throttles mobile Canvas->GPU Pixar eye texture uploads', () => 
   assert.match(cSrc, /rivalEyeAccum < 0\.05/);
 });
 
-test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v19', () => {
+test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v20 with Network-First for code', () => {
   const swSrc = readRel('sw.js');
-  assert.match(swSrc, /lumarush-3d-v19/);
+  assert.match(swSrc, /lumarush-3d-v20/);
+  assert.match(swSrc, /isHeavyStaticAsset/);
   assert.match(swSrc, /staticBatcher\.js/);
   assert.match(swSrc, /BufferGeometryUtils\.js/);
 });

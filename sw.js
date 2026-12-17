@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumarush-3d-v19';
+const CACHE_NAME = 'lumarush-3d-v20';
 const ASSETS = [
   "./",
   "./index.html",
@@ -29,6 +29,7 @@ const ASSETS = [
   "./src/core/armIk.js",
   "./src/core/autopilot.js",
   "./src/core/dynamicResolution.js",
+  "./src/core/dynamicWeather.js",
   "./src/core/i18n.js",
   "./src/core/physics.js",
   "./src/core/platform.js",
@@ -78,18 +79,36 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((res) => {
+  const url = new URL(event.request.url);
+  const isHeavyStaticAsset = /\.(glb|hdr|jpg|png|mp3|wasm)$/i.test(url.pathname);
+
+  if (isHeavyStaticAsset) {
+    // Cache-First for heavy static binary assets (.glb, .hdr, .mp3, .wasm)
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((res) => {
           if (res && res.status === 200) {
             const clone = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
           }
           return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    }),
+        });
+      }),
+    );
+    return;
+  }
+
+  // Network-First for HTML/JS/CSS so updates ALWAYS appear immediately on refresh (with full offline fallback!)
+  event.respondWith(
+    fetch(event.request, { cache: 'no-cache' })
+      .then((res) => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request)),
   );
 });
