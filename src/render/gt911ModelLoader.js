@@ -513,6 +513,7 @@ export async function instantiateGt911Model({
   const accentMaterials = [];
   const meshesToSplit = [];
   const windshieldMeshes = [];
+  const sideMirrorMeshes = [];
   let windshieldApplied = false;
 
   group.traverse((obj) => {
@@ -612,7 +613,9 @@ export async function instantiateGt911Model({
         clonedMat.metalness = 0.2;
         clonedMat.envMapIntensity = 2.0;
       } else if (matName.includes('material.001')) {
-        // Real polished mirror glass on exterior side mirrors (reflects sky & clouds in all cameras!)
+        // Real exterior side-mirror glass inside the silver mirror housing:
+        // project exact planar rear-facing UVs so live mirrorRT.texture reflects the real road behind!
+        sideMirrorMeshes.push(obj);
         clonedMat.color = new THREE.Color('#e2e8f0');
         clonedMat.metalness = 1.0;
         clonedMat.roughness = 0.02;
@@ -707,8 +710,8 @@ export async function instantiateGt911Model({
         polygonOffsetFactor: -2,
       }),
     );
-    crestMesh.position.set(0, 0.615, 2.02);
-    crestMesh.rotation.x = -1.24;
+    crestMesh.position.set(0, 0.594, 1.985);
+    crestMesh.rotation.x = -1.32;
     group.add(crestMesh);
   }
 
@@ -821,6 +824,72 @@ export async function instantiateGt911Model({
   // Split combined axle meshes into 4 independent spinning & steering wheels!
   const { wheelSpins, frontPivots } = rigIndependentWheels(group);
 
+  // Project exact rear-facing UVs onto the real GLB exterior side-mirror glass meshes
+  // so left mirror shows left-lane reflection (u=0.56..0.98) and right mirror shows right-lane (u=0.02..0.44)!
+  function bindLiveMirrorTexture(mirrorTex) {
+    if (!mirrorTex || sideMirrorMeshes.length === 0) return false;
+    group.updateMatrixWorld(true);
+    const invCar = group.matrixWorld.clone().invert();
+    const tmp = new THREE.Vector3();
+    const liveSideMirrorMat = new THREE.MeshBasicMaterial({
+      map: mirrorTex,
+      color: '#eef5fc',
+    });
+
+    for (const mesh of sideMirrorMeshes) {
+      const geo = mesh.geometry.clone();
+      mesh.geometry = geo;
+      const pos = geo.attributes.position;
+      if (!pos) continue;
+      mesh.updateMatrixWorld(true);
+      const toCar = new THREE.Matrix4().multiplyMatrices(invCar, mesh.matrixWorld);
+
+      let lMinX = Infinity, lMaxX = -Infinity, lMinY = Infinity, lMaxY = -Infinity;
+      let rMinX = Infinity, rMaxX = -Infinity, rMinY = Infinity, rMaxY = -Infinity;
+      const pts = [];
+      for (let i = 0; i < pos.count; i++) {
+        tmp.fromBufferAttribute(pos, i).applyMatrix4(toCar);
+        pts.push([tmp.x, tmp.y]);
+        if (tmp.x >= 0) {
+          if (tmp.x < lMinX) lMinX = tmp.x;
+          if (tmp.x > lMaxX) lMaxX = tmp.x;
+          if (tmp.y < lMinY) lMinY = tmp.y;
+          if (tmp.y > lMaxY) lMaxY = tmp.y;
+        } else {
+          if (tmp.x < rMinX) rMinX = tmp.x;
+          if (tmp.x > rMaxX) rMaxX = tmp.x;
+          if (tmp.y < rMinY) rMinY = tmp.y;
+          if (tmp.y > rMaxY) rMaxY = tmp.y;
+        }
+      }
+      const lSpanX = Math.max(0.001, lMaxX - lMinX);
+      const lSpanY = Math.max(0.001, lMaxY - lMinY);
+      const rSpanX = Math.max(0.001, rMaxX - rMinX);
+      const rSpanY = Math.max(0.001, rMaxY - rMinY);
+
+      const uvs = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        const [cx, cy] = pts[i];
+        if (cx >= 0) {
+          // Left exterior mirror (+X): maps outer-to-inner cleanly to left-lane reflection u=0.56..0.98
+          const nx = (cx - lMinX) / lSpanX;
+          const ny = (cy - lMinY) / lSpanY;
+          uvs[i * 2] = 0.56 + nx * 0.42;
+          uvs[i * 2 + 1] = 0.08 + ny * 0.84;
+        } else {
+          // Right exterior mirror (-X): maps right-lane reflection u=0.02..0.44
+          const nx = (cx - rMinX) / rSpanX;
+          const ny = (cy - rMinY) / rSpanY;
+          uvs[i * 2] = 0.02 + nx * 0.42;
+          uvs[i * 2 + 1] = 0.08 + ny * 0.84;
+        }
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      mesh.material = liveSideMirrorMat;
+    }
+    return true;
+  }
+
   return {
     group,
     lightZones,
@@ -830,6 +899,7 @@ export async function instantiateGt911Model({
     frontLightMaterials: lightZones.headlights,
     wheelSpins,
     frontPivots,
+    bindLiveMirrorTexture,
     setAccent: (hex) => {
       for (const m of accentMaterials) {
         m.color.set(hex);

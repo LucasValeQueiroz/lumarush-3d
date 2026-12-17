@@ -941,6 +941,7 @@ export function createCarMesh(options = {}) {
   let glbWheelSpins = [];
   let glbFrontPivots = [];
   let glbSetAccent = null;
+  let glbBindLiveMirror = null;
   let lastHeadlightOpacity = 0;
   let lastHeadlightColor = '#e0f2fe';
   let lastLightSnap = null;
@@ -953,6 +954,9 @@ export function createCarMesh(options = {}) {
     if (isRival || cockpitInterior) return cockpitInterior;
     cockpitInterior = createCockpitInterior();
     bodyGroup.add(cockpitInterior.group);
+    if (glbBindLiveMirror && cockpitInterior.mirrorTexture) {
+      glbBindLiveMirror(cockpitInterior.mirrorTexture);
+    }
     return cockpitInterior;
   }
 
@@ -1258,7 +1262,13 @@ export function createCarMesh(options = {}) {
       crestTexture: crestTex,
       accentColor,
     })
-      .then(({ group, lightZones = null, windshieldMeshes = [], spoilerBladePivot = null, tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, setAccent }) => {
+      .then(({ group, lightZones = null, windshieldMeshes = [], spoilerBladePivot = null, tailMaterials, frontLightMaterials = [], wheelSpins: gSpins, frontPivots: gPivots, bindLiveMirrorTexture = null, setAccent }) => {
+        if (!isRival && bindLiveMirrorTexture) {
+          glbBindLiveMirror = bindLiveMirrorTexture;
+          if (cockpitInterior?.mirrorTexture) {
+            bindLiveMirrorTexture(cockpitInterior.mirrorTexture);
+          }
+        }
         if (isRival || isMobile) {
           // On mobile hero car, replace 44-mesh (369,605-vertex) shadow-map pass with a single 12-triangle shadow hull!
           group.traverse((obj) => {

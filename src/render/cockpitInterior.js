@@ -367,7 +367,8 @@ export function createCockpitInterior() {
   const glassShape = createGtMirrorShape(0.109, 0.027, 0.011, 0.011);
   const topMirrorGlass = new THREE.Mesh(makeNormalizedShapeGlassGeo(glassShape, 0.02, 0.98, 0.04, 0.96), mirrorGlassMat);
   topMirrorGlass.rotation.y = Math.PI; // faces -Z toward driver
-  topMirrorGlass.position.z = -0.001;
+  // Sit 5mm cleanly in front of the housing front bevel (-0.001) to guarantee ZERO z-fighting across the entire mirror!
+  topMirrorGlass.position.z = -0.006;
 
   // Subtle auto-dimming sensor LED & metallic micro-bezel accent at bottom center
   const sensorLed = new THREE.Mesh(
@@ -375,7 +376,7 @@ export function createCockpitInterior() {
     new THREE.MeshBasicMaterial({ color: '#22c55e' }),
   );
   sensorLed.rotation.y = Math.PI;
-  sensorLed.position.set(0, -0.024, -0.002);
+  sensorLed.position.set(0, -0.024, -0.007);
 
   // Articulated rear ball-joint socket + angled aluminum stalk + roof headliner mount pod (strictly BEHIND mirror!)
   const ballJoint = new THREE.Mesh(new THREE.SphereGeometry(0.011, 12, 10), mirrorChromeMat);
@@ -896,8 +897,9 @@ export function createCockpitInterior() {
     clusterShroud.visible = active;
     binnacleHoodGroup.visible = active;
     topMirrorGroup.visible = active;
-    leftSideMirrorGroup.visible = active;
-    rightSideMirrorGroup.visible = active;
+    // Exterior side mirrors now render live reflection directly on the real GLB mirror glass meshes!
+    leftSideMirrorGroup.visible = false;
+    rightSideMirrorGroup.visible = false;
     shiftLedGroup.visible = active;
     gaugeScreen.visible = active;
     cabinLight.intensity = active ? 1.65 : 0.75;
@@ -1007,5 +1009,5 @@ export function createCockpitInterior() {
     }
   }
 
-  return { group, update, readyPromise };
+  return { group, update, readyPromise, mirrorTexture: mirrorRT.texture };
 }
