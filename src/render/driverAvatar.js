@@ -344,10 +344,9 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     groupLocalPos(gripTarget, _grip);
     groupLocalPos(wheelObj, _tmp);
 
-    // True Palm-on-Rim Grip: wrist sits almost flush in the rim Z-plane (axialBack = 0.014, radial = 0.024)
-    // so the PALM presses directly against the outer leather rim and the 4 curled fingers wrap cleanly
-    // around the FRONT face of the rim instead of poking through the back!
-    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.024, 0.014, 0.004);
+    // True Palm-on-Rim Grip matched to the exact 0.152m rim radius (1.6cm palm thickness = zero air gap,
+    // palm presses flush against the outer leather rim while all 4 fingers wrap cleanly around the front!)
+    const solidWrist = computeSolidRimWristTarget(_tmp, _grip, 0.016, 0.016, 0.002);
     _wrist.set(solidWrist.x, solidWrist.y, solidWrist.z);
 
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
