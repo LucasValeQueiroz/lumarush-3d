@@ -908,9 +908,9 @@ export function createCockpitInterior() {
     }
 
     cockpitClock += dt;
-    // Left steer (+steerAngle) turns the wheel counter-clockwise; authentic GT3 ±75° (±1.31 rad) motorsport lock
-    // so hands & forearms stay 100% clear of the center airbag hub during hard turns!
-    const targetWheelTurn = Math.max(-1.31, Math.min(1.31, steerAngle * 2.25));
+    // Left steer (+steerAngle) turns the wheel counter-clockwise; authentic GT3 ±58° (±1.01 rad) quick-ratio rack
+    // so hands & sleeves NEVER cross over 11h/1h or clip the steering wheel rim/hub!
+    const targetWheelTurn = Math.max(-1.01, Math.min(1.01, steerAngle * 1.85));
     smoothWheelTurn += (targetWheelTurn - smoothWheelTurn) * (1 - Math.exp(-13.5 * dt));
     if (realSteeringWheel) {
       realSteeringWheel.rotation.y = realSteeringBaseRotY - smoothWheelTurn;
