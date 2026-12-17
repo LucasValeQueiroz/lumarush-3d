@@ -24,8 +24,8 @@ import {
 const HEAD_MESH_RE = /^(EyeLeft|EyeRight|Wolf3D_Head|Wolf3D_Teeth|Wolf3D_Beard|Wolf3D_Hair|Mesh)$/i;
 const LOWER_BODY_HIDE_RE = /^(Wolf3D_Outfit_Bottom|Wolf3D_Outfit_Footwear|Wolf3D_Legs|Wolf3D_Headwear|.*Hat.*|.*Cap.*)/i;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
-const FINGER_CURL = [0.82, 1.00, 0.66];
-const THUMB_TIP_CURL = [0.14, 0.18];
+const FINGER_CURL = [0.92, 1.08, 0.74];
+const THUMB_TIP_CURL = [0.22, 0.24];
 
 const _q1 = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();

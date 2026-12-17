@@ -86,6 +86,8 @@ test('graphics presets scale monotonically from potato ("Tá Liso") up to ultra 
   assert.equal(GRAPHICS_PRESETS.medium.pbrRoad, true);
   assert.ok(GRAPHICS_PRESETS.medium.grassCount >= 3000);
   assert.equal(GRAPHICS_PRESETS.ultra.bloom, true);
+  assert.ok(GRAPHICS_PRESETS.ultra.bloomStrength <= 0.18, 'Ultra bloom must stay subtle without white paint glare');
+  assert.ok(GRAPHICS_PRESETS.ultra.bloomThreshold >= 1.45, 'Ultra bloom threshold must only bloom true emissives');
   assert.equal(GRAPHICS_PRESETS.ultra.cinemaGrading, true);
   assert.equal(GRAPHICS_PRESETS.ultra.shadowMapSize, 4096);
   assert.ok(GRAPHICS_PRESETS.ultra.shadowFrustum >= 80);

@@ -15,9 +15,9 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 const AAA_CINEMA_GRADE_SHADER = {
   uniforms: {
     tDiffuse: { value: null },
-    uContrast: { value: 1.025 },
-    uVibrance: { value: 0.065 },
-    uVignette: { value: 0.06 },
+    uContrast: { value: 1.015 },
+    uVibrance: { value: 0.025 },
+    uVignette: { value: 0.045 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;

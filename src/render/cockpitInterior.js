@@ -28,12 +28,69 @@ function createSharedGltfLoader() {
   return loader;
 }
 
+/**
+ * Procedural 2x2 diagonal twill carbon-fiber weave texture for authentic GT-RS cockpit trim.
+ */
+function createCarbonWeaveTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#141820';
+  ctx.fillRect(0, 0, 64, 64);
+  for (let y = 0; y < 64; y += 8) {
+    for (let x = 0; x < 64; x += 8) {
+      const alt = ((x + y) / 8) % 2 === 0;
+      ctx.fillStyle = alt ? '#232a38' : '#10141c';
+      ctx.fillRect(x, y, 7, 3);
+      ctx.fillStyle = alt ? '#1a202c' : '#283040';
+      ctx.fillRect(x, y + 4, 7, 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(10, 10);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Procedural fine perforated alcantara / racing leather grain bump map.
+ */
+function createLeatherGrainTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 64, 64);
+  for (let y = 2; y < 64; y += 6) {
+    for (let x = 2; x < 64; x += 6) {
+      const ox = (y % 12 === 2) ? 0 : 3;
+      ctx.fillStyle = '#525252';
+      ctx.beginPath();
+      ctx.arc((x + ox) % 64, y, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  return tex;
+}
+
 export function createCockpitInterior() {
   const group = new THREE.Group();
   group.name = 'luma701-real-gt-cockpit';
   group.visible = true;
 
-  // Warm cabin fill light so leather, carbon and skin read well in rain/sunset.
+  // Warm cabin fill light so leather, carbon and skin read naturally without washing out hands.
+  const carbonWeaveTex = createCarbonWeaveTexture();
+  const leatherGrainTex = createLeatherGrainTexture();
   const cabinLight = new THREE.PointLight('#f1f5f9', 0, 4.5, 1.35);
   cabinLight.position.set(0.22, 1.06, 0.25);
   group.add(cabinLight);
@@ -183,7 +240,13 @@ export function createCockpitInterior() {
 
   // Sculpted 3D Curved Alcantara GT-RS Instrument Binnacle Hood arching cleanly over the 3-dial cluster!
   const binnacleHoodGroup = new THREE.Group();
-  const binnacleMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.62, metalness: 0.18 });
+  const binnacleMat = new THREE.MeshStandardMaterial({
+    color: '#141923',
+    roughness: 0.72,
+    metalness: 0.14,
+    bumpMap: leatherGrainTex || null,
+    bumpScale: 0.004,
+  });
   const hoodArch = new THREE.Mesh(
     new THREE.CylinderGeometry(0.175, 0.185, 0.11, 20, 1, true, -Math.PI * 0.44, Math.PI * 0.88),
     binnacleMat,
@@ -519,9 +582,10 @@ export function createCockpitInterior() {
             obj.material = realShiftLightMat;
           } else if (matName.includes('carbon_fiber') && obj.material && typeof obj.material.clone === 'function') {
             const m = obj.material.clone();
-            m.color.set('#1a1f29');
-            m.roughness = 0.34;
-            m.metalness = 0.45;
+            m.color.set('#222938');
+            if (carbonWeaveTex) m.map = carbonWeaveTex;
+            m.roughness = 0.32;
+            m.metalness = 0.42;
             obj.material = m;
           } else if (matName.includes('interior_light') && obj.material && typeof obj.material.clone === 'function') {
             const m = obj.material.clone();
@@ -536,17 +600,29 @@ export function createCockpitInterior() {
             obj.material = m;
           } else if (matName.includes('leather_red') && obj.material && typeof obj.material.clone === 'function') {
             const m = obj.material.clone();
+            if (leatherGrainTex) {
+              m.bumpMap = leatherGrainTex;
+              m.bumpScale = 0.004;
+            }
             m.roughness = 0.62;
             obj.material = m;
           } else if (matName.includes('leather') && obj.material && typeof obj.material.clone === 'function') {
             const m = obj.material.clone();
-            m.color.set('#1b2029');
-            m.roughness = 0.66;
+            m.color.set('#181d26');
+            if (leatherGrainTex) {
+              m.bumpMap = leatherGrainTex;
+              m.bumpScale = 0.0045;
+            }
+            m.roughness = 0.70;
             obj.material = m;
           } else if (matName.includes('interior_dark') && obj.material && typeof obj.material.clone === 'function') {
             const m = obj.material.clone();
-            m.color.set('#202632');
-            m.roughness = 0.72;
+            m.color.set('#1c222e');
+            if (leatherGrainTex) {
+              m.bumpMap = leatherGrainTex;
+              m.bumpScale = 0.003;
+            }
+            m.roughness = 0.74;
             obj.material = m;
           }
         });
@@ -725,7 +801,7 @@ export function createCockpitInterior() {
     rightSideMirrorGroup.visible = active;
     shiftLedGroup.visible = active;
     gaugeScreen.visible = active;
-    cabinLight.intensity = active ? 2.5 : 0.85;
+    cabinLight.intensity = active ? 1.65 : 0.75;
     if (driver) {
       driver.setHeadVisible?.(!active);
     }
