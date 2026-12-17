@@ -32,20 +32,21 @@ function applyWindAndWakeShader(
   carPosUniform,
   windAmp = 0.28,
   wakeStrength = 0.85,
-  fadeStart = 135.0,
-  fadeEnd = 195.0,
+  fadeUniforms = { start: { value: 220.0 }, end: { value: 340.0 } },
 ) {
-  const fadeStartSq = fadeStart * fadeStart;
-  const fadeEndSq = fadeEnd * fadeEnd;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = timeUniform;
     shader.uniforms.uCarPos = carPosUniform;
+    shader.uniforms.uFadeStart = fadeUniforms.start;
+    shader.uniforms.uFadeEnd = fadeUniforms.end;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
         uniform float uTime;
-        uniform vec3 uCarPos;`,
+        uniform vec3 uCarPos;
+        uniform float uFadeStart;
+        uniform float uFadeEnd;`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -55,14 +56,16 @@ function applyWindAndWakeShader(
           float worldZ = instanceMatrix[3][2];
           vec2 toFlora = vec2(worldX - uCarPos.x, worldZ - uCarPos.z);
           float distSq = dot(toFlora, toFlora);
+          float fadeStartSq = uFadeStart * uFadeStart;
+          float fadeEndSq = uFadeEnd * uFadeEnd;
 
-          // GPU distance scale-fade & early degenerate collapse beyond fadeEnd (eliminates distant overdraw!)
-          if (distSq > ${fadeEndSq.toFixed(1)}) {
+          // Live GPU distance scale-fade & early degenerate collapse beyond uFadeEnd!
+          if (distSq > fadeEndSq) {
             transformed *= 0.0;
           } else {
-            if (distSq > ${fadeStartSq.toFixed(1)}) {
+            if (distSq > fadeStartSq) {
               float dFade = sqrt(distSq);
-              float tFade = clamp((${fadeEnd.toFixed(1)} - dFade) / ${(fadeEnd - fadeStart).toFixed(1)}, 0.0, 1.0);
+              float tFade = clamp((uFadeEnd - dFade) / max(1.0, uFadeEnd - uFadeStart), 0.0, 1.0);
               transformed *= tFade * tFade * (3.0 - 2.0 * tFade);
             }
             float hClamp = clamp(position.y, 0.0, 2.2);
@@ -73,7 +76,7 @@ function applyWindAndWakeShader(
             transformed.z += gust * 0.65 * bend;
             transformed.y -= abs(gust) * 0.08 * bend;
 
-            // Aerodynamic car slipstream wake: nearby flora bends away when a GT 911 roars past!
+            // Aerodynamic car slipstream wake: nearby flora bends away when a Luma701 roars past!
             if (distSq < 81.0 && distSq > 0.01) {
               float d = sqrt(distSq);
               float push = (1.0 - d / 9.0) * (1.0 - d / 9.0) * ${wakeStrength.toFixed(2)} * hClamp;
@@ -374,20 +377,24 @@ export function createGrassField(scene, track, options = {}) {
   const isMobile = Boolean(options.isMobile);
   const grassFadeStart = isMobile ? 150.0 : 220.0;
   const grassFadeEnd = isMobile ? 230.0 : 340.0;
+  const fadeUniforms = {
+    start: { value: grassFadeStart },
+    end: { value: grassFadeEnd },
+  };
   const timeUniform = { value: 0 };
   const carPosUniform = { value: new THREE.Vector3(9999, 0, 9999) };
 
   const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#143d14', emissiveIntensity: 0.48 });
-  applyWindAndWakeShader(grassMat, timeUniform, carPosUniform, 0.28, 0.9, grassFadeStart, grassFadeEnd);
+  applyWindAndWakeShader(grassMat, timeUniform, carPosUniform, 0.28, 0.9, fadeUniforms);
 
   const fernMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#103814', emissiveIntensity: 0.45 });
-  applyWindAndWakeShader(fernMat, timeUniform, carPosUniform, 0.16, 0.55, grassFadeStart, grassFadeEnd);
+  applyWindAndWakeShader(fernMat, timeUniform, carPosUniform, 0.16, 0.55, fadeUniforms);
 
   const wheatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#3b2e0e', emissiveIntensity: 0.4 });
-  applyWindAndWakeShader(wheatMat, timeUniform, carPosUniform, 0.34, 1.05, grassFadeStart, grassFadeEnd);
+  applyWindAndWakeShader(wheatMat, timeUniform, carPosUniform, 0.34, 1.05, fadeUniforms);
 
   const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#262626', emissiveIntensity: 0.32 });
-  applyWindAndWakeShader(flowerMat, timeUniform, carPosUniform, 0.22, 0.75, grassFadeStart, grassFadeEnd);
+  applyWindAndWakeShader(flowerMat, timeUniform, carPosUniform, 0.22, 0.75, fadeUniforms);
 
   const shrubMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
 
@@ -540,6 +547,7 @@ export function createGrassField(scene, track, options = {}) {
       activeCount: 0,
       cx: chunkMesh.boundingSphere.center.x,
       cz: chunkMesh.boundingSphere.center.z,
+      radius: chunkMesh.boundingSphere.radius,
       maxDistSq: (grassFadeEnd + chunkMesh.boundingSphere.radius) ** 2,
     });
   }
@@ -660,5 +668,15 @@ export function createGrassField(scene, track, options = {}) {
     }
   }
 
-  return { setGrassCount, update, maxPlaced: placed, flowerPatches };
+  function setRenderDistance(fadeStart, fadeEnd) {
+    const start = Math.max(60, Number.isFinite(fadeStart) ? fadeStart : grassFadeStart);
+    const end = Math.max(start + 40, Number.isFinite(fadeEnd) ? fadeEnd : grassFadeEnd);
+    fadeUniforms.start.value = start;
+    fadeUniforms.end.value = end;
+    for (let i = 0; i < grassChunks.length; i++) {
+      grassChunks[i].maxDistSq = (end + grassChunks[i].radius) ** 2;
+    }
+  }
+
+  return { setGrassCount, setRenderDistance, update, maxPlaced: placed, flowerPatches };
 }

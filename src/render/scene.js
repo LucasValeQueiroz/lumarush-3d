@@ -434,6 +434,8 @@ export function createGameScene(canvas, track, options = {}) {
   }
   scene.add(sunsetRaysGroup);
 
+  let currentRenderDistanceFogFar = 1280;
+
   function applyWeatherPreset(weather, trackMesh) {
     if (!weather) return;
     currentWeatherId = weather.dominantPhase || weather.id || 'sunny';
@@ -444,12 +446,14 @@ export function createGameScene(canvas, track, options = {}) {
     hemiLight.groundColor.set(weather.hemiGround || '#2b5e2e');
     hemiLight.intensity = weather.hemiIntensity ?? 0.68;
 
+    const weatherFogRatio = (weather.fogFar ?? 980) / 980;
+    const effectiveFogFar = Math.max((weather.fogNear ?? 240) + 80, currentRenderDistanceFogFar * weatherFogRatio);
     if (!scene.fog) {
-      scene.fog = new THREE.Fog(weather.fogColor || '#bfe3ff', weather.fogNear ?? 240, weather.fogFar ?? 980);
+      scene.fog = new THREE.Fog(weather.fogColor || '#bfe3ff', weather.fogNear ?? 240, effectiveFogFar);
     } else {
       scene.fog.color.set(weather.fogColor || '#bfe3ff');
       scene.fog.near = weather.fogNear ?? 240;
-      scene.fog.far = weather.fogFar ?? 980;
+      scene.fog.far = effectiveFogFar;
     }
 
     if (currentWeatherId === 'sunset') {
@@ -630,7 +634,7 @@ export function createGameScene(canvas, track, options = {}) {
     }
   }
 
-  function applyGraphicsPreset(preset, trackMesh = null, resolutionScale = 1.0) {
+  function applyGraphicsPreset(preset, trackMesh = null, resolutionScale = 1.0, renderDistanceSpec = null) {
     currentPixelRatioCap = preset.pixelRatioCap ?? 1.25;
     currentResolutionScale = Number.isFinite(resolutionScale) ? resolutionScale : 1.0;
     const pr = computeEffectivePixelRatio();
@@ -659,10 +663,9 @@ export function createGameScene(canvas, track, options = {}) {
     sunLight.shadow.radius = preset.shadowRadius ?? 2.0;
     renderer.shadowMap.needsUpdate = true;
 
-    // Scalable view distance: saves GPU fill/vertex work on Potato, unlocks full 1280m alpine range on Ultra!
-    const targetFar = isMobile
-      ? Math.min(preset.drawDistance ?? 780, 960)
-      : (preset.drawDistance ?? 820);
+    // Scalable view distance: respects user Render Distance selector (up to 2200m Cinema alpine range!)
+    const requestedFar = renderDistanceSpec?.cameraFar ?? (preset.drawDistance ?? 820);
+    const targetFar = isMobile ? Math.min(requestedFar, 1380) : requestedFar;
     if (Math.abs(camera.far - targetFar) > 1) {
       camera.far = targetFar;
       camera.updateProjectionMatrix();
@@ -670,6 +673,15 @@ export function createGameScene(canvas, track, options = {}) {
     if (cameraP2 && Math.abs(cameraP2.far - targetFar) > 1) {
       cameraP2.far = targetFar;
       cameraP2.updateProjectionMatrix();
+    }
+    if (renderDistanceSpec?.fogFar) {
+      currentRenderDistanceFogFar = renderDistanceSpec.fogFar;
+      if (scene.fog) {
+        scene.fog.far = Math.max(scene.fog.near + 80, renderDistanceSpec.fogFar);
+      }
+    }
+    if (renderDistanceSpec && typeof grassField.setRenderDistance === 'function') {
+      grassField.setRenderDistance(renderDistanceSpec.grassFadeStart, renderDistanceSpec.grassFadeEnd);
     }
 
     // Real CC0 Poly Haven HDR IBL reflections + photorealistic 360° sky + volumetric clouds

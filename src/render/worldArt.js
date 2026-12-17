@@ -858,27 +858,74 @@ export function addPixarVegetation(scene, detailGroup, track, options = {}) {
     }
   }
 
-  // 1b. Alpine Foothill Conifer Forest climbing naturally up the lower mountain slopes!
-  for (let k = 0; k < 150; k++) {
-    const theta = (k / 150) * Math.PI * 2 + (k % 5) * 0.03;
-    const rad = ALPINE_R_INNER + 14 + ((k * 37) % 105);
+  // 1b. Realistic Alpine Altitude Biomes on the Surrounding Mountain Range:
+  //   - Zone 1 (0..28m): Dense alpine conifer & oak foothill forest climbing up the lower slopes
+  //   - Zone 2 (26..54m): Low sub-alpine tundra scrub & dwarf mountain bushes thinning naturally toward mid-mountain
+  //   - Zone 3 (> 54m): Pure exposed granite rock crags & glacial snow peaks (ZERO trees or scrub above mid-mountain!)
+  const foothillCount = isMobile ? 160 : 280;
+  for (let k = 0; k < foothillCount; k++) {
+    const theta = (k / foothillCount) * Math.PI * 2 + (k % 7) * 0.022;
+    const rad = ALPINE_R_INNER + 8 + ((k * 43) % 145);
     const fx = ALPINE_CENTER_X + Math.cos(theta) * rad;
     const fz = ALPINE_CENTER_Z + Math.sin(theta) * rad;
-    if (isNearTrack(track, fx, fz, track.halfWidth + 24) || isInsideLandmarkExclusion(track, fx, fz)) continue;
+    if (isNearTrack(track, fx, fz, track.halfWidth + 22) || isInsideLandmarkExclusion(track, fx, fz)) continue;
     const fy = getTerrainHeight(fx, fz, track);
     const elev = fy - GROUND_Y;
-    // Plant conifers & oaks only in the green treeline zone (never on sheer snow peaks!)
-    if (elev >= 1.5 && elev <= 30) {
+    // Trees grow strictly in the valley & lower mountain base (elev <= 28m) and shrink subtly near treeline!
+    if (elev >= 0.8 && elev <= 28) {
+      const treelineTaper = elev > 20 ? 1 - ((elev - 20) / 14) * 0.35 : 1.0;
       ezPlacements.push({
         x: fx,
-        y: fy - 0.25,
+        y: fy - 0.28,
         z: fz,
-        scale: 1.05 + (k % 5) * 0.14,
+        scale: (1.02 + (k % 5) * 0.14) * treelineTaper,
         rotY: k * 1.7,
-        species: k % 4 === 0 ? 'oak' : 'pine',
+        species: elev > 16 ? 'pine' : (k % 4 === 0 ? 'oak' : 'pine'),
       });
     }
   }
+
+  // Zone 2: Mid-Mountain Sub-Alpine Scrub & Dwarf Shrubs (elev 22m..54m — thins out into bare granite & snow above!)
+  const scrubMax = isMobile ? 420 : 1200;
+  const scrubGeo = new THREE.DodecahedronGeometry(1.15, 0);
+  scrubGeo.scale(1.35, 0.58, 1.35);
+  const scrubMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const scrubInst = new THREE.InstancedMesh(scrubGeo, scrubMat, scrubMax);
+  const scrubDummy = new THREE.Object3D();
+  const scrubColor = new THREE.Color();
+  let scrubPlaced = 0;
+  for (let k = 0; k < scrubMax * 4 && scrubPlaced < scrubMax; k++) {
+    const theta = ((k * 0.6180339887) % 1) * Math.PI * 2;
+    const rad = ALPINE_R_INNER + 45 + (((k * 97) % 1000) / 1000) * 260;
+    const sx = ALPINE_CENTER_X + Math.cos(theta) * rad;
+    const sz = ALPINE_CENTER_Z + Math.sin(theta) * rad;
+    const sy = getTerrainHeight(sx, sz, track);
+    const elev = sy - GROUND_Y;
+    // Strict real-life sub-alpine scrub belt: starts at treeline (22m) and ends at mid-mountain (54m)!
+    if (elev < 22 || elev > 54) continue;
+    const altFrac = (elev - 22) / 32; // 0 at treeline -> 1 at mid-mountain barren rock line
+    const sc = (1.15 - altFrac * 0.62) * (0.78 + ((k * 31) % 10) * 0.06);
+    scrubDummy.position.set(sx, sy - 0.22, sz);
+    scrubDummy.rotation.set(((k % 5) - 2) * 0.08, k * 2.3, ((k % 7) - 3) * 0.08);
+    scrubDummy.scale.set(sc, sc * (0.75 + (k % 3) * 0.14), sc);
+    scrubDummy.updateMatrix();
+    scrubInst.setMatrixAt(scrubPlaced, scrubDummy.matrix);
+    // Natural color transition: deep pine-olive near treeline -> muted heather-moss near rock line
+    scrubColor.setHSL(0.24 - altFrac * 0.06 + ((k % 5) - 2) * 0.01, 0.42 - altFrac * 0.16, 0.26 + altFrac * 0.10);
+    scrubInst.setColorAt(scrubPlaced, scrubColor);
+    scrubPlaced++;
+  }
+  scrubInst.count = scrubPlaced;
+  scrubInst.frustumCulled = false;
+  scrubInst.matrixAutoUpdate = false;
+  scrubInst.updateMatrix();
+  scrubInst.instanceMatrix.needsUpdate = true;
+  if (scrubInst.instanceColor) scrubInst.instanceColor.needsUpdate = true;
+  scene.add(scrubInst);
 
   // Collapse ~1,600 procedural tree sub-meshes into ~10 batched draw calls & freeze static transforms!
   batchStaticGroupByMaterial(proceduralTreesGroup);

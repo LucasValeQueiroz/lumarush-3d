@@ -20,6 +20,7 @@ import {
   CAR_PRESETS,
   GRAPHICS_PRESETS,
   RESOLUTION_PRESETS,
+  RENDER_DISTANCE_PRESETS,
   WEATHER_PRESETS,
   SETTINGS_STORAGE_KEY,
   loadSettings,
@@ -172,6 +173,7 @@ const uiSubtitleEl = document.getElementById('ui-subtitle');
 const selectedCarNameEl = document.getElementById('selected-car-name');
 const selectedGraphicsLabelEl = document.getElementById('selected-graphics-label');
 const selectedResolutionLabelEl = document.getElementById('selected-resolution-label');
+const selectedDistanceLabelEl = document.getElementById('selected-distance-label');
 const hudIndLeftEl = document.getElementById('hud-ind-left');
 const hudIndRightEl = document.getElementById('hud-ind-right');
 const hudIndHeadlightEl = document.getElementById('hud-ind-headlight');
@@ -837,7 +839,9 @@ function syncSettingsUI() {
     carMeshP2.root.visible = isSplitScreen();
   }
 
-  applyGraphicsPreset(resolveEffectiveGraphicsPreset(gfxSpec, isMobilePlatform), trackMesh, resSpec.scale);
+  const distSpec = RENDER_DISTANCE_PRESETS[settings.renderDistance] || RENDER_DISTANCE_PRESETS.far;
+  if (selectedDistanceLabelEl) selectedDistanceLabelEl.textContent = distSpec.label;
+  applyGraphicsPreset(resolveEffectiveGraphicsPreset(gfxSpec, isMobilePlatform), trackMesh, resSpec.scale, distSpec);
   const weatherSpec =
     settings.weather === 'dynamic'
       ? sampleDynamicWeather(dynamicWeatherElapsed, WEATHER_PRESETS)
@@ -882,6 +886,9 @@ function syncSettingsUI() {
   });
   document.querySelectorAll('#resolution-picker .seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.resolution === settings.resolutionScale);
+  });
+  document.querySelectorAll('#distance-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.distance === settings.renderDistance);
   });
 }
 
@@ -954,6 +961,13 @@ document.getElementById('resolution-picker')?.addEventListener('click', (e) => {
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.resolution) return;
   settings = saveSettings({ ...settings, resolutionScale: btn.dataset.resolution });
+  syncSettingsUI();
+});
+
+document.getElementById('distance-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.distance) return;
+  settings = saveSettings({ ...settings, renderDistance: btn.dataset.distance });
   syncSettingsUI();
 });
 

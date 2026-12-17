@@ -293,10 +293,46 @@ export const RESOLUTION_PRESETS = {
   },
 };
 
+export const RENDER_DISTANCE_PRESETS = {
+  near: {
+    id: 'near',
+    label: 'Curta (Leve)',
+    cameraFar: 620,
+    fogFar: 560,
+    grassFadeStart: 120,
+    grassFadeEnd: 185,
+  },
+  medium: {
+    id: 'medium',
+    label: 'Média (Equilibrada)',
+    cameraFar: 920,
+    fogFar: 860,
+    grassFadeStart: 180,
+    grassFadeEnd: 270,
+  },
+  far: {
+    id: 'far',
+    label: 'Longa (Vale Completo)',
+    cameraFar: 1380,
+    fogFar: 1280,
+    grassFadeStart: 240,
+    grassFadeEnd: 380,
+  },
+  cinema: {
+    id: 'cinema',
+    label: 'Máxima (Cinema — até Montanhas)',
+    cameraFar: 2200,
+    fogFar: 2100,
+    grassFadeStart: 420,
+    grassFadeEnd: 780,
+  },
+};
+
 export const DEFAULT_SETTINGS = {
   carPreset: 'titanium',
   graphics: 'medium',
   resolutionScale: '100',
+  renderDistance: 'far',
   difficulty: 'normal',
   weather: 'sunny',
   players: 1,
@@ -315,6 +351,10 @@ export function normalizeSettings(raw = {}) {
   const graphics = raw && GRAPHICS_PRESETS[raw.graphics] ? raw.graphics : DEFAULT_SETTINGS.graphics;
   const rawRes = raw && raw.resolutionScale != null ? String(raw.resolutionScale) : '';
   const resolutionScale = RESOLUTION_PRESETS[rawRes] ? rawRes : DEFAULT_SETTINGS.resolutionScale;
+  const renderDistance =
+    raw && RENDER_DISTANCE_PRESETS[raw.renderDistance]
+      ? raw.renderDistance
+      : DEFAULT_SETTINGS.renderDistance;
   const difficulty =
     raw && DIFFICULTY_PRESETS[raw.difficulty] ? raw.difficulty : DEFAULT_SETTINGS.difficulty;
   const weather = raw && WEATHER_PRESETS[raw.weather] ? raw.weather : DEFAULT_SETTINGS.weather;
@@ -334,6 +374,7 @@ export function normalizeSettings(raw = {}) {
     carPreset,
     graphics,
     resolutionScale,
+    renderDistance,
     difficulty,
     weather,
     players,
