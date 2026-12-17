@@ -200,7 +200,7 @@ function createAlpineRockNormalMap() {
  * and rocky grain without washing out snow or forest tones).
  */
 function createAlpineDetailTexture() {
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -210,12 +210,12 @@ function createAlpineDetailTexture() {
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const u = (x / size) * 10;
-      const v = (y / size) * 10;
-      const strata = Math.sin(v * 5.8 + fbm2D(u, v, 3) * 3.8) * 0.5 + 0.5;
-      const grain = ridgedMultifractal2D(u * 1.9, v * 1.9, 4);
+      const u = (x / size) * 12;
+      const v = (y / size) * 12;
+      const strata = Math.sin(v * 6.4 + fbm2D(u, v, 4) * 4.2) * 0.5 + 0.5;
+      const grain = ridgedMultifractal2D(u * 2.2, v * 2.2, 4);
       // Keep luminance centered around ~0.88 so vertex colors stay vibrant & rich
-      const lum = Math.round((0.72 + strata * 0.14 + grain * 0.14) * 255);
+      const lum = Math.round((0.68 + strata * 0.16 + grain * 0.16) * 255);
       const idx = (y * size + x) * 4;
       data[idx] = Math.min(255, lum);
       data[idx + 1] = Math.min(255, lum);
@@ -227,7 +227,7 @@ function createAlpineDetailTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(36, 12);
+  tex.repeat.set(42, 16);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -291,8 +291,8 @@ export function getTerrainHeight(wx, wz, track = null) {
 }
 
 export function addAlpineRangeAndHills(scene, track) {
-  const segTheta = 288;
-  const segRad = 60;
+  const segTheta = 360;
+  const segRad = 78;
 
   const vertCount = (segRad + 1) * (segTheta + 1);
   const positions = new Float32Array(vertCount * 3);
@@ -439,9 +439,9 @@ export function addAlpineRangeAndHills(scene, track) {
     map: rockDetailMap,
     vertexColors: true,
     normalMap: rockNormalMap,
-    normalScale: new THREE.Vector2(1.75, 1.75),
-    roughness: 0.93,
-    metalness: 0.03,
+    normalScale: new THREE.Vector2(2.35, 2.35),
+    roughness: 0.92,
+    metalness: 0.04,
   });
 
   const alpineRing = new THREE.Mesh(geo, mountainMat);

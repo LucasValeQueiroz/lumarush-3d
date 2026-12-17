@@ -165,15 +165,41 @@ export function createGameScene(canvas, track, options = {}) {
   sunGroup.position.set(220, 185, 240);
   scene.add(sunGroup);
 
-  // 2. Textured meadow valley ground covering the expanded open-world alpine basin
+  // 2. Seamless PBR Meadow Valley Ground with micro normal relief + world-space macro breakup shader
+  // (eliminates visible tile seams & flat plastic green from close-up to the alpine horizon!)
   const meadowTex = createMeadowTexture();
-  meadowTex.repeat.set(115, 115);
+  meadowTex.repeat.set(140, 140);
+  const meadowNormalTex = createMeadowNormalMap();
+  meadowNormalTex.repeat.set(140, 140);
   const groundGeo = new THREE.PlaneGeometry(2600, 2600);
   const groundMat = new THREE.MeshStandardMaterial({
     map: meadowTex,
-    roughness: 0.92,
-    metalness: 0.0,
+    normalMap: meadowNormalTex,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.94,
+    metalness: 0.01,
   });
+  groundMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowWorldPos;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvMeadowWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowWorldPos;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        // Multi-scale world-space macro alpine meadow breakup (clover / sunlit grass / cool forest moss)
+        float m1 = sin(vMeadowWorldPos.x * 0.014 + cos(vMeadowWorldPos.z * 0.011)) * cos(vMeadowWorldPos.z * 0.015 - sin(vMeadowWorldPos.x * 0.009));
+        float m2 = sin((vMeadowWorldPos.x + vMeadowWorldPos.z) * 0.036) * cos((vMeadowWorldPos.x - vMeadowWorldPos.z) * 0.031);
+        float macroTone = clamp(0.92 + m1 * 0.14 + m2 * 0.06, 0.74, 1.14);
+        vec3 warmMeadow = vec3(1.06, 1.02, 0.88);
+        vec3 coolMoss = vec3(0.84, 0.96, 0.88);
+        diffuseColor.rgb *= mix(coolMoss, warmMeadow, clamp(m1 * 0.5 + 0.5, 0.0, 1.0)) * macroTone;`,
+      );
+  };
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(185, -0.35, 5);
@@ -941,57 +967,127 @@ function createStylizedSun() {
 }
 
 function createMeadowTexture() {
+  const size = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  // Rich natural alpine meadow base (deep olive-emerald tones, zero plastic lime-green!)
-  const baseGrad = ctx.createLinearGradient(0, 0, 512, 512);
-  baseGrad.addColorStop(0, '#3c8c32');
-  baseGrad.addColorStop(0.5, '#469b3a');
-  baseGrad.addColorStop(1, '#347d2b');
-  ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, 512, 512);
+  // 100% Seamlessly tileable uniform base (NO linear gradient seam across tile borders!)
+  ctx.fillStyle = '#3f8a36';
+  ctx.fillRect(0, 0, size, size);
 
-  // Soft organic soil, moss & clover patches for natural distance breakup
-  for (let i = 0; i < 65; i++) {
-    const x = ((i * 97 + 31) % 512);
-    const y = ((i * 173 + 47) % 512);
-    const r = 18 + (i % 5) * 14;
-    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, i % 3 === 0 ? 'rgba(34, 88, 36, 0.24)' : 'rgba(92, 165, 58, 0.2)');
-    g.addColorStop(1, 'rgba(34, 88, 36, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+  // Toroidally wrapped organic soil, clover & deep-grass patches (draw across wrap edges for zero seams!)
+  const drawWrappedCircle = (x, y, r, innerCol, outerCol) => {
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const cx = x + ox;
+        const cy = y + oy;
+        if (cx + r < 0 || cx - r > size || cy + r < 0 || cy - r > size) continue;
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+        g.addColorStop(0, innerCol);
+        g.addColorStop(1, outerCol);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  };
+
+  for (let i = 0; i < 84; i++) {
+    const x = (i * 97 + 31) % size;
+    const y = (i * 173 + 47) % size;
+    const r = 20 + (i % 6) * 14;
+    if (i % 4 === 0) {
+      drawWrappedCircle(x, y, r, 'rgba(30, 78, 32, 0.24)', 'rgba(30, 78, 32, 0)');
+    } else if (i % 4 === 1) {
+      drawWrappedCircle(x, y, r, 'rgba(98, 152, 54, 0.18)', 'rgba(98, 152, 54, 0)');
+    } else if (i % 4 === 2) {
+      drawWrappedCircle(x, y, r, 'rgba(84, 72, 42, 0.14)', 'rgba(84, 72, 42, 0)');
+    } else {
+      drawWrappedCircle(x, y, r, 'rgba(54, 120, 44, 0.20)', 'rgba(54, 120, 44, 0)');
+    }
   }
 
-  // Fine organic grass blade micro-texture
-  for (let i = 0; i < 1400; i++) {
-    const x = (i * 73 + 17) % 512;
-    const y = (i * 137 + 29) % 512;
+  // Fine multi-angle organic grass blade micro-texture
+  for (let i = 0; i < 2400; i++) {
+    const x = (i * 73 + 17) % size;
+    const y = (i * 137 + 29) % size;
     ctx.fillStyle =
-      i % 3 === 0
-        ? 'rgba(130, 200, 88, 0.16)'
-        : i % 2 === 0
-          ? 'rgba(22, 68, 28, 0.18)'
-          : 'rgba(85, 112, 46, 0.12)';
-    ctx.fillRect(x, y, 2, 6 + (i % 7));
+      i % 4 === 0
+        ? 'rgba(132, 188, 78, 0.18)'
+        : i % 4 === 1
+          ? 'rgba(20, 62, 24, 0.22)'
+          : i % 4 === 2
+            ? 'rgba(96, 108, 48, 0.16)'
+            : 'rgba(66, 134, 48, 0.16)';
+    ctx.fillRect(x, y, 2, 5 + (i % 6));
   }
 
-  // Subtle wildflower flecks
-  const flowerColors = ['rgba(254,240,138,0.55)', 'rgba(255,255,255,0.45)', 'rgba(253,164,175,0.45)'];
-  for (let i = 0; i < 36; i++) {
+  // Subtle wildflower & clover flecks
+  const flowerColors = ['rgba(254,240,138,0.45)', 'rgba(255,255,255,0.38)', 'rgba(253,164,175,0.35)'];
+  for (let i = 0; i < 48; i++) {
     ctx.fillStyle = flowerColors[i % flowerColors.length];
-    ctx.fillRect((i * 89 + 11) % 512, (i * 53 + 19) % 512, 2, 2);
+    ctx.fillRect((i * 89 + 11) % size, (i * 53 + 19) % size, 2, 2);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Seamlessly tileable procedural meadow grass & earth micro-normal map.
+ */
+function createMeadowNormalMap() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  const h = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const ay = (y / size) * Math.PI * 2;
+    for (let x = 0; x < size; x++) {
+      const ax = (x / size) * Math.PI * 2;
+      // Periodic multi-frequency waves guarantee 100% seamless wrap across tile edges!
+      const n =
+        Math.sin(ax * 6 + Math.cos(ay * 5)) * 0.35 +
+        Math.cos(ay * 11 - ax * 7) * 0.3 +
+        Math.sin((ax + ay) * 19) * 0.2 +
+        Math.cos((ax * 23 - ay * 17)) * 0.15;
+      h[y * size + x] = n;
+    }
+  }
+
+  const strength = 1.8;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const ym = (y - 1 + size) % size;
+      const yp = (y + 1) % size;
+      const dx = (h[y * size + xp] - h[y * size + xm]) * strength;
+      const dy = (h[yp * size + x] - h[ym * size + x]) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
