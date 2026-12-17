@@ -290,61 +290,147 @@ export function createCockpitInterior() {
     map: mirrorRT.texture,
     color: '#eef5fc', // crisp GT auto-dimming anti-glare mirror tint
   });
-  const mirrorFrameMat = new THREE.MeshStandardMaterial({ color: '#10151e', roughness: 0.34, metalness: 0.52 });
+  const mirrorFrameMat = new THREE.MeshStandardMaterial({
+    color: '#111620',
+    roughness: 0.28,
+    metalness: 0.62,
+  });
+  const mirrorChromeMat = new THREE.MeshStandardMaterial({
+    color: '#64748b',
+    roughness: 0.22,
+    metalness: 0.86,
+  });
 
-  function makeCroppedOvalGeo(radius, scaleX, scaleY, uMin, uMax, vMin = 0.08, vMax = 0.92) {
-    const geo = new THREE.CircleGeometry(radius, 28);
-    geo.scale(scaleX, scaleY, 1);
-    const uv = geo.attributes.uv;
-    if (uv) {
-      for (let i = 0; i < uv.count; i++) {
-        const u = uv.getX(i);
-        const v = uv.getY(i);
-        uv.setXY(i, uMin + u * (uMax - uMin), vMin + v * (vMax - vMin));
-      }
-      uv.needsUpdate = true;
+  // Sculpted rounded-trapezoid GT-RS rearview mirror contour (authentic modern frameless sports-car silhouette!)
+  function createGtMirrorShape(halfW, halfH, cornerR = 0.014, topTaper = 0.012) {
+    const s = new THREE.Shape();
+    const wTop = halfW - topTaper;
+    s.moveTo(-wTop + cornerR, halfH);
+    s.lineTo(wTop - cornerR, halfH);
+    s.quadraticCurveTo(wTop, halfH, wTop + topTaper * 0.35, halfH - cornerR);
+    s.lineTo(halfW, -halfH + cornerR);
+    s.quadraticCurveTo(halfW, -halfH, halfW - cornerR, -halfH);
+    s.lineTo(-halfW + cornerR, -halfH);
+    s.quadraticCurveTo(-halfW, -halfH, -halfW, -halfH + cornerR);
+    s.lineTo(-wTop - topTaper * 0.35, halfH - cornerR);
+    s.quadraticCurveTo(-wTop, halfH, -wTop + cornerR, halfH);
+    s.closePath();
+    return s;
+  }
+
+  function makeNormalizedShapeGlassGeo(shape, uMin = 0, uMax = 1, vMin = 0, vMax = 1) {
+    const geo = new THREE.ShapeGeometry(shape, 18);
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    const spanX = Math.max(0.001, bb.max.x - bb.min.x);
+    const spanY = Math.max(0.001, bb.max.y - bb.min.y);
+    const pos = geo.attributes.position;
+    const uvs = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const nx = (pos.getX(i) - bb.min.x) / spanX;
+      const ny = (pos.getY(i) - bb.min.y) / spanY;
+      uvs[i * 2] = uMin + nx * (uMax - uMin);
+      uvs[i * 2 + 1] = vMin + ny * (vMax - vMin);
     }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     return geo;
   }
 
-  // 1. Sleek Frameless Top-Center Rearview Mirror mounted high at upper windshield (NEVER sitting on the dashboard!)
-  // Stalk attaches BEHIND the housing angling upward into the headliner so the mirror glass is 100% unobstructed.
+  // Asymmetric aerodynamic GT exterior side-mirror contour (flat inner edge toward A-pillar, tapered outer tip!)
+  function createSideMirrorShape(sideSign) {
+    const s = new THREE.Shape();
+    const sx = sideSign; // +1 for left mirror, -1 for right mirror
+    s.moveTo(-0.072 * sx, -0.044);
+    s.lineTo(0.052 * sx, -0.040);
+    s.quadraticCurveTo(0.088 * sx, -0.032, 0.086 * sx, 0.006);
+    s.quadraticCurveTo(0.082 * sx, 0.044, 0.022 * sx, 0.048);
+    s.lineTo(-0.064 * sx, 0.044);
+    s.quadraticCurveTo(-0.082 * sx, 0.036, -0.082 * sx, 0.0);
+    s.quadraticCurveTo(-0.082 * sx, -0.038, -0.072 * sx, -0.044);
+    s.closePath();
+    return s;
+  }
+
+  // 1. Sculpted Frameless GT-RS Top-Center Rearview Mirror with beveled aluminum shell & articulated ball-joint ceiling mount
   const topMirrorGroup = new THREE.Group();
-  const topMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.225, 0.060, 0.014), mirrorFrameMat);
-  topMirrorHousing.position.z = 0.009;
-  const topMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.214, 0.050), mirrorGlassMat);
+  const housingShape = createGtMirrorShape(0.114, 0.031, 0.013, 0.012);
+  const topMirrorHousingGeo = new THREE.ExtrudeGeometry(housingShape, {
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.003,
+    bevelSegments: 3,
+  });
+  const topMirrorHousing = new THREE.Mesh(topMirrorHousingGeo, mirrorFrameMat);
+  topMirrorHousing.position.z = 0.003;
+
+  const glassShape = createGtMirrorShape(0.109, 0.027, 0.011, 0.011);
+  const topMirrorGlass = new THREE.Mesh(makeNormalizedShapeGlassGeo(glassShape, 0.02, 0.98, 0.04, 0.96), mirrorGlassMat);
   topMirrorGlass.rotation.y = Math.PI; // faces -Z toward driver
-  const topMirrorStalk = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.085, 8), mirrorFrameMat);
+  topMirrorGlass.position.z = -0.001;
+
+  // Subtle auto-dimming sensor LED & metallic micro-bezel accent at bottom center
+  const sensorLed = new THREE.Mesh(
+    new THREE.CircleGeometry(0.0024, 10),
+    new THREE.MeshBasicMaterial({ color: '#22c55e' }),
+  );
+  sensorLed.rotation.y = Math.PI;
+  sensorLed.position.set(0, -0.024, -0.002);
+
+  // Articulated rear ball-joint socket + angled aluminum stalk + roof headliner mount pod (strictly BEHIND mirror!)
+  const ballJoint = new THREE.Mesh(new THREE.SphereGeometry(0.011, 12, 10), mirrorChromeMat);
+  ballJoint.position.set(0, 0.006, 0.020);
+  const topMirrorStalk = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.088, 10), mirrorFrameMat);
   topMirrorStalk.position.set(0, 0.056, 0.024);
   topMirrorStalk.rotation.x = -0.34;
-  topMirrorGroup.add(topMirrorHousing, topMirrorGlass, topMirrorStalk);
+  const roofMountPod = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.014, 0.022, 12), mirrorFrameMat);
+  roofMountPod.position.set(0, 0.095, 0.040);
+  roofMountPod.rotation.x = -0.25;
+
+  topMirrorGroup.add(topMirrorHousing, topMirrorGlass, sensorLed, ballJoint, topMirrorStalk, roofMountPod);
   topMirrorGroup.position.set(swCenterLocal.x - 0.30, swCenterLocal.y + 0.285, swCenterLocal.z + 0.10);
   topMirrorGroup.rotation.set(0.03, 0.14, 0);
   topMirrorGroup.visible = false;
   group.add(topMirrorGroup);
 
-  // 2. Left Side-View Mirror (cropped left-lane reflection UVs u=0.54..0.98, nested flush on exterior silver mirror face!)
+  // 2. Sculpted Left Side-View Mirror (aerodynamic asymmetric contour, cropped left-lane UVs u=0.55..0.98)
   const leftSideMirrorGroup = new THREE.Group();
-  const leftBezelGeo = new THREE.CircleGeometry(0.070, 28);
-  leftBezelGeo.scale(1.24, 0.74, 1);
+  const leftShape = createSideMirrorShape(1);
+  const leftBezelGeo = new THREE.ExtrudeGeometry(leftShape, {
+    depth: 0.006,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+  });
   const leftBezel = new THREE.Mesh(leftBezelGeo, mirrorFrameMat);
   leftBezel.rotation.y = Math.PI;
-  leftBezel.position.z = 0.004;
-  const leftGlass = new THREE.Mesh(makeCroppedOvalGeo(0.064, 1.24, 0.74, 0.54, 0.98), mirrorGlassMat);
+  leftBezel.position.z = 0.005;
+  const leftGlass = new THREE.Mesh(makeNormalizedShapeGlassGeo(leftShape, 0.55, 0.98, 0.08, 0.92), mirrorGlassMat);
   leftGlass.rotation.y = Math.PI;
+  leftGlass.scale.setScalar(0.93);
   leftSideMirrorGroup.add(leftBezel, leftGlass);
   leftSideMirrorGroup.position.set(swCenterLocal.x + 0.62, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
   leftSideMirrorGroup.rotation.set(0.01, -0.34, 0);
   leftSideMirrorGroup.visible = false;
   group.add(leftSideMirrorGroup);
 
-  // 3. Right Side-View Mirror (cropped right-lane reflection UVs u=0.02..0.46, visible on passenger side!)
+  // 3. Sculpted Right Side-View Mirror (aerodynamic asymmetric contour, cropped right-lane UVs u=0.02..0.45)
   const rightSideMirrorGroup = new THREE.Group();
-  const rightBezel = new THREE.Mesh(leftBezelGeo, mirrorFrameMat);
+  const rightShape = createSideMirrorShape(-1);
+  const rightBezelGeo = new THREE.ExtrudeGeometry(rightShape, {
+    depth: 0.006,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+  });
+  const rightBezel = new THREE.Mesh(rightBezelGeo, mirrorFrameMat);
   rightBezel.rotation.y = Math.PI;
-  rightBezel.position.z = 0.004;
-  const rightGlass = new THREE.Mesh(makeCroppedOvalGeo(0.064, 1.24, 0.74, 0.02, 0.46), mirrorGlassMat);
+  rightBezel.position.z = 0.005;
+  const rightGlass = new THREE.Mesh(makeNormalizedShapeGlassGeo(rightShape, 0.02, 0.45, 0.08, 0.92), mirrorGlassMat);
   rightGlass.rotation.y = Math.PI;
+  rightGlass.scale.setScalar(0.93);
   rightSideMirrorGroup.add(rightBezel, rightGlass);
   rightSideMirrorGroup.position.set(swCenterLocal.x - 1.26, swCenterLocal.y + 0.018, swCenterLocal.z - 0.048);
   rightSideMirrorGroup.rotation.set(0.01, 0.40, 0);
