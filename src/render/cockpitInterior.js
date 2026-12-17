@@ -602,7 +602,10 @@ export function createCockpitInterior() {
             const cx = (vA.x + vB.x + vC.x) / 3;
             const cy = (vA.y + vB.y + vC.y) / 3;
             const cz = (vA.z + vB.z + vC.z) / 3;
-            // Remove static grey GLB center rearview mirror housing & protruding ball-joint arm across ALL interior meshes!
+            // Remove static grey GLB center rearview mirror housing & any underbody interior floor dipping below the car's rocker panel (y < 0.25m)!
+            if (cy < 0.25) {
+              continue;
+            }
             if (cx > -0.45 && cx < 0.30 && cy > 0.88 && cy < 1.25 && cz > -0.15 && cz < 0.75) {
               continue;
             }

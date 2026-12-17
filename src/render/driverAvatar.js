@@ -218,9 +218,9 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     state.root.position.add(want.sub(mid));
     state.root.updateMatrixWorld(true);
 
-    // Deterministic world-space seated racing leg pose via aimBone (100% immune to RPM's 180° Z rest hip flip!):
-    // Thighs extend forward along the seat cushion (+Z), knees bend cleanly downward into the footwell,
-    // and racing boots rest forward on the pedals.
+    // Deterministic world-space semi-reclined GT racing leg pose via aimBone (100% immune to RPM's 180° Z rest hip flip!):
+    // Thighs angle slightly up over the bucket seat bolster, shins extend forward into the pedal box strictly ABOVE y=0.38m
+    // (above the 0.34m floorPan and 0.28m chassis rocker panel) so feet/shins NEVER poke underneath the car!
     const poseSeatedLeg = (sideName, sideSign) => {
       const upLeg = boneByName(state.root, `${sideName}UpLeg`);
       const leg = boneByName(state.root, `${sideName}Leg`);
@@ -228,38 +228,43 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
       const toeBase = boneByName(state.root, `${sideName}ToeBase`);
       if (!upLeg || !leg || !foot) return;
 
+      // Compact thigh & shin length slightly so boots sit cleanly inside the pedal box ahead of the firewall (z < 0.65m)
+      upLeg.scale.set(0.95, 0.84, 0.95);
+      leg.scale.set(0.92, 0.78, 0.92);
+      state.root.updateMatrixWorld(true);
+
       const hipL = groupLocalPos(upLeg, new THREE.Vector3());
       const kneeRestL = groupLocalPos(leg, new THREE.Vector3());
       const footRestL = groupLocalPos(foot, new THREE.Vector3());
-      const thighLen = hipL.distanceTo(kneeRestL) || 0.38;
-      const shinLen = kneeRestL.distanceTo(footRestL) || 0.36;
+      const thighLen = hipL.distanceTo(kneeRestL) || 0.32;
+      const shinLen = kneeRestL.distanceTo(footRestL) || 0.29;
 
-      // 1. Aim thigh forward (+Z) and slightly outward along the bucket seat bolster
+      // 1. Aim thigh forward (+Z) and slightly upward (+0.04m) over the front bolster of the GT bucket seat
       const kneeTarget = new THREE.Vector3(
         hipL.x + sideSign * 0.045,
-        hipL.y - 0.025,
-        hipL.z + thighLen * 0.96,
+        Math.max(0.44, hipL.y + 0.04),
+        hipL.z + thighLen * 0.94,
       );
       group.localToWorld(kneeTarget);
       aimBone(upLeg, leg, kneeTarget);
 
-      // 2. Aim shin forward-downward (+Z, -Y) cleanly into the dark pedal footwell
+      // 2. Aim shin mostly forward (+Z) and gently down into the pedal box, strictly clamped ABOVE y = 0.38m!
       const kneeActualL = groupLocalPos(leg, new THREE.Vector3());
       const footTarget = new THREE.Vector3(
         kneeActualL.x + sideSign * 0.015,
-        kneeActualL.y - shinLen * 0.78,
-        kneeActualL.z + shinLen * 0.62,
+        Math.max(0.38, kneeActualL.y - shinLen * 0.18),
+        kneeActualL.z + shinLen * 0.94,
       );
       group.localToWorld(footTarget);
       aimBone(leg, foot, footTarget);
 
-      // 3. Angle foot forward-upward against the racing pedals
+      // 3. Angle boot upright against the racing pedals
       if (toeBase) {
         const footActualL = groupLocalPos(foot, new THREE.Vector3());
         const toeTarget = new THREE.Vector3(
           footActualL.x,
-          footActualL.y + 0.06,
-          footActualL.z + 0.14,
+          footActualL.y + 0.11,
+          footActualL.z + 0.09,
         );
         group.localToWorld(toeTarget);
         aimBone(foot, toeBase, toeTarget);
