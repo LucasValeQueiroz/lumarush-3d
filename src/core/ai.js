@@ -281,9 +281,23 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
   if (bot.padCooldown > 0) bot.padCooldown = Math.max(0, bot.padCooldown - safeDt);
   if (bot.rampCooldown > 0) bot.rampCooldown = Math.max(0, bot.rampCooldown - safeDt);
 
+  // Anticipatory corner curvature lookahead (~100m ahead, matching the FIA 100m brake markers):
+  // rivals brake realistically into tight turns, illuminate ruby rear brake lights & tuck toward the apex!
+  const curLookFrame = sampleTrackAt(track, bot.progress);
+  const aheadLookFrame = sampleTrackAt(track, (bot.progress + 0.048) % 1);
+  let signedCornerAngle = aheadLookFrame.heading - curLookFrame.heading;
+  while (signedCornerAngle > Math.PI) signedCornerAngle -= Math.PI * 2;
+  while (signedCornerAngle < -Math.PI) signedCornerAngle += Math.PI * 2;
+  const cornerAngle = Math.abs(signedCornerAngle);
+  const cornerSpeedFactor = bot.boostActive
+    ? 1.0
+    : clamp(1 - Math.max(0, cornerAngle - 0.18) * 0.45, 0.70, 1.0);
+
   const boostMult = bot.boostActive ? 1.18 : 1.0;
-  const targetSpeed = DEFAULT_CAR_CONFIG.maxSpeed * diff.speedFactor * bot.skill * rubberFactor * boostMult;
-  const accelRate = targetSpeed > bot.speed ? (bot.boostActive ? 24.0 : 13.0) : 18.0;
+  const targetSpeed =
+    DEFAULT_CAR_CONFIG.maxSpeed * diff.speedFactor * bot.skill * rubberFactor * boostMult * cornerSpeedFactor;
+  const accelRate = targetSpeed > bot.speed ? (bot.boostActive ? 24.0 : 13.0) : 21.0;
+  bot.braking = !bot.airborne && !bot.finished && targetSpeed < bot.speed - 1.8;
   bot.speed += clamp(targetSpeed - bot.speed, -accelRate * safeDt, accelRate * safeDt);
 
   // Advance arc-length progress along closed track
@@ -303,9 +317,10 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
     }
   }
 
-  // Smooth lane weaving within road bounds
-  const laneWave = Math.sin(bot.totalTime * bot.waveFreq + bot.wavePhase) * 2.2;
-  const desiredLane = clamp(bot.baseLane + laneWave, -(track.halfWidth - 2.5), track.halfWidth - 2.5);
+  // Smooth racing-line weaving + inside-apex corner bias within road bounds
+  const laneWave = Math.sin(bot.totalTime * bot.waveFreq + bot.wavePhase) * 2.0;
+  const apexBias = cornerAngle > 0.20 ? -Math.sign(signedCornerAngle) * clamp(cornerAngle * 2.4, 0, 2.6) : 0;
+  const desiredLane = clamp(bot.baseLane + laneWave + apexBias, -(track.halfWidth - 2.5), track.halfWidth - 2.5);
   const laneDelta = desiredLane - bot.currentLane;
   bot.currentLane += laneDelta * Math.min(1, 2.5 * safeDt);
 
@@ -391,7 +406,13 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
   bot.steerAngle = clamp(turnRate * 0.22, -0.4, 0.4);
   const targetRoll = -turnRate * 0.06;
   bot.chassisRoll += (targetRoll - bot.chassisRoll) * Math.min(1, 8 * safeDt);
-  const targetPitch = bot.airborne ? clamp(-bot.vy * 0.022, -0.28, 0.24) : onRampPitch;
+  const targetPitch = bot.airborne
+    ? clamp(-bot.vy * 0.022, -0.28, 0.24)
+    : onRampPitch !== 0
+      ? onRampPitch
+      : bot.braking
+        ? 0.048
+        : 0;
   bot.chassisPitch += (targetPitch - bot.chassisPitch) * Math.min(1, 10 * safeDt);
   bot.wheelSpin += (bot.speed * safeDt) / DEFAULT_CAR_CONFIG.wheelRadius;
 
