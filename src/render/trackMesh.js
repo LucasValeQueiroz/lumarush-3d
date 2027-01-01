@@ -1088,10 +1088,12 @@ function createMotorsportBannerTexture(title, subtitle, accentHex = '#dc2626', t
 }
 
 function createDistanceMarkerTexture(metersText) {
+  // HiDPI 512x384 FIA distance braking marker with anisotropy=8 for razor-sharp high-speed legibility
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 192;
+  canvas.width = 512;
+  canvas.height = 384;
   const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
 
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(0, 0, 256, 192);
@@ -1099,26 +1101,35 @@ function createDistanceMarkerTexture(metersText) {
   ctx.lineWidth = 14;
   ctx.strokeRect(7, 7, 242, 178);
 
-  // Red FIA header bar
+  // Red FIA header bar with crisp LUMAIRAM GP label
   ctx.fillStyle = '#dc2626';
-  ctx.fillRect(14, 14, 228, 30);
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = '900 92px "Segoe UI", system-ui, sans-serif';
+  ctx.fillRect(14, 14, 228, 34);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 14px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(metersText, 128, 118);
+  ctx.fillText('LUMAIRAM GP', 128, 31);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 88px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(metersText, 128, 114);
+  ctx.fillStyle = '#475569';
+  ctx.font = '800 15px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('METROS', 128, 162);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
 function createTurnChevronTexture(dir = 1) {
+  // HiDPI 512x256 reflective FIA corner chevron board
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
+  canvas.width = 512;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
 
   ctx.fillStyle = '#facc15';
   ctx.fillRect(0, 0, 256, 128);
@@ -1152,6 +1163,7 @@ function createTurnChevronTexture(dir = 1) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -1257,6 +1269,9 @@ function addRoadsideBillboards(group, track) {
     { frac: 0.48, side: -1, label: '150' },
     { frac: 0.505, side: -1, label: '100' },
     { frac: 0.53, side: -1, label: '50' },
+    { frac: 0.72, side: -1, label: '150' },
+    { frac: 0.74, side: -1, label: '100' },
+    { frac: 0.76, side: -1, label: '50' },
   ];
   const markerPostGeo = new THREE.BoxGeometry(0.1, 2.1, 0.1);
   const markerBoardGeo = new THREE.BoxGeometry(1.45, 1.05, 0.1);
@@ -1279,7 +1294,12 @@ function addRoadsideBillboards(group, track) {
     grp.add(foot);
 
     const mTex = createDistanceMarkerTexture(m.label);
-    const mMat = new THREE.MeshStandardMaterial({ map: mTex, roughness: 0.45 });
+    const mMat = new THREE.MeshStandardMaterial({
+      map: mTex,
+      roughness: 0.38,
+      emissive: new THREE.Color('#334155'),
+      emissiveIntensity: 0.14,
+    });
     const plate = new THREE.Mesh(markerBoardGeo, [frameMat, frameMat, frameMat, frameMat, mMat, mMat]);
     plate.position.y = 1.65;
     plate.castShadow = true;
