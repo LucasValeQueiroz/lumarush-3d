@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CarAudioEngine, computeGearAndRpm, computeSurfaceAudioLevels } from '../src/audio/carAudioEngine.js';
+import {
+  CarAudioEngine,
+  computeGearAndRpm,
+  computeSurfaceAudioLevels,
+  computeCockpitAcousticProfile,
+} from '../src/audio/carAudioEngine.js';
 
 test('computeGearAndRpm scales through 6 gears with realistic RPM drops on upshifts', () => {
   const idle = computeGearAndRpm(0, 64);
@@ -76,4 +81,16 @@ test('computeSurfaceAudioLevels silences ground layers while airborne or stopped
   const stopped = computeSurfaceAudioLevels({ speedRatio: 0, surfaceType: 'curb', onBridge: true });
   assert.equal(stopped.curbLevel, 0);
   assert.equal(stopped.bridgeLevel, 0);
+});
+
+test('computeCockpitAcousticProfile applies warm 1P cabin damping and 16 Hz GT3 redline rev-limiter bounce', () => {
+  const ext = computeCockpitAcousticProfile({ isCockpit: false, rpm: 0.7, throttle: 1 });
+  const cab = computeCockpitAcousticProfile({ isCockpit: true, rpm: 0.7, throttle: 1 });
+  assert.ok(cab.filterCutoffMult < ext.filterCutoffMult, 'cockpit should softly damp high exhaust fizz');
+  assert.ok(cab.intakeMult > ext.intakeMult, 'cockpit should accentuate interior intake bark');
+  assert.ok(cab.windMult < ext.windMult, 'cockpit glass should attenuate open-air wind noise');
+  assert.equal(cab.revLimiterCut, false);
+
+  const limiterPeak = computeCockpitAcousticProfile({ isCockpit: true, rpm: 0.995, throttle: 1, nowSec: 0.015 });
+  assert.equal(limiterPeak.revLimiterCut, true, 'sustained full-throttle redline should pulse rev-limiter cut');
 });

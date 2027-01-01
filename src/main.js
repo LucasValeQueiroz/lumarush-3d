@@ -1938,6 +1938,7 @@ function renderLoop(now) {
         onBridge: carState.y > 5.0 && !carState.airborne,
         nearGrandstand: carState.progress < 0.06 || carState.progress > 0.94,
         isRaining: Boolean(activeWeather.rain),
+        isCockpit: cameraChase.getMode?.() === 'cockpit',
         gear,
         boostActive: Boolean(carState.boostActive),
         active: true,
