@@ -33,3 +33,10 @@ test('carMesh gives desktop rival cars solid cabin parity, DoubleSide paint, hel
   assert.match(code, /envMapIntensity:\s*2\.35/);
   assert.match(code, /side:\s*THREE\.DoubleSide/, 'paintMat must be DoubleSide so interior walls never turn see-through');
 });
+
+test('gt911ModelLoader extracts true rear-facing exterior side-mirror glass triangles (not wheel Material.001)', () => {
+  const code = fs.readFileSync(path.join(ROOT, 'src/render/gt911ModelLoader.js'), 'utf8');
+  assert.match(code, /luma701-live-side-mirrors/);
+  assert.match(code, /nrm\.z\s*>\s*-0\.50/, 'must filter strictly rear-facing side mirror glass normals');
+  assert.doesNotMatch(code, /material\.001[\s\S]{0,160}sideMirrorMeshes\.push/, 'wheel Material.001 must not be bound as side mirror glass');
+});

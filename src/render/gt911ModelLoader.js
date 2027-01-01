@@ -613,13 +613,11 @@ export async function instantiateGt911Model({
         clonedMat.metalness = 0.2;
         clonedMat.envMapIntensity = 2.0;
       } else if (matName.includes('material.001')) {
-        // Real exterior side-mirror glass inside the silver mirror housing:
-        // project exact planar rear-facing UVs so live mirrorRT.texture reflects the real road behind!
-        sideMirrorMeshes.push(obj);
-        clonedMat.color = new THREE.Color('#e2e8f0');
-        clonedMat.metalness = 1.0;
-        clonedMat.roughness = 0.02;
-        clonedMat.envMapIntensity = 2.8;
+        // Metallic brake rotor / wheel hardware finish (not exterior side mirror glass)
+        clonedMat.color = new THREE.Color('#cbd5e1');
+        clonedMat.metalness = 0.85;
+        clonedMat.roughness = 0.24;
+        clonedMat.envMapIntensity = 1.8;
       } else if (matName.includes('silver') || matName.includes('tex_shiny') || matName.includes('chrome') || matName.includes('metal') || matName.includes('logo') || matName.includes('badge')) {
         stripRearCenterLettering(obj, group);
         clonedMat.metalness = 0.85;
@@ -856,69 +854,134 @@ export async function instantiateGt911Model({
   // Split combined axle meshes into 4 independent spinning & steering wheels!
   const { wheelSpins, frontPivots } = rigIndependentWheels(group);
 
-  // Project exact rear-facing UVs onto the real GLB exterior side-mirror glass meshes
-  // so left mirror shows left-lane reflection (u=0.56..0.98) and right mirror shows right-lane (u=0.02..0.44)!
+  // Extract the exact rear-facing glass triangles inside the real GLB exterior side-mirror housings
+  // (0.78 < |x| < 1.18, 0.72 < y < 1.04, 0.05 < z < 0.68, normal.z < -0.50) and project live left/right-lane UVs
+  // onto a flush -2.5mm overlay mesh so BOTH exterior side mirrors show crystal-clear 60 FPS rear reflections!
+  let liveSideMirrorOverlay = null;
   function bindLiveMirrorTexture(mirrorTex) {
-    if (!mirrorTex || sideMirrorMeshes.length === 0) return false;
+    if (!mirrorTex) return false;
+    if (liveSideMirrorOverlay) {
+      liveSideMirrorOverlay.material.map = mirrorTex;
+      liveSideMirrorOverlay.material.needsUpdate = true;
+      return true;
+    }
+
     group.updateMatrixWorld(true);
     const invCar = group.matrixWorld.clone().invert();
-    const tmp = new THREE.Vector3();
+    const v0 = new THREE.Vector3();
+    const v1 = new THREE.Vector3();
+    const v2 = new THREE.Vector3();
+    const e1 = new THREE.Vector3();
+    const e2 = new THREE.Vector3();
+    const nrm = new THREE.Vector3();
+
+    const leftTris = [];
+    const rightTris = [];
+    let lMinX = Infinity, lMaxX = -Infinity, lMinY = Infinity, lMaxY = -Infinity;
+    let rMinX = Infinity, rMaxX = -Infinity, rMinY = Infinity, rMaxY = -Infinity;
+
+    group.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
+      if (/cylinder|wheel|spoiler|luma701-live-side-mirrors/i.test(obj.name || '')) return;
+      const geo = obj.geometry;
+      const pos = geo.attributes.position;
+      obj.updateMatrixWorld(true);
+      const toCar = new THREE.Matrix4().multiplyMatrices(invCar, obj.matrixWorld);
+      const srcIdx = geo.index ? geo.index.array : null;
+      const triCount = srcIdx ? Math.floor(srcIdx.length / 3) : Math.floor(pos.count / 3);
+
+      for (let t = 0; t < triCount; t++) {
+        const i0 = srcIdx ? srcIdx[t * 3] : t * 3;
+        const i1 = srcIdx ? srcIdx[t * 3 + 1] : t * 3 + 1;
+        const i2 = srcIdx ? srcIdx[t * 3 + 2] : t * 3 + 2;
+        v0.fromBufferAttribute(pos, i0).applyMatrix4(toCar);
+        v1.fromBufferAttribute(pos, i1).applyMatrix4(toCar);
+        v2.fromBufferAttribute(pos, i2).applyMatrix4(toCar);
+
+        const cx = (v0.x + v1.x + v2.x) / 3;
+        const cy = (v0.y + v1.y + v2.y) / 3;
+        const cz = (v0.z + v1.z + v2.z) / 3;
+        const absX = Math.abs(cx);
+        if (absX < 0.78 || absX > 1.18 || cy < 0.72 || cy > 1.04 || cz < 0.05 || cz > 0.68) continue;
+
+        e1.subVectors(v1, v0);
+        e2.subVectors(v2, v0);
+        nrm.crossVectors(e1, e2);
+        if (nrm.lengthSq() < 1e-12) continue;
+        nrm.normalize();
+        // Only keep true rear-facing mirror glass triangles facing back toward the driver (-Z)
+        if (nrm.z > -0.50) continue;
+
+        const tri = [v0.clone(), v1.clone(), v2.clone(), nrm.clone()];
+        if (cx >= 0) {
+          leftTris.push(tri);
+          for (let k = 0; k < 3; k++) {
+            const p = tri[k];
+            if (p.x < lMinX) lMinX = p.x;
+            if (p.x > lMaxX) lMaxX = p.x;
+            if (p.y < lMinY) lMinY = p.y;
+            if (p.y > lMaxY) lMaxY = p.y;
+          }
+        } else {
+          rightTris.push(tri);
+          for (let k = 0; k < 3; k++) {
+            const p = tri[k];
+            if (p.x < rMinX) rMinX = p.x;
+            if (p.x > rMaxX) rMaxX = p.x;
+            if (p.y < rMinY) rMinY = p.y;
+            if (p.y > rMaxY) rMaxY = p.y;
+          }
+        }
+      }
+    });
+
+    if (leftTris.length === 0 && rightTris.length === 0) return false;
+
+    const lSpanX = Math.max(0.001, lMaxX - lMinX);
+    const lSpanY = Math.max(0.001, lMaxY - lMinY);
+    const rSpanX = Math.max(0.001, rMaxX - rMinX);
+    const rSpanY = Math.max(0.001, rMaxY - rMinY);
+
+    const outPos = [];
+    const outNorm = [];
+    const outUv = [];
+
+    const pushTris = (tris, isLeft) => {
+      for (const [p0, p1, p2, n] of tris) {
+        const pts = [p0, p1, p2];
+        for (let k = 0; k < 3; k++) {
+          const p = pts[k];
+          // Offset 2.5mm backward along -Z to guarantee zero z-fighting against the mirror backing
+          outPos.push(p.x, p.y, p.z - 0.0025);
+          outNorm.push(n.x, n.y, n.z);
+          if (isLeft) {
+            const nx = (p.x - lMinX) / lSpanX;
+            const ny = (p.y - lMinY) / lSpanY;
+            outUv.push(0.56 + nx * 0.42, 0.08 + ny * 0.84);
+          } else {
+            const nx = (p.x - rMinX) / rSpanX;
+            const ny = (p.y - rMinY) / rSpanY;
+            outUv.push(0.02 + nx * 0.42, 0.08 + ny * 0.84);
+          }
+        }
+      }
+    };
+    pushTris(leftTris, true);
+    pushTris(rightTris, false);
+
+    const mirrorGeo = new THREE.BufferGeometry();
+    mirrorGeo.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+    mirrorGeo.setAttribute('normal', new THREE.Float32BufferAttribute(outNorm, 3));
+    mirrorGeo.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+
     const liveSideMirrorMat = new THREE.MeshBasicMaterial({
       map: mirrorTex,
       color: '#eef5fc',
+      side: THREE.DoubleSide,
     });
-
-    for (const mesh of sideMirrorMeshes) {
-      const geo = mesh.geometry.clone();
-      mesh.geometry = geo;
-      const pos = geo.attributes.position;
-      if (!pos) continue;
-      mesh.updateMatrixWorld(true);
-      const toCar = new THREE.Matrix4().multiplyMatrices(invCar, mesh.matrixWorld);
-
-      let lMinX = Infinity, lMaxX = -Infinity, lMinY = Infinity, lMaxY = -Infinity;
-      let rMinX = Infinity, rMaxX = -Infinity, rMinY = Infinity, rMaxY = -Infinity;
-      const pts = [];
-      for (let i = 0; i < pos.count; i++) {
-        tmp.fromBufferAttribute(pos, i).applyMatrix4(toCar);
-        pts.push([tmp.x, tmp.y]);
-        if (tmp.x >= 0) {
-          if (tmp.x < lMinX) lMinX = tmp.x;
-          if (tmp.x > lMaxX) lMaxX = tmp.x;
-          if (tmp.y < lMinY) lMinY = tmp.y;
-          if (tmp.y > lMaxY) lMaxY = tmp.y;
-        } else {
-          if (tmp.x < rMinX) rMinX = tmp.x;
-          if (tmp.x > rMaxX) rMaxX = tmp.x;
-          if (tmp.y < rMinY) rMinY = tmp.y;
-          if (tmp.y > rMaxY) rMaxY = tmp.y;
-        }
-      }
-      const lSpanX = Math.max(0.001, lMaxX - lMinX);
-      const lSpanY = Math.max(0.001, lMaxY - lMinY);
-      const rSpanX = Math.max(0.001, rMaxX - rMinX);
-      const rSpanY = Math.max(0.001, rMaxY - rMinY);
-
-      const uvs = new Float32Array(pos.count * 2);
-      for (let i = 0; i < pos.count; i++) {
-        const [cx, cy] = pts[i];
-        if (cx >= 0) {
-          // Left exterior mirror (+X): maps outer-to-inner cleanly to left-lane reflection u=0.56..0.98
-          const nx = (cx - lMinX) / lSpanX;
-          const ny = (cy - lMinY) / lSpanY;
-          uvs[i * 2] = 0.56 + nx * 0.42;
-          uvs[i * 2 + 1] = 0.08 + ny * 0.84;
-        } else {
-          // Right exterior mirror (-X): maps right-lane reflection u=0.02..0.44
-          const nx = (cx - rMinX) / rSpanX;
-          const ny = (cy - rMinY) / rSpanY;
-          uvs[i * 2] = 0.02 + nx * 0.42;
-          uvs[i * 2 + 1] = 0.08 + ny * 0.84;
-        }
-      }
-      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-      mesh.material = liveSideMirrorMat;
-    }
+    liveSideMirrorOverlay = new THREE.Mesh(mirrorGeo, liveSideMirrorMat);
+    liveSideMirrorOverlay.name = 'luma701-live-side-mirrors';
+    group.add(liveSideMirrorOverlay);
     return true;
   }
 
