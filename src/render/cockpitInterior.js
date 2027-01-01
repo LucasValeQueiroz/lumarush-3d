@@ -661,14 +661,18 @@ export function createCockpitInterior() {
       crestTex.colorSpace = THREE.SRGBColorSpace;
       const hubCrestMat = new THREE.MeshStandardMaterial({
         map: crestTex,
+        emissiveMap: crestTex,
+        emissive: new THREE.Color('#ffffff'),
+        emissiveIntensity: 0.22,
         transparent: true,
         roughness: 0.25,
         metalness: 0.55,
+        side: THREE.DoubleSide,
       });
-      const hubCrest = new THREE.Mesh(new THREE.CircleGeometry(0.030, 24), hubCrestMat);
+      const hubCrest = new THREE.Mesh(new THREE.CircleGeometry(0.031, 24), hubCrestMat);
       attachWheelAccent(
         hubCrest,
-        new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.030, swCenterLocal.z - 0.056),
+        new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.028, swCenterLocal.z - 0.072),
         new THREE.Euler(0.18, Math.PI, 0),
       );
     }
