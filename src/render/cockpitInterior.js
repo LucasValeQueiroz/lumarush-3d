@@ -115,18 +115,32 @@ export function createCockpitInterior() {
   const seatBolsterMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.52, metalness: 0.18 });
   for (const sx of [0.34, -0.34]) {
     const seat = new THREE.Group();
-    // Contoured rounded carbon-shell backrest
-    const backShell = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.34, 8, 12), seatCarbonMat);
+    // Contoured rounded carbon-shell backrest (raised cleanly above y=0.34m floor pan)
+    const backShell = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.31, 8, 12), seatCarbonMat);
     backShell.scale.set(1.18, 1.0, 0.34);
-    backShell.position.set(0, 0.64, -0.39);
+    backShell.position.set(0, 0.67, -0.39);
     backShell.rotation.x = -0.22;
 
-    // Ergonomic sculpted side bolsters (left & right)
+    // Ergonomic sculpted backrest side bolsters (left & right)
     for (const bx of [-0.17, 0.17]) {
-      const bolster = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.36, 6, 10), seatLeatherMat);
-      bolster.position.set(bx, 0.63, -0.34);
+      const bolster = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.34, 6, 10), seatLeatherMat);
+      bolster.position.set(bx, 0.66, -0.34);
       bolster.rotation.x = -0.22;
       seat.add(bolster);
+    }
+
+    // Physical GT3 Bucket Seat Base Cushion + Thigh Side Bolsters (supports driver pelvis strictly above floorPan y=0.34m!)
+    const seatBaseCushion = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.085, 0.44), seatLeatherMat);
+    seatBaseCushion.position.set(0, 0.415, -0.14);
+    seatBaseCushion.rotation.x = -0.08;
+    const seatCenterPad = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.025, 0.36), seatBolsterMat);
+    seatCenterPad.position.set(0, 0.452, -0.13);
+    seatCenterPad.rotation.x = -0.08;
+    for (const bx of [-0.175, 0.175]) {
+      const thighBolster = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.32, 6, 10), seatLeatherMat);
+      thighBolster.rotation.x = Math.PI / 2 - 0.08;
+      thighBolster.position.set(bx, 0.455, -0.12);
+      seat.add(thighBolster);
     }
 
     // Smooth rounded racing headrest cushion
@@ -136,12 +150,12 @@ export function createCockpitInterior() {
     headrest.rotation.x = -0.14;
 
     // Contoured crimson alcantara center insert
-    const stripe = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.30, 6, 10), seatBolsterMat);
+    const stripe = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.28, 6, 10), seatBolsterMat);
     stripe.scale.set(1.0, 1.0, 0.28);
-    stripe.position.set(0, 0.64, -0.345);
+    stripe.position.set(0, 0.67, -0.345);
     stripe.rotation.x = -0.22;
 
-    seat.add(backShell, headrest, stripe);
+    seat.add(backShell, seatBaseCushion, seatCenterPad, headrest, stripe);
     seat.position.x = sx;
     bucketSeatsGroup.add(seat);
   }
@@ -602,8 +616,8 @@ export function createCockpitInterior() {
             const cx = (vA.x + vB.x + vC.x) / 3;
             const cy = (vA.y + vB.y + vC.y) / 3;
             const cz = (vA.z + vB.z + vC.z) / 3;
-            // Remove static grey GLB center rearview mirror housing & any underbody interior floor dipping below the car's rocker panel (y < 0.25m)!
-            if (cy < 0.25) {
+            // Remove static grey GLB center rearview mirror housing & any underbody interior floor dipping below the car's rocker panel (y < 0.31m)!
+            if (cy < 0.31) {
               continue;
             }
             if (cx > -0.45 && cx < 0.30 && cy > 0.88 && cy < 1.25 && cz > -0.15 && cz < 0.75) {

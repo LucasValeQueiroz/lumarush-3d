@@ -210,11 +210,21 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     state.root.scale.multiplyScalar(fit);
     state.root.updateMatrixWorld(true);
 
+    // Compact lower spine slightly so pelvis & suit coat-tail rest cleanly ON TOP of the GT3 bucket seat cushion
+    // (y >= 0.44m) and NEVER poke beneath the car's rocker panel while preserving exact adult shoulder/helmet height!
+    const hips = boneByName(state.root, 'Hips');
+    const spine = boneByName(state.root, 'Spine');
+    const spine1 = boneByName(state.root, 'Spine1');
+    if (hips) hips.scale.set(0.96, 0.84, 0.96);
+    if (spine) spine.scale.set(1.0, 0.85, 1.0);
+    if (spine1) spine1.scale.set(1.0, 0.88, 1.0);
+    state.root.updateMatrixWorld(true);
+
     // Seat shoulders proportionally inside the GT bucket seat (~128° athletic motorsport elbow bend)
     const sl = groupLocalPos(Left.arm, new THREE.Vector3());
     const sr = groupLocalPos(Right.arm, new THREE.Vector3());
     const mid = sl.add(sr).multiplyScalar(0.5);
-    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.012, swCenterLocal.z - 0.39);
+    const want = new THREE.Vector3(swCenterLocal.x, swCenterLocal.y + 0.006, swCenterLocal.z - 0.39);
     state.root.position.add(want.sub(mid));
     state.root.updateMatrixWorld(true);
 

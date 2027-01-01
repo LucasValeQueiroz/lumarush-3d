@@ -53,4 +53,14 @@ test('cockpitInterior.js seals 3P rear parcel shelf & cabin tub cleanly and hide
     /interiorRoot\.scale\.setScalar\(\s*0\.92\s*\)/,
     'interiorRoot must be scaled to 0.92 so dash trim never pokes through exterior fenders',
   );
+  assert.match(
+    src,
+    /seatBaseCushion/,
+    'GT3 bucket seats must include a physical seatBaseCushion supporting the driver above floorPan',
+  );
+  assert.match(
+    src,
+    /if\s*\(\s*cy\s*<\s*0\.31\s*\)/,
+    'interior GLB triangles dipping below y=0.31m must be clipped so zero wedges poke below rocker panels',
+  );
 });
