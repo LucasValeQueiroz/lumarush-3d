@@ -470,11 +470,17 @@ export function createGameScene(canvas, track, options = {}) {
       skyUniforms.sunPosition.value.copy(sunDir);
       currentWeatherBaseExposure = 1.04;
     } else if (currentWeatherId === 'rain') {
-      // Dramatic Alpine Rainstorm overcast sky!
-      scene.background = new THREE.Color('#475569');
-      physicalSky.visible = false;
+      // Dramatic Alpine Rainstorm atmospheric scattering sky (replaces flat single-color void!)
+      scene.background = null;
+      physicalSky.visible = true;
       skyDome.visible = false;
       sunGroup.visible = false;
+      skyUniforms.turbidity.value = 14.0;
+      skyUniforms.rayleigh.value = 0.65;
+      skyUniforms.mieCoefficient.value = 0.032;
+      skyUniforms.mieDirectionalG.value = 0.72;
+      sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 8.0), THREE.MathUtils.degToRad(138));
+      skyUniforms.sunPosition.value.copy(sunDir);
       currentWeatherBaseExposure = 0.88;
     } else {
       // Sunny Alpine Daylight (restores photorealistic 360° HDRI sky!)
