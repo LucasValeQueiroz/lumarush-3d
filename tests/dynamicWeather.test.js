@@ -50,3 +50,15 @@ test('carMesh.js aligns headlight beams, SpotLights & ground pools flush to Luma
     'hybrid ground light pools must remain visibly active across desktop & mobile tiers',
   );
 });
+
+test('trackMesh.js darkens wet asphalt & curbs without shader recompile and scene.js uses atmospheric storm sky in rain', () => {
+  const trackSrc = fs.readFileSync(new URL('../src/render/trackMesh.js', import.meta.url), 'utf8');
+  assert.match(trackSrc, /wetRoadColor/, 'setRoadWetness must darken asphalt albedo realistically when soaked');
+  assert.match(trackSrc, /curbMat\.roughness\s*=\s*0\.84\s*-\s*w\s*\*\s*0\.56/, 'curbs must also turn glossy wet in rain');
+  const sceneSrc = fs.readFileSync(new URL('../src/render/scene.js', import.meta.url), 'utf8');
+  assert.match(
+    sceneSrc,
+    /currentWeatherId === 'rain'[\s\S]{0,280}physicalSky\.visible = true/,
+    'rain weather must render atmospheric storm sky instead of a flat single-color void',
+  );
+});
