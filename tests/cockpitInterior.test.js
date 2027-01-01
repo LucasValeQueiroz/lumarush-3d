@@ -73,4 +73,9 @@ test('cockpitInterior.js seals 3P rear parcel shelf & cabin tub cleanly and hide
     /hubCrest/,
     'GT-RS steering wheel must include the LUMAIRAM center hub crest emblem',
   );
+  assert.match(
+    src,
+    /gaugeCanvas\.width\s*=\s*1024/,
+    'GT-RS instrument cluster must render at crisp HiDPI 1024x384 resolution',
+  );
 });

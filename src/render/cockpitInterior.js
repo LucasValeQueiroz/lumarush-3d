@@ -452,12 +452,13 @@ export function createCockpitInterior() {
   rightSideMirrorGroup.visible = false;
   group.add(rightSideMirrorGroup);
 
-  // Backlit 3-dial gauge cluster
+  // Backlit 3-dial GT-RS HiDPI instrument cluster (1024x384 crisp motorsport dials)
   const gaugeCanvas = document.createElement('canvas');
-  gaugeCanvas.width = 512;
-  gaugeCanvas.height = 192;
+  gaugeCanvas.width = 1024;
+  gaugeCanvas.height = 384;
   const gaugeTex = new THREE.CanvasTexture(gaugeCanvas);
   gaugeTex.colorSpace = THREE.SRGBColorSpace;
+  gaugeTex.anisotropy = 8;
   const gaugeMat = new THREE.MeshStandardMaterial({
     map: gaugeTex,
     emissive: new THREE.Color('#ffffff'),
@@ -815,13 +816,15 @@ export function createCockpitInterior() {
     driver.load();
   }
 
-  // Crisp anti-glare sculpted rounded-bezel 3-dial GT-RS instrument cluster renderer
+  // Crisp HiDPI (1024x384) sculpted rounded-bezel 3-dial GT-RS motorsport instrument cluster renderer
   let lastDrawMs = -1000;
   function drawGauges({ kmh = 0, rpm = 0.15, gear = '1', boostPct = 0, leftBlink = false, rightBlink = false, headlightLevel = 0 }) {
     const ctx = gaugeCanvas.getContext('2d');
+    ctx.save();
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
     ctx.clearRect(0, 0, 512, 192);
 
-    // Rounded-corner sculpted GT-RS carbon-bezel cluster housing (zero harsh black rectangle corners!)
+    // Rounded-corner sculpted GT-RS obsidian-carbon cluster housing
     const pad = 6;
     const rad = 34;
     ctx.beginPath();
@@ -837,90 +840,185 @@ export function createCockpitInterior() {
     ctx.closePath();
 
     const panelGrad = ctx.createLinearGradient(0, 0, 0, 192);
-    panelGrad.addColorStop(0, '#0c1220');
-    panelGrad.addColorStop(0.5, '#070b14');
-    panelGrad.addColorStop(1, '#04070d');
+    panelGrad.addColorStop(0, '#0a0f1a');
+    panelGrad.addColorStop(0.5, '#060911');
+    panelGrad.addColorStop(1, '#03050a');
     ctx.fillStyle = panelGrad;
     ctx.fill();
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.5;
     ctx.strokeStyle = '#334155';
     ctx.stroke();
 
     const drawDial = (cx, cy, r, ring = '#64748b') => {
+      // Deep recessed motorsport dial well with subtle top specular rim
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      const dGrad = ctx.createRadialGradient(cx, cy - r * 0.25, r * 0.1, cx, cy, r);
-      dGrad.addColorStop(0, '#131d33');
-      dGrad.addColorStop(1, '#080d18');
+      const dGrad = ctx.createRadialGradient(cx, cy - r * 0.35, r * 0.08, cx, cy, r);
+      dGrad.addColorStop(0, '#141c2c');
+      dGrad.addColorStop(0.75, '#080c15');
+      dGrad.addColorStop(1, '#03060c');
       ctx.fillStyle = dGrad;
       ctx.fill();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 3.5;
       ctx.strokeStyle = ring;
+      ctx.stroke();
+
+      // Inner brushed dark bezel hairline
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 4, 0, Math.PI * 2);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(148,163,184,0.28)';
       ctx.stroke();
     };
 
-    drawDial(104, 114, 54, '#475569');
+    // 1. LEFT POD — Twin-Turbo Boost Pressure Gauge (0.0 - 2.2 BAR + segmented arc + live needle)
+    drawDial(104, 114, 54, '#64748b');
+    const clampedBoost = Math.max(0, Math.min(1, boostPct));
+    // Background track arc
     ctx.beginPath();
-    ctx.arc(104, 114, 42, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * Math.min(1, boostPct), false);
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = '#38bdf8';
+    ctx.arc(104, 114, 42, Math.PI * 0.75, Math.PI * 2.25, false);
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#1e293b';
     ctx.stroke();
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '800 13px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('TURBO', 104, 120);
-
-    drawDial(256, 112, 68, '#94a3b8');
-    for (let t = 0; t <= 8; t++) {
-      const a = Math.PI * 0.75 + (t / 8) * Math.PI * 1.5;
+    // Active luminous boost arc (cyan -> gold at peak boost)
+    if (clampedBoost > 0.01) {
       ctx.beginPath();
-      ctx.moveTo(256 + Math.cos(a) * 48, 112 + Math.sin(a) * 48);
-      ctx.lineTo(256 + Math.cos(a) * 60, 112 + Math.sin(a) * 60);
-      ctx.lineWidth = t >= 7 ? 4 : 2;
-      ctx.strokeStyle = t >= 7 ? '#ef4444' : '#cbd5e1';
+      ctx.arc(104, 114, 42, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * clampedBoost, false);
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = clampedBoost > 0.78 ? '#facc15' : '#38bdf8';
       ctx.stroke();
     }
+    // Minor boost ticks
+    for (let b = 0; b <= 10; b++) {
+      const a = Math.PI * 0.75 + (b / 10) * Math.PI * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(104 + Math.cos(a) * 35, 114 + Math.sin(a) * 35);
+      ctx.lineTo(104 + Math.cos(a) * 46, 114 + Math.sin(a) * 46);
+      ctx.lineWidth = b % 2 === 0 ? 1.8 : 1;
+      ctx.strokeStyle = b >= 8 ? '#facc15' : 'rgba(203,213,225,0.65)';
+      ctx.stroke();
+    }
+    const barVal = (clampedBoost * 2.2).toFixed(1);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 18px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(barVal, 104, 116);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('BAR TURBO', 104, 130);
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('OIL 94°C', 104, 146);
+
+    // 2. CENTER POD — Signature Motorsport Tachometer (0..8 x1000 RPM, numbered, glowing redline & tapered needle)
+    drawDial(256, 112, 68, '#cbd5e1');
+    // Glowing crimson redline band (7.0k - 8.5k RPM)
+    ctx.beginPath();
+    ctx.arc(256, 112, 57, Math.PI * 0.75 + (7 / 8) * Math.PI * 1.5, Math.PI * 2.25, false);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#dc2626';
+    ctx.stroke();
+
+    // 40 fine minor ticks + 9 major numbered ticks (0..8)
+    for (let t = 0; t <= 40; t++) {
+      const a = Math.PI * 0.75 + (t / 40) * Math.PI * 1.5;
+      const isMajor = t % 5 === 0;
+      const rIn = isMajor ? 49 : 54;
+      const rOut = 61;
+      ctx.beginPath();
+      ctx.moveTo(256 + Math.cos(a) * rIn, 112 + Math.sin(a) * rIn);
+      ctx.lineTo(256 + Math.cos(a) * rOut, 112 + Math.sin(a) * rOut);
+      ctx.lineWidth = isMajor ? (t >= 35 ? 3 : 2.2) : 1;
+      ctx.strokeStyle = t >= 35 ? '#ef4444' : isMajor ? '#f8fafc' : 'rgba(148,163,184,0.6)';
+      ctx.stroke();
+
+      if (isMajor) {
+        const num = t / 5;
+        const nr = 39;
+        ctx.fillStyle = num >= 7 ? '#ef4444' : '#e2e8f0';
+        ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(num), 256 + Math.cos(a) * nr, 112 + Math.sin(a) * nr);
+      }
+    }
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '800 7.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('LUMA701 GT-RS', 256, 94);
+
+    // Tapered luminous crimson motorsport needle
     const clampedRpm = Math.max(0, Math.min(1, rpm));
     const needleAngle = Math.PI * 0.75 + clampedRpm * Math.PI * 1.5;
     ctx.save();
     ctx.translate(256, 112);
     ctx.rotate(needleAngle);
     ctx.beginPath();
-    ctx.moveTo(-10, 0);
-    ctx.lineTo(52, 0);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#ef4444';
-    ctx.stroke();
+    ctx.moveTo(-12, -2.5);
+    ctx.lineTo(54, -0.7);
+    ctx.lineTo(54, 0.7);
+    ctx.lineTo(-12, 2.5);
+    ctx.closePath();
+    ctx.fillStyle = '#ef4444';
+    ctx.fill();
     ctx.restore();
 
+    // Brushed metallic center needle cap
     ctx.beginPath();
-    ctx.arc(256, 112, 7, 0, Math.PI * 2);
-    ctx.fillStyle = '#e2e8f0';
+    ctx.arc(256, 112, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e293b';
     ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.stroke();
 
-    ctx.fillStyle = gear === 'R' ? '#ffffff' : clampedRpm > 0.88 ? '#ef4444' : '#fde047';
-    ctx.font = '900 28px system-ui, sans-serif';
-    ctx.fillText(String(gear), 256, 154);
+    // Recessed digital gear readout box
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(241, 132, 30, 27);
+    ctx.strokeStyle = clampedRpm > 0.88 ? '#ef4444' : '#eab308';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(241, 132, 30, 27);
+    ctx.fillStyle = gear === 'R' ? '#ffffff' : clampedRpm > 0.88 ? '#ef4444' : '#facc15';
+    ctx.font = '900 22px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(String(gear), 256, 153);
 
-    drawDial(408, 114, 54, '#475569');
+    // 3. RIGHT POD — Digital GT-RS Speedometer + Circular Speed Arc + Tire/Track Telemetry
+    drawDial(408, 114, 54, '#64748b');
+    const spdPct = Math.max(0, Math.min(1, kmh / 320));
+    ctx.beginPath();
+    ctx.arc(408, 114, 44, Math.PI * 0.75, Math.PI * 2.25, false);
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = '#1e293b';
+    ctx.stroke();
+    if (spdPct > 0.005) {
+      ctx.beginPath();
+      ctx.arc(408, 114, 44, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * spdPct, false);
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = spdPct > 0.75 ? '#facc15' : '#e2e8f0';
+      ctx.stroke();
+    }
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 32px system-ui, sans-serif';
-    ctx.fillText(String(Math.round(kmh)), 408, 120);
+    ctx.font = '900 30px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(String(Math.round(kmh)), 408, 118);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 12px system-ui, sans-serif';
-    ctx.fillText('KM/H', 408, 140);
+    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('KM/H', 408, 133);
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('SPORT+  4.2 BAR', 408, 148);
 
     // Turn arrows & headlight indicator cleanly inset inside the rounded top bezel (zero clipping!)
-    ctx.font = '900 20px system-ui, sans-serif';
+    ctx.font = '900 20px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = leftBlink ? '#22c55e' : '#1e293b';
     ctx.fillText('◀', 162, 34);
     ctx.fillStyle = rightBlink ? '#22c55e' : '#1e293b';
     ctx.fillText('▶', 350, 34);
 
-    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = headlightLevel >= 2 ? '#60a5fa' : headlightLevel === 1 ? '#22d3ee' : '#64748b';
-    ctx.fillText(headlightLevel >= 2 ? 'ALTO' : headlightLevel === 1 ? 'FAROL' : 'DRL', 256, 33);
+    ctx.fillText(headlightLevel >= 2 ? 'ALTO' : headlightLevel === 1 ? 'FAROL' : 'DRL', 256, 32);
 
+    ctx.restore();
     gaugeTex.needsUpdate = true;
   }
 
