@@ -63,4 +63,14 @@ test('cockpitInterior.js seals 3P rear parcel shelf & cabin tub cleanly and hide
     /if\s*\(\s*cy\s*<\s*0\.31\s*\)/,
     'interior GLB triangles dipping below y=0.31m must be clipped so zero wedges poke below rocker panels',
   );
+  assert.match(
+    src,
+    /topCenterBand/,
+    'GT-RS steering wheel must include the signature yellow 12 oclock top-center marker band',
+  );
+  assert.match(
+    src,
+    /hubCrest/,
+    'GT-RS steering wheel must include the LUMAIRAM center hub crest emblem',
+  );
 });

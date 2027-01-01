@@ -566,6 +566,80 @@ export function createCockpitInterior() {
     rightGripTarget.position.copy(rightWorld);
     realSteeringWheel.add(leftGripTarget, rightGripTarget);
 
+    // Helper: attach GT-RS motorsport wheel accents deterministically in cabin space -> wheel local space
+    const wheelWorldQuatInv = new THREE.Quaternion();
+    realSteeringWheel.getWorldQuaternion(wheelWorldQuatInv).invert();
+    const groupWorldQuat = new THREE.Quaternion();
+    group.getWorldQuaternion(groupWorldQuat);
+    const attachWheelAccent = (mesh, cabinPos, localEuler) => {
+      const wPos = group.localToWorld(cabinPos.clone());
+      realSteeringWheel.worldToLocal(wPos);
+      mesh.position.copy(wPos);
+      const targetWorldQ = groupWorldQuat.clone().multiply(new THREE.Quaternion().setFromEuler(localEuler));
+      mesh.quaternion.copy(wheelWorldQuatInv).multiply(targetWorldQ);
+      realSteeringWheel.add(mesh);
+    };
+
+    // Signature GT-RS Racing Yellow 12 o'clock top-center steering marker band (rotates 1:1 with wheel)
+    const topCenterBandMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      roughness: 0.36,
+      metalness: 0.18,
+      emissive: new THREE.Color('#854d0e'),
+      emissiveIntensity: 0.18,
+    });
+    const topCenterBand = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0225, 0.026, 16), topCenterBandMat);
+    attachWheelAccent(
+      topCenterBand,
+      new THREE.Vector3(swCenterLocal.x, swCenterLocal.y + 0.168, swCenterLocal.z + 0.012),
+      new THREE.Euler(0, 0, Math.PI / 2),
+    );
+
+    // Sculpted LUMAIRAM Motorsport Shield Crest recessed on the steering wheel horn pad
+    if (typeof document !== 'undefined') {
+      const crestCanvas = document.createElement('canvas');
+      crestCanvas.width = 128;
+      crestCanvas.height = 128;
+      const cctx = crestCanvas.getContext('2d');
+      cctx.clearRect(0, 0, 128, 128);
+      // Outer metallic silver-gold ring
+      cctx.beginPath();
+      cctx.ellipse(64, 64, 52, 58, 0, 0, Math.PI * 2);
+      cctx.fillStyle = '#0f172a';
+      cctx.fill();
+      cctx.lineWidth = 6;
+      cctx.strokeStyle = '#eab308';
+      cctx.stroke();
+      // Inner crimson racing quarters + carbon contrast
+      cctx.beginPath();
+      cctx.ellipse(64, 64, 42, 48, 0, 0, Math.PI * 2);
+      cctx.fillStyle = '#111827';
+      cctx.fill();
+      cctx.fillStyle = '#b91c1c';
+      cctx.fillRect(26, 28, 38, 34);
+      cctx.fillRect(64, 66, 38, 34);
+      // Bold gold 'L' LUMAIRAM monogram
+      cctx.fillStyle = '#facc15';
+      cctx.font = '900 54px "Segoe UI", Arial, sans-serif';
+      cctx.textAlign = 'center';
+      cctx.textBaseline = 'middle';
+      cctx.fillText('L', 64, 67);
+      const crestTex = new THREE.CanvasTexture(crestCanvas);
+      crestTex.colorSpace = THREE.SRGBColorSpace;
+      const hubCrestMat = new THREE.MeshStandardMaterial({
+        map: crestTex,
+        transparent: true,
+        roughness: 0.25,
+        metalness: 0.55,
+      });
+      const hubCrest = new THREE.Mesh(new THREE.CircleGeometry(0.030, 24), hubCrestMat);
+      attachWheelAccent(
+        hubCrest,
+        new THREE.Vector3(swCenterLocal.x, swCenterLocal.y - 0.030, swCenterLocal.z - 0.056),
+        new THREE.Euler(0.18, Math.PI, 0),
+      );
+    }
+
     if (driver && driver.state.root) driver.seat(swCenterLocal);
   }
 
@@ -616,11 +690,12 @@ export function createCockpitInterior() {
             const cx = (vA.x + vB.x + vC.x) / 3;
             const cy = (vA.y + vB.y + vC.y) / 3;
             const cz = (vA.z + vB.z + vC.z) / 3;
-            // Remove static grey GLB center rearview mirror housing & any underbody interior floor dipping below the car's rocker panel (y < 0.31m)!
+            // Remove static grey GLB center rearview mirror housing, bulky low driver sun-visor paddle (blocking upper-left windshield),
+            // and any underbody interior floor dipping below the car's rocker panel (y < 0.31m)!
             if (cy < 0.31) {
               continue;
             }
-            if (cx > -0.45 && cx < 0.30 && cy > 0.88 && cy < 1.25 && cz > -0.15 && cz < 0.75) {
+            if (cx > -0.45 && cx < 0.62 && cy > 0.88 && cy < 1.25 && cz > -0.15 && cz < 0.78) {
               continue;
             }
             kept.push(i0, i1, i2);
@@ -695,12 +770,14 @@ export function createCockpitInterior() {
             m.metalness = 0.82;
             obj.material = m;
           } else if (matName.includes('leather_red') && obj.material && typeof obj.material.clone === 'function') {
+            // Motorsport GT-RS racing-gold contrast stitching & dash trim (replaces washed-out salmon pink)
             const m = obj.material.clone();
+            m.color.set('#d9a514');
             if (leatherGrainTex) {
               m.bumpMap = leatherGrainTex;
               m.bumpScale = 0.004;
             }
-            m.roughness = 0.62;
+            m.roughness = 0.56;
             obj.material = m;
           } else if (matName.includes('leather') && obj.material && typeof obj.material.clone === 'function') {
             const m = obj.material.clone();
