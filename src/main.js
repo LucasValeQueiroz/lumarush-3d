@@ -1572,6 +1572,22 @@ btnPhotoMode?.addEventListener('click', togglePhotoMode);
 btnPhotoExit?.addEventListener('click', exitPhotoMode);
 btnPhotoCapture?.addEventListener('click', capturePhotoPng);
 
+const PHOTO_CAMERA_PRESETS = {
+  hero: { yaw: 0.65, pitch: 0.24, distance: 8.6 },
+  side: { yaw: Math.PI / 2, pitch: 0.14, distance: 7.4 },
+  rear: { yaw: Math.PI - 0.35, pitch: 0.22, distance: 7.8 },
+  drone: { yaw: 0.55, pitch: 1.08, distance: 10.5 },
+};
+photoModeBar?.querySelectorAll('[data-photo-preset]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const preset = PHOTO_CAMERA_PRESETS[btn.dataset.photoPreset];
+    if (!preset) return;
+    photoOrbit.yaw = preset.yaw;
+    photoOrbit.pitch = preset.pitch;
+    photoOrbit.distance = preset.distance;
+  });
+});
+
 canvas.addEventListener('pointerdown', (e) => {
   if (!photoModeActive) return;
   photoOrbit.dragging = true;
@@ -1595,7 +1611,7 @@ canvas.addEventListener(
   (e) => {
     if (!photoModeActive) return;
     e.preventDefault();
-    photoOrbit.distance = Math.max(5.2, Math.min(19.0, photoOrbit.distance + e.deltaY * 0.01));
+    photoOrbit.distance = Math.max(3.8, Math.min(19.0, photoOrbit.distance + e.deltaY * 0.01));
   },
   { passive: false },
 );
@@ -1938,7 +1954,7 @@ function renderLoop(now) {
         onBridge: carState.y > 5.0 && !carState.airborne,
         nearGrandstand: carState.progress < 0.06 || carState.progress > 0.94,
         isRaining: Boolean(activeWeather.rain),
-        isCockpit: cameraChase.getMode?.() === 'cockpit',
+        isCockpit: cameraChase.getMode?.() === 'COCKPIT',
         gear,
         boostActive: Boolean(carState.boostActive),
         active: true,
@@ -2341,7 +2357,7 @@ function renderLoop(now) {
     // Freeze-frame 360° Photo Mode: keyboard arrows also orbit smoothly!
     if (input.left) photoOrbit.yaw -= frameDt * 1.4;
     if (input.right) photoOrbit.yaw += frameDt * 1.4;
-    if (input.forward) photoOrbit.distance = Math.max(5.2, photoOrbit.distance - frameDt * 6.5);
+    if (input.forward) photoOrbit.distance = Math.max(3.8, photoOrbit.distance - frameDt * 6.5);
     if (input.backward) photoOrbit.distance = Math.min(19.0, photoOrbit.distance + frameDt * 6.5);
     cameraChase.updatePhotoOrbit(carState, photoOrbit);
     if (speedLinesEl) speedLinesEl.style.opacity = '0';

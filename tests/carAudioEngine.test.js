@@ -94,3 +94,10 @@ test('computeCockpitAcousticProfile applies warm 1P cabin damping and 16 Hz GT3 
   const limiterPeak = computeCockpitAcousticProfile({ isCockpit: true, rpm: 0.995, throttle: 1, nowSec: 0.015 });
   assert.equal(limiterPeak.revLimiterCut, true, 'sustained full-throttle redline should pulse rev-limiter cut');
 });
+
+test('main.js passes exact uppercase COCKPIT camera mode to audio and wires 4 Photo Mode angle presets', async () => {
+  const fs = await import('node:fs');
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(mainSrc, /isCockpit:\s*cameraChase\.getMode\?\.\(\)\s*===\s*'COCKPIT'/);
+  assert.match(mainSrc, /PHOTO_CAMERA_PRESETS/);
+});

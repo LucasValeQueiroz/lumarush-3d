@@ -125,6 +125,12 @@
       style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:40;display:none;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;padding:12px 18px;border-radius:999px;background:rgba(15,23,42,0.88);border:1.5px solid rgba(56,189,248,0.65);box-shadow:0 12px 32px rgba(0,0,0,0.55);color:#f8fafc;backdrop-filter:blur(10px);"
     >
       <span id="photo-mode-hint" style="font-size:12.5px;font-weight:700;color:#cbd5e1;">📸 MODO FOTO 360° • Arraste para girar • Scroll = Zoom</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <button data-photo-preset="hero" type="button" style="padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,0.45);background:rgba(30,41,59,0.9);color:#e2e8f0;font-size:11.5px;font-weight:700;cursor:pointer;">🎯 3/4</button>
+        <button data-photo-preset="side" type="button" style="padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,0.45);background:rgba(30,41,59,0.9);color:#e2e8f0;font-size:11.5px;font-weight:700;cursor:pointer;">📐 Perfil</button>
+        <button data-photo-preset="rear" type="button" style="padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,0.45);background:rgba(30,41,59,0.9);color:#e2e8f0;font-size:11.5px;font-weight:700;cursor:pointer;">🔥 Traseira</button>
+        <button data-photo-preset="drone" type="button" style="padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,0.45);background:rgba(30,41,59,0.9);color:#e2e8f0;font-size:11.5px;font-weight:700;cursor:pointer;">🦅 Drone</button>
+      </div>
       <button
         id="btn-photo-capture"
         type="button"
