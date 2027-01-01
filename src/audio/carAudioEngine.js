@@ -43,6 +43,25 @@ export function computeGearAndRpm(speed, maxSpeed = 64) {
 }
 
 /**
+ * Pure helper computing authentic 1st-person GT cabin acoustic damping vs exterior
+ * open-air exhaust resonance, plus a crisp 16 Hz GT3 redline rev-limiter bounce.
+ */
+export function computeCockpitAcousticProfile({
+  isCockpit = false,
+  rpm = 0.15,
+  throttle = 0,
+  boostActive = false,
+  nowSec = 0,
+} = {}) {
+  const filterCutoffMult = isCockpit ? 0.78 : 1.0;
+  const intakeMult = isCockpit ? 1.22 : 1.0;
+  const windMult = isCockpit ? 0.72 : 1.0;
+  const atRedline = rpm >= 0.985 && throttle > 0.7 && !boostActive;
+  const revLimiterCut = atRedline && Math.sin(nowSec * Math.PI * 32) > 0.25;
+  return { filterCutoffMult, intakeMult, windMult, revLimiterCut };
+}
+
+/**
  * Generates an asymmetric soft-clipping exhaust saturation curve (even + odd harmonics).
  */
 function createSaturationCurve(drive = 3.2, samples = 1024) {
@@ -565,7 +584,14 @@ export class CarAudioEngine {
     }
 
     // 1. Flat-6 Boxer Engine pitch, formants & filter modulation
-    const inShiftCut = now < this.shiftCutUntil;
+    const acoustic = computeCockpitAcousticProfile({
+      isCockpit: Boolean(telemetry.isCockpit),
+      rpm,
+      throttle: clampedThrottle,
+      boostActive,
+      nowSec: now,
+    });
+    const inShiftCut = now < this.shiftCutUntil || acoustic.revLimiterCut;
     const baseFreq = 48 + rpm * 192 + (boostActive ? 22 : 0);
 
     this.oscBankA.frequency.setTargetAtTime(baseFreq, now, 0.04);
@@ -583,12 +609,13 @@ export class CarAudioEngine {
     this.formantWail.gain.setTargetAtTime(wailDb, now, 0.07);
     this.formantWail.frequency.setTargetAtTime(1450 + rpm * 750, now, 0.07);
 
-    // Dynamic Low-Pass Filter
+    // Dynamic Low-Pass Filter (warmer resonant cabin profile in 1st-person Cockpit!)
     const filterCutoff =
-      310 +
-      rpm * 1050 +
-      clampedThrottle * (1600 + rpm * 1650) +
-      (boostActive ? 950 : 0);
+      (310 +
+        rpm * 1050 +
+        clampedThrottle * (1600 + rpm * 1650) +
+        (boostActive ? 950 : 0)) *
+      acoustic.filterCutoffMult;
     this.engineFilter.frequency.setTargetAtTime(
       inShiftCut ? Math.max(300, filterCutoff * 0.42) : filterCutoff,
       now,
@@ -601,7 +628,7 @@ export class CarAudioEngine {
     this.engineGain.gain.setTargetAtTime(targetEngineGain, now, inShiftCut ? 0.015 : 0.055);
 
     // 2. Mechanical Air Intake Roar & Twin-Turbo Spool Whine
-    const intakeLevel = clampedThrottle * (0.06 + rpm * 0.16) + (boostActive ? 0.08 : 0);
+    const intakeLevel = (clampedThrottle * (0.06 + rpm * 0.16) + (boostActive ? 0.08 : 0)) * acoustic.intakeMult;
     this.intakeGain.gain.setTargetAtTime(inShiftCut ? 0.01 : intakeLevel, now, 0.06);
     this.intakeFilter.frequency.setTargetAtTime(280 + rpm * 1150, now, 0.06);
 
@@ -623,9 +650,9 @@ export class CarAudioEngine {
     this.tireFilterA.frequency.setTargetAtTime(1060 + speedRatio * 480, now, 0.07);
     this.tireFilterB.frequency.setTargetAtTime(1980 + speedRatio * 680, now, 0.07);
 
-    // 4. High-Speed Wind / Road Immersion Layer
+    // 4. High-Speed Wind / Road Immersion Layer (attenuated by sealed glass in 1st-person Cockpit)
     const windLevel = Math.max(0, (speedRatio - 0.22) / 0.85);
-    this.windGain.gain.setTargetAtTime(windLevel * windLevel * 0.22, now, 0.12);
+    this.windGain.gain.setTargetAtTime(windLevel * windLevel * 0.22 * acoustic.windMult, now, 0.12);
     this.windBand.frequency.setTargetAtTime(620 + speedRatio * 960, now, 0.12);
 
     // 5. Dynamic Surface & Track-Environment Layers (FIA Curb, Off-Road Gravel, Bridge Hum & Grandstand Crowd)
