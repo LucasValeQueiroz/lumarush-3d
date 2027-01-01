@@ -52,6 +52,26 @@ test('stepBotRacer advances rivals along track and respects difficulty presets',
   assert.ok(proBots[0].speed > kidsBots[0].speed, 'pro bot should drive faster than kids bot');
 });
 
+test('AI rivals anticipate sharp corners, trigger brake lights (bot.braking) and modulate corner speed', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const player = createCarState(track);
+  const bots = createBotRacers(track);
+  const bot = bots[0];
+  bot.speed = 62;
+  // Walk full lap at high entry speed to verify rival brakes before tight corners
+  let sawBraking = false;
+  for (let t = 0; t < 1.0; t += 0.02) {
+    bot.progress = t;
+    bot.speed = 62;
+    bot.boostTimer = 0;
+    bot.boostActive = false;
+    bot.airborne = false;
+    stepBotRacer(bot, player, track, 1 / 60, 'pro');
+    if (bot.braking) sawBraking = true;
+  }
+  assert.ok(sawBraking, 'AI rival should engage bot.braking when approaching sharp Sunny Valley corners at high speed');
+});
+
 test('computeRaceStandings ranks player accurately against bots', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
   const player = createCarState(track);
