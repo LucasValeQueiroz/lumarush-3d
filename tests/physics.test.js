@@ -119,6 +119,26 @@ test('resetCarToTrack realigns car to track center and zeros speed', () => {
   assert.equal(car.wrongWay, false);
 });
 
+test('analog gamepad counter-steering triggers counterSteering bonus & lateralG telemetry tracks cornering', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track);
+  // Build speed and initiate a left drift with handbrake
+  for (let i = 0; i < 120; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true }, track, 1 / 60);
+  }
+  for (let i = 0; i < 20; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true, left: true, drift: true }, track, 1 / 60);
+  }
+  assert.ok(Math.abs(car.lateralG) > 0.15, `expected nonzero lateralG while cornering, got ${car.lateralG}`);
+  // Now counter-steer with a partial analog stick value (steerAxis = -0.55)
+  let sawCounterSteer = false;
+  for (let i = 0; i < 12; i++) {
+    stepCarPhysics(car, { ...NO_INPUT, forward: true, steerAxis: -0.55 }, track, 1 / 60);
+    if (car.counterSteering) sawCounterSteer = true;
+  }
+  assert.ok(sawCounterSteer, 'partial analog stick counter-steer (-0.55) should engage counterSteering');
+});
+
 test('real-life drift: turn right + tap Space handbrake -> release Space + counter-steer left sustains drift and fires Mini-Turbo', () => {
   const track = createTrack(SUNNY_VALLEY_TRACK);
   const car = createCarState(track, { lateralOffset: -6 });

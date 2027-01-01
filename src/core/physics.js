@@ -114,6 +114,8 @@ export function createCarState(track, options = {}) {
     steerAngle: 0,
     chassisRoll: 0,
     chassisPitch: 0,
+    lateralG: 0,
+    longitudinalG: 0,
     wheelSpin: 0,
     braking: false,
     handbrake: false,
@@ -348,8 +350,7 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
     // Right drift (driftDir = -1) -> counter-steer is LEFT (rawSteer > 0)
     state.counterSteering =
       Math.abs(slipAngle) >= config.driftSlipThreshold &&
-      rawSteer !== 0 &&
-      rawSteer === -state.driftDir;
+      rawSteer * state.driftDir < -0.15;
 
     const chargeMult = state.counterSteering ? 1.45 : 1.0;
     state.driftCharge = Math.min(100, state.driftCharge + config.driftChargeRate * chargeMult * safeDt);
@@ -636,8 +637,11 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
       state.vy = 0;
       state.airborne = false;
       state.lastJumpAirTime = state.airTime;
-      // Inject real vertical landing impulse into spring-damper suspension!
+      // Inject real vertical landing impulse into spring-damper suspension & front nose-dip pitch!
       state.suspensionVel -= clamp(landingImpact * 0.38, 1.0, 6.4);
+      if (landingImpact >= 4.5) {
+        state.chassisPitch = clamp(state.chassisPitch + landingImpact * 0.011, -0.22, 0.14);
+      }
       if (landingImpact >= 9.0 && !state.offTrack) {
         state.bottomOutSparks = Math.max(state.bottomOutSparks || 0, 0.32);
       }
@@ -900,8 +904,17 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   }
   state.reversing = state.speed < -0.5;
 
+  // Live lateral & longitudinal G-force telemetry for realistic cornering roll & cockpit weight transfer
+  const prevSpeed = state.speed || 0;
+  const rawLatG = clamp((vForward * (state.yawRate || 0)) / 9.81, -2.5, 2.5);
+  state.lateralG = (state.lateralG || 0) + (rawLatG - (state.lateralG || 0)) * Math.min(1, 10 * safeDt);
+  const rawLonG = clamp(((state.speed - prevSpeed) / Math.max(0.008, safeDt)) / 9.81, -2.5, 2.5);
+  state.longitudinalG = (state.longitudinalG || 0) + (rawLonG - (state.longitudinalG || 0)) * Math.min(1, 10 * safeDt);
+
   // Visual Pixar chassis lean & longitudinal weight-transfer pitch (squat on launch/boost, nose-dive on braking!)
-  const leanFactor = state.drifting ? clamp(state.slipAngle * 2.2, -1.35, 1.35) : state.steerInput;
+  const leanFactor = state.drifting
+    ? clamp(state.slipAngle * 2.2, -1.35, 1.35)
+    : clamp(state.steerInput * 0.65 + (state.lateralG / 1.8) * 0.45, -1.35, 1.35);
   const wheelspinWiggle =
     state.wheelspin > 0.25 && Math.abs(state.steerInput) < 0.15
       ? Math.sin(state.totalTime * 22) * 0.014 * state.wheelspin
