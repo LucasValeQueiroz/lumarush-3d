@@ -78,4 +78,9 @@ test('cockpitInterior.js seals 3P rear parcel shelf & cabin tub cleanly and hide
     /gaugeCanvas\.width\s*=\s*1024/,
     'GT-RS instrument cluster must render at crisp HiDPI 1024x384 resolution',
   );
+  assert.match(
+    src,
+    /goldStitchMat/,
+    'GT-RS center console shifter boot & knob must feature racing-gold contrast stitching',
+  );
 });
