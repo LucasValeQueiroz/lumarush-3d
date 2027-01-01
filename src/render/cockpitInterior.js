@@ -197,48 +197,80 @@ export function createCockpitInterior() {
   cabinTubGroup.add(floorPan, rearBulkhead, rearParcelShelf, centerTunnel, leftDoorInner, rightDoorInner, frontFirewall, dashUpper);
   group.add(cabinTubGroup);
 
-  // Sculpted 3D GT Center-Console Transmission Tunnel + Sport Gear Shifter
+  // Sculpted 3D GT-RS Center-Console Transmission Tunnel + Gold-Stitched Leather Boot & Motorsport Shifter
   const shifterBase = new THREE.Group();
-  const consoleCarbonMat = new THREE.MeshStandardMaterial({ color: '#141923', roughness: 0.42, metalness: 0.35 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: '#11151d', roughness: 0.78, metalness: 0.08 });
-  const bezelMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.24, metalness: 0.85 });
-  const shaftMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.88 });
-  const knobMat = new THREE.MeshStandardMaterial({ color: '#0f131a', roughness: 0.42, metalness: 0.25 });
-  const ringMat = new THREE.MeshStandardMaterial({
-    color: '#ef4444',
-    emissive: new THREE.Color('#ef4444'),
-    emissiveIntensity: 0.45,
-    roughness: 0.3,
-    metalness: 0.4,
+  const consoleCarbonMat = new THREE.MeshStandardMaterial({
+    color: '#181e2a',
+    map: carbonWeaveTex || null,
+    roughness: 0.36,
+    metalness: 0.42,
+  });
+  const bootMat = new THREE.MeshStandardMaterial({
+    color: '#12161f',
+    bumpMap: leatherGrainTex || null,
+    bumpScale: 0.004,
+    roughness: 0.74,
+    metalness: 0.08,
+  });
+  const bezelMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.88 });
+  const shaftMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.18, metalness: 0.90 });
+  const knobMat = new THREE.MeshStandardMaterial({
+    color: '#141922',
+    bumpMap: leatherGrainTex || null,
+    bumpScale: 0.0035,
+    roughness: 0.48,
+    metalness: 0.22,
+  });
+  const goldStitchMat = new THREE.MeshStandardMaterial({
+    color: '#eab308',
+    emissive: new THREE.Color('#854d0e'),
+    emissiveIntensity: 0.18,
+    roughness: 0.38,
+    metalness: 0.25,
   });
 
-  // Dark carbon center console tunnel so shifter sits solidly on a GT console (never white floor!)
+  // 2x2 Carbon-weave GT center console tunnel + brushed-aluminum shifter surround trim plate
   const consoleTunnel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.56), consoleCarbonMat);
   consoleTunnel.position.set(0, -0.09, -0.04);
-  shifterBase.add(consoleTunnel);
+  const consoleTrimPlate = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.006, 0.185), bezelMat);
+  consoleTrimPlate.position.set(0, 0.002, 0.0);
+  shifterBase.add(consoleTunnel, consoleTrimPlate);
 
-  const bootBezel = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.006, 8, 22), bezelMat);
+  const bootBezel = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.0055, 8, 24), bezelMat);
   bootBezel.rotation.x = Math.PI / 2;
-  bootBezel.position.y = 0.004;
+  bootBezel.position.y = 0.006;
   shifterBase.add(bootBezel);
 
-  const bootMesh = new THREE.Mesh(new THREE.ConeGeometry(0.050, 0.072, 16), bootMat);
-  bootMesh.position.y = 0.036;
+  const bootMesh = new THREE.Mesh(new THREE.ConeGeometry(0.050, 0.074, 18), bootMat);
+  bootMesh.position.y = 0.038;
   shifterBase.add(bootMesh);
+
+  // Twin racing-gold contrast stitching seams running down the GT-RS leather shift boot
+  for (const sx of [-1, 1]) {
+    const bootStitch = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0022, 0.072, 6), goldStitchMat);
+    bootStitch.position.set(sx * 0.025, 0.038, -0.012);
+    bootStitch.rotation.z = sx * 0.54;
+    bootStitch.rotation.x = 0.18;
+    shifterBase.add(bootStitch);
+  }
 
   shifterPivot = new THREE.Group();
   shifterPivot.position.set(0, 0.03, 0);
   const shaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.105, 12), shaftMat);
   shaftMesh.position.y = 0.054;
-  const knobMesh = new THREE.Mesh(new THREE.SphereGeometry(0.029, 16, 14), knobMat);
-  knobMesh.scale.set(1.0, 1.12, 1.0);
-  knobMesh.position.y = 0.122;
-  const knobRing = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.0034, 8, 20), ringMat);
+  const knobCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.012, 0.018, 16), bezelMat);
+  knobCollar.position.y = 0.098;
+  const knobMesh = new THREE.Mesh(new THREE.SphereGeometry(0.0285, 18, 14), knobMat);
+  knobMesh.scale.set(1.0, 1.14, 1.0);
+  knobMesh.position.y = 0.123;
+  const knobCap = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.022, 0.004, 18), bezelMat);
+  knobCap.position.y = 0.153;
+  const knobRing = new THREE.Mesh(new THREE.TorusGeometry(0.0235, 0.0028, 8, 22), goldStitchMat);
   knobRing.rotation.x = Math.PI / 2;
-  knobRing.position.y = 0.139;
+  knobRing.position.y = 0.146;
   shifterGripTarget = new THREE.Object3D();
   shifterGripTarget.position.set(0, 0.128, 0);
-  shifterPivot.add(shaftMesh, knobMesh, knobRing, shifterGripTarget);
+  shifterPivot.add(shaftMesh, knobCollar, knobMesh, knobCap, knobRing, shifterGripTarget);
   shifterBase.add(shifterPivot);
   shifterBase.position.set(swCenterLocal.x - 0.29, swCenterLocal.y - 0.22, swCenterLocal.z + 0.14);
   group.add(shifterBase);

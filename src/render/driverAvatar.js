@@ -403,14 +403,14 @@ export function createDriverAvatar({ group, loader, url, onLoaded }) {
     const isShifting = side === 'Right' && shiftBlend > 0.001 && shifterTarget;
     if (isShifting) {
       groupLocalPos(shifterTarget, _shiftPos);
-      // Land palm cleanly ON TOP of the spherical GT shift knob so all 5 fingers cup snugly over it!
-      _shiftWrist.set(_shiftPos.x + 0.018, _shiftPos.y + 0.026, _shiftPos.z - 0.056);
+      // Calibrated for realistic 0.47m adult hand length: lands palm center cleanly ON TOP of the GT-RS shift knob!
+      _shiftWrist.set(_shiftPos.x + 0.020, _shiftPos.y + 0.034, _shiftPos.z - 0.072);
       _wrist.lerp(_shiftWrist, shiftBlend);
-      // Natural human clearance arc: pulls back (-Z) toward driver to cleanly clear the solid wheel rim!
+      // Natural human clearance arc: pulls back (-Z) toward driver to cleanly clear the solid 3:00 wheel rim!
       const arc = Math.sin(shiftBlend * Math.PI);
-      _wrist.z -= 0.068 * arc;
-      _wrist.x -= 0.022 * arc;
-      _wrist.y -= 0.010 * arc;
+      _wrist.z -= 0.078 * arc;
+      _wrist.x -= 0.024 * arc;
+      _wrist.y -= 0.012 * arc;
     }
 
     groupLocalPos(bones.fore, _tmp);
