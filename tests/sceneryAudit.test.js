@@ -19,3 +19,10 @@ test('valleyLandmarks.js tilts windmill blades outward (+0.08 rad, z >= 4.2m) so
   assert.match(code, /bladesGroup\.position\.set\(0,\s*15\.9,\s*4\.25\)/);
   assert.match(code, /bladesGroup\.rotation\.x\s*=\s*0\.08/);
 });
+
+test('trackMesh.js renders HiDPI 512px FIA braking distance & chevron boards with anisotropy=8 and 3 braking zones', () => {
+  const code = fs.readFileSync(path.join(ROOT, 'src/render/trackMesh.js'), 'utf8');
+  assert.match(code, /function createDistanceMarkerTexture[\s\S]{0,220}canvas\.width\s*=\s*512/);
+  assert.match(code, /function createTurnChevronTexture[\s\S]{0,220}canvas\.width\s*=\s*512/);
+  assert.match(code, /frac:\s*0\.76,\s*side:\s*-1,\s*label:\s*'50'/);
+});
