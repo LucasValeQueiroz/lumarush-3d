@@ -4,6 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { createDriverAvatar } from './driverAvatar.js';
 import { computeGearShiftBlend, computeShiftLightState } from '../core/armIk.js';
 import { computeClusterModeBadge } from '../core/renderMath.js';
+import { computeWiperSweepRate } from './windshieldRain.js';
 
 /**
  * Photorealistic 3D GT cockpit for the Luma701:
@@ -1182,8 +1183,10 @@ export function createCockpitInterior() {
 
     if (realWipersMesh) {
       if (isRaining) {
-        wiperPhase += dt * 4.2;
-        realWipersMesh.rotation.z = realWipersBaseRot + Math.sin(wiperPhase) * 0.08;
+        const rainLevel = carState?.roadWetness ?? 1;
+        const spdRatio = Math.min(1.25, Math.abs(kmh) / 220);
+        wiperPhase += dt * computeWiperSweepRate({ rainIntensity: rainLevel, speedRatio: spdRatio });
+        realWipersMesh.rotation.z = realWipersBaseRot + Math.sin(wiperPhase) * 0.085;
       } else {
         realWipersMesh.rotation.z = realWipersBaseRot;
       }
