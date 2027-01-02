@@ -101,6 +101,7 @@ export function createCarState(track, options = {}) {
     hardBraking: false,
     perfectLaunch: false,
     brakeHeat: 0,
+    tireTempC: 58,
     reversing: false,
     // Real spring-damper suspension compression, bottom-out sparks & FIA curb rumble
     suspensionOffset: 0,
@@ -506,9 +507,10 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
 
   // Choose lateral grip based on surface (off-road grass vs asphalt), weather wetness & drift state
   const gripMult = config.weatherGripFactor ?? 1.0;
+  const tireThermal = computeTireThermalGrip(state.tireTempC ?? 58);
   let lateralGrip = state.offTrack && !state.airborne
     ? config.offRoadLateralGrip * gripMult
-    : config.normalLateralGrip * gripMult;
+    : config.normalLateralGrip * gripMult * tireThermal.gripMultiplier;
   if (handbrake && vForward >= config.driftMinSpeed * 0.7) {
     lateralGrip = config.handbrakeLateralGrip;
   } else if (state.drifting) {
@@ -919,6 +921,13 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
   }
   state.reversing = state.speed < -0.5;
 
+  // GT3 progressive tire thermal model (warms up via cornering/drift/braking into 70..98°C optimal bite!)
+  const ambientTireC = state.isRaining ? 42 : 52;
+  const heatLoad =
+    (!state.airborne ? Math.abs(state.lateralG || 0) * 5.2 + (state.drifting ? 11.5 : 0) + (state.braking ? 3.5 : 0) * speedRatio : 0);
+  const coolPull = ((state.tireTempC ?? 58) - ambientTireC) * (state.isRaining ? 0.14 : 0.085);
+  state.tireTempC = clamp((state.tireTempC ?? 58) + (heatLoad - coolPull) * safeDt, 38, 114);
+
   // Live lateral & longitudinal G-force telemetry for realistic cornering roll & cockpit weight transfer
   const prevSpeed = state.speed || 0;
   const rawLatG = clamp((vForward * (state.yawRate || 0)) / 9.81, -2.5, 2.5);
@@ -1094,4 +1103,38 @@ export function computeActiveAeroState(state = {}) {
     return { mode: 'downforce', wingPitchRad: -0.14, label: 'DOWNFORCE' };
   }
   return { mode: 'cruise', wingPitchRad: -0.05, label: 'AUTO' };
+}
+
+/**
+ * Pure GT3 tire thermal grip curve:
+ * - Cold (<70°C): 0.97..1.00x (blue)
+ * - Optimal (70..98°C): 1.04x peak cornering bite (green)
+ * - Overheated (>98°C): eases to 0.96x (orange)
+ */
+export function computeTireThermalGrip(tireTempC = 58) {
+  const t = clamp(Number(tireTempC) || 58, 35, 120);
+  if (t < 70) {
+    const frac = clamp((t - 40) / 30, 0, 1);
+    return {
+      tempC: Math.round(t),
+      zone: 'cold',
+      color: '#38bdf8',
+      gripMultiplier: Number((0.97 + frac * 0.03).toFixed(3)),
+    };
+  }
+  if (t <= 98) {
+    return {
+      tempC: Math.round(t),
+      zone: 'optimal',
+      color: '#22c55e',
+      gripMultiplier: 1.04,
+    };
+  }
+  const overFrac = clamp((t - 98) / 16, 0, 1);
+  return {
+    tempC: Math.round(t),
+    zone: 'hot',
+    color: '#f97316',
+    gripMultiplier: Number((1.04 - overFrac * 0.08).toFixed(3)),
+  };
 }
