@@ -1856,6 +1856,7 @@ const btnPhotoCapture = document.getElementById('btn-photo-capture');
 const photoShutterFlash = document.getElementById('photo-shutter-flash');
 
 let photoModeActive = false;
+let photoWeatherOverride = null;
 const photoOrbit = { yaw: 0.65, pitch: 0.28, distance: 9.6, fov: 56, rollDeg: 0, dragging: false, lastX: 0, lastY: 0 };
 
 function enterPhotoMode() {
@@ -1884,6 +1885,10 @@ function exitPhotoMode() {
   if (!photoModeActive) return;
   photoModeActive = false;
   photoOrbit.dragging = false;
+  if (photoWeatherOverride) {
+    photoWeatherOverride = null;
+    applyWeatherPreset(WEATHER_PRESETS[settings.weather] || WEATHER_PRESETS.sunny, trackMesh);
+  }
   photoModeBar?.classList.add('hidden');
   photoModeBar?.style.setProperty('display', 'none');
   hudTop.classList.remove('hud-hidden');
@@ -1892,6 +1897,16 @@ function exitPhotoMode() {
   carMesh.setCockpitView?.(cameraChase.getMode() === 'COCKPIT');
   raceActive = true;
 }
+
+document.getElementById('photo-weather-bar')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-photo-weather]');
+  if (!btn || !photoModeActive) return;
+  const wId = btn.dataset.photoWeather;
+  const preset = WEATHER_PRESETS[wId];
+  if (!preset) return;
+  photoWeatherOverride = wId;
+  applyWeatherPreset(preset, trackMesh);
+});
 
 function togglePhotoMode() {
   if (photoModeActive) exitPhotoMode();
@@ -1922,7 +1937,8 @@ function capturePhotoPng() {
   ctx.fillText('LUMAIRAM GP • LUMARUSH 3D', out.width - pad, out.height - pad - 16);
   ctx.font = `700 ${Math.max(12, Math.round(out.width * 0.012))}px system-ui, -apple-system, sans-serif`;
   ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
-  ctx.fillText(`Vale Ensolarado • ${speedToKmh(carState.speed)} KM/H`, out.width - pad, out.height - pad);
+  const photoSpd = formatDisplaySpeed(carState.speed, settings.speedUnit);
+  ctx.fillText(`Vale Ensolarado • ${photoSpd.value} ${photoSpd.unitLabel}`, out.width - pad, out.height - pad);
   ctx.restore();
 
   // Camera shutter flash feedback
