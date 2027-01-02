@@ -4,7 +4,9 @@ import {
   computeCockpitShakeAmplitude,
   computeChaseDynamicFov,
   clampPhotoCameraLens,
+  computeSurfaceCameraRumble,
 } from '../src/core/renderMath.js';
+import { HAPTIC_PATTERNS } from '../src/input/mobileControls.js';
 
 test('computeCockpitShakeAmplitude strictly clamps 1st-person cockpit shake <= 2.4cm even on heavy guardrail smash', () => {
   const maxTraumaCockpit = computeCockpitShakeAmplitude(true, true, 1.0, 1.5);
@@ -39,4 +41,13 @@ test('clampPhotoCameraLens clamps telephoto FOV, Dutch roll tilt, and macro zoom
     rollDeg: -22,
     distance: 19.0,
   });
+});
+
+test('computeSurfaceCameraRumble vibrates on FIA curbs/grass and stays silent airborne or stopped', () => {
+  assert.equal(computeSurfaceCameraRumble({ onCurb: true, airborne: true, speedRatio: 0.9, shakeTime: 0.5 }), 0);
+  assert.equal(computeSurfaceCameraRumble({ onCurb: false, offTrack: false, speedRatio: 0.9, shakeTime: 0.5 }), 0);
+  const chaseCurb = Math.abs(computeSurfaceCameraRumble({ onCurb: true, speedRatio: 0.8, shakeTime: Math.PI / (2 * 76), isCockpit: false }));
+  const cockpitCurb = Math.abs(computeSurfaceCameraRumble({ onCurb: true, speedRatio: 0.8, shakeTime: Math.PI / (2 * 76), isCockpit: true }));
+  assert.ok(chaseCurb > cockpitCurb && cockpitCurb > 0 && cockpitCurb <= 0.012);
+  assert.equal(HAPTIC_PATTERNS.curb, 8);
 });

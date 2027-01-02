@@ -2347,6 +2347,9 @@ function renderLoop(now) {
       if (carState.justLandedJump) {
         hapticsController.trigger('landing');
       }
+      if (carState.onCurb && !carState.airborne && Math.abs(carState.speed) > 12) {
+        hapticsController.trigger('curb');
+      }
       if (carState.justCrossedCheckpoint >= 0) {
         hapticsController.trigger('checkpoint');
         const splitInfo = sectorDeltaTracker.recordSector(

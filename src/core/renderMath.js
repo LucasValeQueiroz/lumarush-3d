@@ -94,3 +94,23 @@ export function clampPhotoCameraLens({ fov = 56, rollDeg = 0, distance = 9.6 } =
     distance: Math.max(3.8, Math.min(19.0, Number(distance) || 9.6)),
   };
 }
+
+/**
+ * Pure tactile vertical camera micro-vibration when biting FIA apex curbs or
+ * bouncing across off-track alpine meadow grass.
+ */
+export function computeSurfaceCameraRumble({
+  onCurb = false,
+  offTrack = false,
+  airborne = false,
+  speedRatio = 0,
+  shakeTime = 0,
+  isCockpit = false,
+} = {}) {
+  if (airborne || (!onCurb && !offTrack)) return 0;
+  const sr = Math.max(0, Math.min(1, Number(speedRatio) || 0));
+  if (sr < 0.08) return 0;
+  const freq = onCurb ? 76 : 44;
+  const baseAmp = isCockpit ? (onCurb ? 0.01 : 0.012) : (onCurb ? 0.032 : 0.044);
+  return Math.sin((Number(shakeTime) || 0) * freq) * baseAmp * sr;
+}
