@@ -318,7 +318,7 @@
             <span id="hud-gear-badge" class="hud-gear-badge" title="Marcha atual">1</span>
             <span id="hud-speed-value">0</span>
           </div>
-          <span class="hud-speed-unit">KM/H</span>
+          <span id="hud-speed-unit" class="hud-speed-unit">KM/H</span>
           <div class="hud-rpm-bar" aria-label="RPM">
             <div id="hud-rpm-fill" class="hud-rpm-fill"></div>
           </div>
@@ -514,6 +514,14 @@
             <button type="button" class="seg-btn active" data-audio-vol="normal">🔊 50%</button>
             <button type="button" class="seg-btn" data-audio-vol="loud">🔊 80%</button>
             <button type="button" class="seg-btn seg-ultra" data-audio-vol="cinema">🔥 GT3</button>
+          </div>
+        </div>
+
+        <div id="speed-unit-row" class="custom-row tab-hidden" data-settings-tab="track">
+          <span class="custom-label">🏎️ Unidade de Velocidade: <strong id="selected-speed-unit-label">KM/H</strong></span>
+          <div id="speed-unit-picker" class="seg-row" style="grid-template-columns:repeat(2,1fr);">
+            <button type="button" class="seg-btn active" data-speed-unit="kmh">KM/H (Métrico)</button>
+            <button type="button" class="seg-btn" data-speed-unit="mph">MPH (Milhas)</button>
           </div>
         </div>
 

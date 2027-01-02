@@ -387,6 +387,7 @@ export const DEFAULT_SETTINGS = {
   wheelFinish: 'silver',
   touchOpacity: 'medium',
   audioVolume: 'normal',
+  speedUnit: 'kmh',
 };
 
 export const SETTINGS_STORAGE_KEY = 'lumarush3d_settings_v1';
@@ -445,6 +446,7 @@ export function normalizeSettings(raw = {}) {
     raw && AUDIO_VOLUME_PRESETS[raw.audioVolume]
       ? raw.audioVolume
       : DEFAULT_SETTINGS.audioVolume;
+  const speedUnit = raw && raw.speedUnit === 'mph' ? 'mph' : 'kmh';
 
   return {
     carPreset,
@@ -467,6 +469,7 @@ export function normalizeSettings(raw = {}) {
     wheelFinish,
     touchOpacity,
     audioVolume,
+    speedUnit,
   };
 }
 

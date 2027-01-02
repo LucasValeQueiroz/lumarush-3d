@@ -7,6 +7,7 @@ import {
   stepCarPhysics,
   resetCarToTrack,
   speedToKmh,
+  formatDisplaySpeed,
   triggerLaunchControl,
   computeLaunchGaugeState,
   computeTelemetryDisplay,
@@ -670,4 +671,9 @@ test('computeTireThermalGrip awards peak +4% grip in 70-98°C optimal GT3 window
   assert.equal(opt.zone, 'optimal');
   assert.equal(hot.zone, 'hot');
   assert.ok(opt.gripMultiplier > cold.gripMultiplier && opt.gripMultiplier > hot.gripMultiplier);
+});
+
+test('formatDisplaySpeed converts meters/sec accurately to KM/H and MPH', () => {
+  assert.deepEqual(formatDisplaySpeed(50, 'kmh'), { value: 180, unitLabel: 'KM/H' });
+  assert.deepEqual(formatDisplaySpeed(50, 'mph'), { value: 112, unitLabel: 'MPH' });
 });
