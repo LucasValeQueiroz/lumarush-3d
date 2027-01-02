@@ -173,6 +173,11 @@
         <label style="display:flex;align-items:center;gap:4px;">🔍 <input id="photo-fov-slider" type="range" min="28" max="78" value="56" style="width:62px;accent-color:#38bdf8;" title="Lente / FOV"/></label>
         <label style="display:flex;align-items:center;gap:4px;">📐 <input id="photo-roll-slider" type="range" min="-22" max="22" value="0" style="width:62px;accent-color:#facc15;" title="Inclinação (Roll)"/></label>
       </div>
+      <div id="photo-weather-bar" style="display:flex;gap:4px;align-items:center;" aria-label="Clima do Modo Foto">
+        <button data-photo-weather="sunny" type="button" title="Sol Alpino" style="padding:5px 8px;border-radius:999px;border:1px solid rgba(148,163,184,0.45);background:rgba(30,41,59,0.9);color:#f8fafc;font-size:12px;cursor:pointer;">☀️</button>
+        <button data-photo-weather="sunset" type="button" title="Pôr do Sol Golden-Hour" style="padding:5px 8px;border-radius:999px;border:1px solid rgba(148,163,184,0.45);background:rgba(30,41,59,0.9);color:#f8fafc;font-size:12px;cursor:pointer;">🌅</button>
+        <button data-photo-weather="rain" type="button" title="Chuva Reflexiva" style="padding:5px 8px;border-radius:999px;border:1px solid rgba(148,163,184,0.45);background:rgba(30,41,59,0.9);color:#f8fafc;font-size:12px;cursor:pointer;">🌧️</button>
+      </div>
       <button
         id="btn-photo-capture"
         type="button"

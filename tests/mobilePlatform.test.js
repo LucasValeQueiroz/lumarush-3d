@@ -239,3 +239,11 @@ test('Pause menu offers 1-tap Restart Race button and Shift+R quick-restart shor
   assert.ok(mainSrc.includes('if (e.shiftKey)'), 'main.js must support Shift+R full race quick-restart');
   assert.ok(mainSrc.includes("btnRestartRace?.addEventListener('click'"), 'main.js must wire 1-tap pause menu restart');
 });
+
+test('Photo Mode 360° exposes 1-tap Weather Switcher (sunny/sunset/rain) and restores weather on exit', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="photo-weather-bar"'), 'index.html must include #photo-weather-bar');
+  assert.ok(html.includes('data-photo-weather="sunset"'), 'Photo Mode must allow 1-tap Golden-Hour sunset switch');
+  assert.ok(mainSrc.includes('photoWeatherOverride'), 'main.js must track and restore race weather on exitPhotoMode()');
+});
