@@ -130,3 +130,14 @@ export function resolveEffectiveGraphicsPreset(preset, isMobile = false) {
     ...overrides,
   };
 }
+
+/**
+ * Determines whether the 11 AI rival cars should use the full hero-grade
+ * `gt911-draco.glb` (Luma701 GT-RS) mesh with shared GPU geometry buffers.
+ * Enabled on ALL Desktop tiers and ALL Mobile tiers except ultra-light "Tá Liso" (`potato`)
+ * so rival cars match the player's car quality on modern phones!
+ */
+export function shouldUseHighPolyRivalGlb({ isMobile = false, graphicsTier = 'medium' } = {}) {
+  if (!isMobile) return true;
+  return graphicsTier !== 'potato';
+}

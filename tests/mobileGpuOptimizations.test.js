@@ -22,7 +22,7 @@ test('carMesh.js shares contact shadow texture, disposes procedural fallback aft
   assert.match(src, /let sharedContactShadowTex = null/);
   assert.match(src, /disposeGroupGeometries\(proceduralBodyGroup\)/);
   assert.match(src, /disposeGroupGeometries\(proceduralWheelsGroup\)/);
-  assert.match(src, /const paintMat = isRival\s*\?\s*new THREE\.MeshStandardMaterial/);
+  assert.match(src, /const paintMat = !usePhysicalClearcoat\s*\?\s*new THREE\.MeshStandardMaterial/);
 });
 
 test('styles.css eliminates backdrop-filter WebGL readback stalls on touch/mobile GPUs', () => {
