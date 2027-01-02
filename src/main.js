@@ -7,6 +7,7 @@ import {
   formatDisplaySpeed,
   createDriftComboState,
   stepDriftScoreCombo,
+  computeSteeringAssistAxis,
   stepCarPhysics,
   triggerLaunchControl,
   computeLaunchGaugeState,
@@ -1075,6 +1076,13 @@ function syncSettingsUI() {
     btn.classList.toggle('active', (btn.dataset.compactHud === 'on') === settings.compactHud);
   });
   document.body.classList.toggle('hud-compact', Boolean(settings.compactHud));
+  const steerAssistLabel = document.getElementById('selected-steering-assist-label');
+  if (steerAssistLabel) {
+    steerAssistLabel.textContent = settings.steeringAssist ? 'Ativa (Suave)' : 'Desligada';
+  }
+  document.querySelectorAll('#steering-assist-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', (btn.dataset.steeringAssist === 'on') === settings.steeringAssist);
+  });
 }
 
 document.getElementById('lang-picker')?.addEventListener('click', (e) => {
@@ -1238,6 +1246,13 @@ document.getElementById('compact-hud-picker')?.addEventListener('click', (e) => 
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.compactHud) return;
   settings = saveSettings({ ...settings, compactHud: btn.dataset.compactHud === 'on' });
+  syncSettingsUI();
+});
+
+document.getElementById('steering-assist-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.steeringAssist) return;
+  settings = saveSettings({ ...settings, steeringAssist: btn.dataset.steeringAssist === 'on' });
   syncSettingsUI();
 });
 
@@ -2205,6 +2220,12 @@ function renderLoop(now) {
     const wheelAxis = virtualWheelController.getSteerAxis();
     if (wheelAxis !== 0) {
       activeInput.steerAxis = wheelAxis;
+    }
+  }
+  if (settings.steeringAssist && !activeInput.left && !activeInput.right) {
+    const assistAxis = computeSteeringAssistAxis(carState, track);
+    if (assistAxis !== 0) {
+      activeInput.steerAxis = Math.max(-1, Math.min(1, (activeInput.steerAxis || 0) + assistAxis));
     }
   }
   if (

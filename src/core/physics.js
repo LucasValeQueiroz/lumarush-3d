@@ -1198,3 +1198,25 @@ export function stepDriftScoreCombo(combo, carState, dt) {
   }
   return combo;
 }
+
+/**
+ * Optional Asphalt/Real-Racing-style gentle steering assist for mobile & tilt play.
+ * Returns a subtle steering correction in [-0.45, +0.45] (+ = left, - = right)
+ * using upcoming track tangent + lateral edge centering without overriding manual lock.
+ */
+export function computeSteeringAssistAxis(carState, track) {
+  if (!carState || !track || carState.airborne || Math.abs(carState.speed || 0) < 10) {
+    return 0;
+  }
+  const aheadT = ((carState.progress || 0) + 0.016) % 1;
+  const aheadFrame = sampleTrackAt(track, aheadT);
+  let headingErr = aheadFrame.heading - (carState.heading || 0);
+  while (headingErr > Math.PI) headingErr -= Math.PI * 2;
+  while (headingErr < -Math.PI) headingErr += Math.PI * 2;
+
+  const halfW = Math.max(4, track.halfWidth || 10);
+  const lat = Number(carState.lateralOffset) || 0;
+  // Positive lateralOffset is along track right (+rx); pull gently back toward center when near edge
+  const edgePull = Math.abs(lat) > halfW * 0.45 ? -clamp((lat / halfW) * 0.42, -0.35, 0.35) : 0;
+  return clamp(headingErr * 0.85 + edgePull, -0.45, 0.45);
+}

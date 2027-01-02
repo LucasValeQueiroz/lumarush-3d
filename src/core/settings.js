@@ -394,6 +394,7 @@ export const DEFAULT_SETTINGS = {
   touchOpacity: 'medium',
   touchScale: 'medium',
   compactHud: false,
+  steeringAssist: false,
   audioVolume: 'normal',
   speedUnit: 'kmh',
 };
@@ -458,6 +459,10 @@ export function normalizeSettings(raw = {}) {
     raw && typeof raw.compactHud === 'boolean'
       ? raw.compactHud
       : DEFAULT_SETTINGS.compactHud;
+  const steeringAssist =
+    raw && typeof raw.steeringAssist === 'boolean'
+      ? raw.steeringAssist
+      : DEFAULT_SETTINGS.steeringAssist;
   const audioVolume =
     raw && AUDIO_VOLUME_PRESETS[raw.audioVolume]
       ? raw.audioVolume
@@ -486,6 +491,7 @@ export function normalizeSettings(raw = {}) {
     touchOpacity,
     touchScale,
     compactHud,
+    steeringAssist,
     audioVolume,
     speedUnit,
   };
