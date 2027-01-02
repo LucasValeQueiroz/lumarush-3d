@@ -77,7 +77,11 @@ import { createMinimap } from './ui/minimap.js';
 import { createLanClient } from './net/lanClient.js';
 import { createOnlineRoomClient } from './net/onlineRoomClient.js';
 import { createGamepadManager, mergeDriveInput } from './input/gamepadInput.js';
-import { createTiltSteerController, createHapticsController } from './input/mobileControls.js';
+import {
+  createTiltSteerController,
+  createHapticsController,
+  createVirtualWheelController,
+} from './input/mobileControls.js';
 import {
   createDynamicResolutionGovernor,
   detectRecommendedGraphicsPreset,
@@ -300,6 +304,10 @@ notifyAndroidGameState('menu');
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
 const tiltSteerController = createTiltSteerController();
 const hapticsController = createHapticsController({ enabled: settings.hapticsEnabled });
+const virtualWheelController = createVirtualWheelController({
+  wheelEl: document.getElementById('touch-wheel-pad'),
+  rimEl: document.getElementById('touch-wheel-rim'),
+});
 const gamepadManager = createGamepadManager({
   onStatusChange: ({ count }) => {
     if (!gamepadStatusPill) return;
@@ -903,6 +911,17 @@ function syncSettingsUI() {
     btn.classList.toggle('active', btn.dataset.mobileSteer === settings.mobileSteerMode);
   });
   tiltSteerController?.setEnabled(settings.mobileSteerMode === 'tilt');
+  const steerPadEl = document.getElementById('touch-steer-pad');
+  const wheelPadEl = document.getElementById('touch-wheel-pad');
+  if (steerPadEl) {
+    steerPadEl.style.display = settings.mobileSteerMode === 'buttons' ? '' : 'none';
+  }
+  if (wheelPadEl) {
+    const showWheel = settings.mobileSteerMode === 'wheel';
+    wheelPadEl.classList.toggle('hidden', !showWheel);
+    wheelPadEl.style.display = showWheel ? 'flex' : 'none';
+    if (!showWheel) virtualWheelController?.reset();
+  }
   const hapticsLabel = document.getElementById('selected-haptics-label');
   if (hapticsLabel) {
     hapticsLabel.textContent = settings.hapticsEnabled ? 'Ligada' : 'Desligada';
@@ -1751,6 +1770,11 @@ function renderLoop(now) {
     const tiltAxis = tiltSteerController.getSteerAxis();
     if (tiltAxis !== 0) {
       activeInput.steerAxis = tiltAxis;
+    }
+  } else if (settings.mobileSteerMode === 'wheel' && !activeInput.left && !activeInput.right && !activeInput.steerAxis) {
+    const wheelAxis = virtualWheelController.getSteerAxis();
+    if (wheelAxis !== 0) {
+      activeInput.steerAxis = wheelAxis;
     }
   }
   if (

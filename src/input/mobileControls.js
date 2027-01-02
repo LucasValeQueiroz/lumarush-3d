@@ -179,3 +179,67 @@ export function createHapticsController({
 
   return { setEnabled, trigger, isEnabled: () => isEnabled };
 }
+
+/**
+ * Pure helper converting horizontal touch drag (`deltaX` px) on the virtual steering wheel
+ * into a smooth analog steering axis in `[-1, +1]` (`+1` = left, `-1` = right).
+ */
+export function computeWheelDragSteer(deltaX, maxDragPx = 76) {
+  const safeMax = Math.max(20, Number(maxDragPx) || 76);
+  const raw = clamp(-(Number(deltaX) || 0) / safeMax, -1, 1);
+  if (Math.abs(raw) < 0.05) return 0;
+  const sign = Math.sign(raw);
+  const mag = (Math.abs(raw) - 0.05) / 0.95;
+  return clamp(sign * mag, -1, 1);
+}
+
+/**
+ * Interactive touch-drag Virtual GT-RS Steering Wheel controller for mobile devices.
+ */
+export function createVirtualWheelController({ wheelEl = null, rimEl = null, maxDragPx = 76 } = {}) {
+  let steerAxis = 0;
+  let activePointerId = null;
+  let originX = 0;
+
+  function applyVisual() {
+    if (rimEl) {
+      rimEl.style.transform = `rotate(${(-steerAxis * 65).toFixed(1)}deg)`;
+    }
+  }
+
+  function reset() {
+    activePointerId = null;
+    steerAxis = 0;
+    applyVisual();
+  }
+
+  if (wheelEl && typeof wheelEl.addEventListener === 'function') {
+    wheelEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      activePointerId = e.pointerId;
+      originX = e.clientX;
+      steerAxis = 0;
+      wheelEl.setPointerCapture?.(e.pointerId);
+      applyVisual();
+    });
+    wheelEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== activePointerId) return;
+      e.preventDefault();
+      steerAxis = computeWheelDragSteer(e.clientX - originX, maxDragPx);
+      applyVisual();
+    });
+    wheelEl.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== activePointerId) return;
+      reset();
+    });
+    wheelEl.addEventListener('pointercancel', (e) => {
+      if (e.pointerId !== activePointerId) return;
+      reset();
+    });
+  }
+
+  return {
+    getSteerAxis: () => steerAxis,
+    reset,
+  };
+}
