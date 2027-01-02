@@ -2104,3 +2104,108 @@ body.platform-mobile #touch-controls .touch-right {
   transition: width 0.04s linear;
 }
 
+/* Optional Live Motorsport G-Force & Brake-Heat Telemetry Mini-HUD */
+.telemetry-hud {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  top: max(68px, calc(env(safe-area-inset-top, 0px) + 60px));
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  color: #f8fafc;
+  pointer-events: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+.telemetry-g-meter {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  background: radial-gradient(circle, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95));
+  flex-shrink: 0;
+}
+.telemetry-g-cross-h,
+.telemetry-g-cross-v {
+  position: absolute;
+  background: rgba(148, 163, 184, 0.25);
+}
+.telemetry-g-cross-h {
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 1px;
+}
+.telemetry-g-cross-v {
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  width: 1px;
+}
+.telemetry-g-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+  will-change: transform;
+}
+.telemetry-stats {
+  width: 78px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.telemetry-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+.telemetry-row strong {
+  color: #f8fafc;
+}
+.telemetry-brake-label {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+.telemetry-brake-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #1e293b;
+  overflow: hidden;
+}
+.telemetry-brake-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #f59e0b);
+}
+.telemetry-brake-fill.is-hot {
+  background: linear-gradient(90deg, #f97316, #ef4444);
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
+}
+body.platform-mobile .telemetry-hud {
+  top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  padding: 6px 8px;
+  gap: 7px;
+}
+body.platform-mobile .telemetry-g-meter {
+  width: 44px;
+  height: 44px;
+}
+

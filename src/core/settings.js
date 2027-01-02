@@ -349,6 +349,7 @@ export const DEFAULT_SETTINGS = {
   autoAccelerate: true,
   mobileSteerMode: 'buttons',
   hapticsEnabled: true,
+  telemetryEnabled: false,
 };
 
 export const SETTINGS_STORAGE_KEY = 'lumarush3d_settings_v1';
@@ -385,6 +386,10 @@ export function normalizeSettings(raw = {}) {
     raw && typeof raw.hapticsEnabled === 'boolean'
       ? raw.hapticsEnabled
       : DEFAULT_SETTINGS.hapticsEnabled;
+  const telemetryEnabled =
+    raw && typeof raw.telemetryEnabled === 'boolean'
+      ? raw.telemetryEnabled
+      : DEFAULT_SETTINGS.telemetryEnabled;
 
   return {
     carPreset,
@@ -401,6 +406,7 @@ export function normalizeSettings(raw = {}) {
     autoAccelerate,
     mobileSteerMode,
     hapticsEnabled,
+    telemetryEnabled,
   };
 }
 

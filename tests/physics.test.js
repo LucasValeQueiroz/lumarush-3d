@@ -9,6 +9,7 @@ import {
   speedToKmh,
   triggerLaunchControl,
   computeLaunchGaugeState,
+  computeTelemetryDisplay,
 } from '../src/core/physics.js';
 
 const NO_INPUT = { forward: false, backward: false, left: false, right: false, drift: false };
@@ -626,4 +627,26 @@ test('driving wrong-way into the rear of a jump ramp bounces cleanly before nose
     localFwdAfter >= halfLen + carHalfLen,
     `car center must stay outside rear ramp truss by car half-length (localFwdAfter=${localFwdAfter.toFixed(2)}, min=${(halfLen + carHalfLen).toFixed(2)})`,
   );
+});
+
+test('computeTelemetryDisplay clamps G-ball inside circle and flags hot brake discs', () => {
+  const idle = computeTelemetryDisplay({});
+  assert.equal(idle.dotX, 0);
+  assert.equal(idle.dotY, 0);
+  assert.equal(idle.totalGLabel, '0.0G');
+  assert.equal(idle.brakePct, 0);
+  assert.equal(idle.brakeHot, false);
+  assert.equal(idle.slipDeg, 0);
+
+  const cornerBrake = computeTelemetryDisplay({
+    lateralG: 1.4,
+    longitudinalG: -1.2,
+    brakeHeat: 0.78,
+    slipAngle: Math.PI / 9,
+  });
+  assert.ok(Math.hypot(cornerBrake.dotX, cornerBrake.dotY) <= 20.5, 'G-dot must stay within 20px circle radius');
+  assert.ok(cornerBrake.dotX > 0 && cornerBrake.dotY > 0, 'rightward + braking G should push dot right & forward');
+  assert.equal(cornerBrake.brakePct, 78);
+  assert.equal(cornerBrake.brakeHot, true);
+  assert.equal(cornerBrake.slipDeg, 20);
 });
