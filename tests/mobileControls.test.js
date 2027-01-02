@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeTiltSteer,
+  computeTiltSteerFromGravity,
   computeWheelDragSteer,
   computeMobilePedalVisualState,
   createHapticsController,
@@ -162,4 +163,22 @@ test('main.js resets HUD telemetry immediately on startNewRace and prevents fini
   assert.match(src, /if \(timeValueEl\) timeValueEl\.textContent = '00:00\.0'/);
   assert.match(src, /if \(speedValueEl\) speedValueEl\.textContent = '0'/);
   assert.match(src, /function openSettingsPause\(\)[\s\S]{0,360}finishOverlay\.classList\.add\('hidden'\)/);
+});
+
+test('computeTiltSteerFromGravity & devicemotion fallback steer accurately when deviceorientation is absent', async () => {
+  const left = computeTiltSteerFromGravity({ ax: 0, ay: 3.5, az: 9.1, orientationAngle: 90 });
+  const right = computeTiltSteerFromGravity({ ax: 0, ay: -3.5, az: 9.1, orientationAngle: 90 });
+  assert.ok(left > 0.35 && left < 1.0, `expected left steer from gravity tilt, got ${left}`);
+  assert.ok(right < -0.35 && right > -1.0, `expected right steer from gravity tilt, got ${right}`);
+  assert.ok(Math.abs(left + right) < 1e-6);
+
+  const ctrl = createTiltSteerController({ sensitivity: 'medium' });
+  await ctrl.setEnabled(true);
+  ctrl.handleMotionSample({ accelerationIncludingGravity: { x: 0, y: 4.0, z: 8.9 } });
+  assert.ok(ctrl.getSteerAxis() > 0.1, 'devicemotion fallback must drive tiltSteerController when orientation is absent');
+
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="mobile-act-steer-mode"/);
+  assert.match(html, /id="touch-tilt-gauge"/);
 });

@@ -59,6 +59,43 @@ export function computeTiltSteer({
 }
 
 /**
+ * Pure gravity-vector fallback (`DeviceMotionEvent.accelerationIncludingGravity`)
+ * for Android Chrome / WebViews where `deviceorientation` reports null or is unavailable.
+ */
+export function computeTiltSteerFromGravity({
+  ax = 0,
+  ay = 0,
+  az = -9.81,
+  orientationAngle = 90,
+  deadzoneDeg = 3.5,
+  maxTiltDeg = 28,
+  zeroOffsetDeg = 0,
+} = {}) {
+  const angle = ((Number(orientationAngle) || 0) % 360 + 360) % 360;
+  const gx = Number(ax) || 0;
+  const gy = Number(ay) || 0;
+  const gz = Number(az) || 0;
+  const radToDeg = 180 / Math.PI;
+  let tiltRightDeg = 0;
+  if (angle === 90) {
+    tiltRightDeg = Math.atan2(-gy, Math.hypot(gx, gz) || 1) * radToDeg;
+  } else if (angle === 270) {
+    tiltRightDeg = Math.atan2(gy, Math.hypot(gx, gz) || 1) * radToDeg;
+  } else if (angle === 180) {
+    tiltRightDeg = Math.atan2(-gx, Math.hypot(gy, gz) || 1) * radToDeg;
+  } else {
+    tiltRightDeg = Math.atan2(gx, Math.hypot(gy, gz) || 1) * radToDeg;
+  }
+  tiltRightDeg -= Number(zeroOffsetDeg) || 0;
+  const absTilt = Math.abs(tiltRightDeg);
+  if (absTilt <= deadzoneDeg) return 0;
+  const span = Math.max(1, maxTiltDeg - deadzoneDeg);
+  const norm = clamp((absTilt - deadzoneDeg) / span, 0, 1);
+  const curved = norm * (0.45 + 0.55 * norm);
+  return clamp((tiltRightDeg > 0 ? -1 : 1) * curved, -1, 1);
+}
+
+/**
  * Browser controller listening to `deviceorientation` when tilt steering is active.
  */
 export function createTiltSteerController({ sensitivity = 'medium' } = {}) {
@@ -68,6 +105,7 @@ export function createTiltSteerController({ sensitivity = 'medium' } = {}) {
   let listening = false;
   let zeroOffsetDeg = 0;
   let lastRawTiltDeg = 0;
+  let lastOrientationAt = 0;
   let activePreset = TILT_SENSITIVITY_PRESETS[sensitivity] || TILT_SENSITIVITY_PRESETS.medium;
 
   function getScreenAngle() {
@@ -92,6 +130,7 @@ export function createTiltSteerController({ sensitivity = 'medium' } = {}) {
   function handleOrientationSample(e) {
     if (!enabled) return;
     if (e.beta == null && e.gamma == null) return;
+    lastOrientationAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const angle = getScreenAngle();
     lastRawTiltDeg = extractRawTiltDeg(e.beta ?? 0, e.gamma ?? 0, angle);
     const raw = computeTiltSteer({
@@ -106,8 +145,45 @@ export function createTiltSteerController({ sensitivity = 'medium' } = {}) {
     steerAxis = Math.abs(smoothAxis) < 0.01 ? 0 : smoothAxis;
   }
 
+  function handleMotionSample(e) {
+    if (!enabled) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastOrientationAt < 250) return;
+    const g = e?.accelerationIncludingGravity;
+    if (!g || (g.x == null && g.y == null)) return;
+    const angle = getScreenAngle();
+    const radToDeg = 180 / Math.PI;
+    const gx = Number(g.x) || 0;
+    const gy = Number(g.y) || 0;
+    const gz = Number(g.z) || 0;
+    const a = ((Number(angle) || 0) % 360 + 360) % 360;
+    lastRawTiltDeg =
+      a === 90
+        ? Math.atan2(-gy, Math.hypot(gx, gz) || 1) * radToDeg
+        : a === 270
+          ? Math.atan2(gy, Math.hypot(gx, gz) || 1) * radToDeg
+          : a === 180
+            ? Math.atan2(-gx, Math.hypot(gy, gz) || 1) * radToDeg
+            : Math.atan2(gx, Math.hypot(gy, gz) || 1) * radToDeg;
+    const raw = computeTiltSteerFromGravity({
+      ax: gx,
+      ay: gy,
+      az: gz,
+      orientationAngle: angle,
+      deadzoneDeg: activePreset.deadzoneDeg,
+      maxTiltDeg: activePreset.maxTiltDeg,
+      zeroOffsetDeg,
+    });
+    smoothAxis += (raw - smoothAxis) * 0.35;
+    steerAxis = Math.abs(smoothAxis) < 0.01 ? 0 : smoothAxis;
+  }
+
   function onDeviceOrientation(e) {
     handleOrientationSample(e);
+  }
+
+  function onDeviceMotion(e) {
+    handleMotionSample(e);
   }
 
   function setSensitivity(presetId) {
@@ -147,6 +223,7 @@ export function createTiltSteerController({ sensitivity = 'medium' } = {}) {
     }
     if (!listening) {
       window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
+      window.addEventListener('devicemotion', onDeviceMotion, { passive: true });
       listening = true;
     }
     return true;
@@ -159,6 +236,7 @@ export function createTiltSteerController({ sensitivity = 'medium' } = {}) {
   function dispose() {
     if (listening && typeof window !== 'undefined') {
       window.removeEventListener('deviceorientation', onDeviceOrientation);
+      window.removeEventListener('devicemotion', onDeviceMotion);
       listening = false;
     }
   }
@@ -169,6 +247,7 @@ export function createTiltSteerController({ sensitivity = 'medium' } = {}) {
     calibrateCenter,
     getZeroOffsetDeg: () => zeroOffsetDeg,
     handleOrientationSample,
+    handleMotionSample,
     getSteerAxis,
     dispose,
   };

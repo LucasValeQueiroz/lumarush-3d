@@ -193,6 +193,9 @@ const mobileActLeftBtn = mobileCarActionsEl?.querySelector('[data-car-action="tu
 const mobileActRightBtn = mobileCarActionsEl?.querySelector('[data-car-action="turn-right"]') || null;
 const mobileActHazardBtn = mobileCarActionsEl?.querySelector('[data-car-action="hazard"]') || null;
 const mobileActHeadlightBtn = mobileCarActionsEl?.querySelector('[data-car-action="headlights"]') || null;
+const mobileActSteerBtn = document.getElementById('mobile-act-steer-mode');
+const touchTiltGaugeEl = document.getElementById('touch-tilt-gauge');
+const tiltGaugeDotEl = document.getElementById('tilt-gauge-dot');
 const photoModeHintEl = document.getElementById('photo-mode-hint');
 const btnPhotoExit = document.getElementById('btn-photo-exit');
 const btnPreviewVoice = document.getElementById('btn-preview-voice');
@@ -992,6 +995,15 @@ function syncSettingsUI() {
   if (btnCalibrateTiltEl) {
     btnCalibrateTiltEl.classList.toggle('hidden', !isTiltMode);
   }
+  if (touchTiltGaugeEl) {
+    touchTiltGaugeEl.classList.toggle('hidden', !isTiltMode);
+    touchTiltGaugeEl.style.display = isTiltMode ? 'flex' : 'none';
+  }
+  if (mobileActSteerBtn) {
+    const icon = settings.mobileSteerMode === 'tilt' ? '📱' : settings.mobileSteerMode === 'wheel' ? '🎡' : '👆';
+    mobileActSteerBtn.textContent = icon;
+    mobileActSteerBtn.classList.toggle('active-blink', isTiltMode);
+  }
   const tiltSensLabel = document.getElementById('selected-tilt-sens-label');
   if (tiltSensLabel) {
     const map = { low: 'Suave', medium: 'Normal', high: 'Pro (GT3)' };
@@ -1555,10 +1567,47 @@ if (mobileCarActionsEl) {
         resetCarToTrack(carState, track);
         cameraChase.snap(carState);
         triggerHaptic(16);
+      } else if (action === 'steer-mode') {
+        const showSteerToast = (msg) => {
+          if (!takedownBanner) return;
+          takedownBanner.textContent = msg;
+          takedownBanner.classList.remove('hidden');
+          takedownBannerTimer = 1.6;
+        };
+        const order = ['buttons', 'wheel', 'tilt'];
+        const nextMode = order[(order.indexOf(settings.mobileSteerMode) + 1) % order.length];
+        if (nextMode === 'tilt') {
+          tiltSteerController.setEnabled(true).then((ok) => {
+            if (ok) {
+              tiltSteerController.calibrateCenter();
+              settings = saveSettings({ ...settings, mobileSteerMode: 'tilt' });
+              syncSettingsUI();
+              showSteerToast('📱 DIREÇÃO: INCLINAR CELULAR (GIROSCÓPIO)');
+            } else {
+              showSteerToast('⚠️ Ative o sensor de movimento nas permissões do navegador');
+            }
+          });
+        } else {
+          settings = saveSettings({ ...settings, mobileSteerMode: nextMode });
+          syncSettingsUI();
+          showSteerToast(nextMode === 'wheel' ? '🎡 DIREÇÃO: VOLANTE VIRTUAL' : '👆 DIREÇÃO: BOTÕES');
+        }
+        triggerHaptic(14);
       }
     });
   });
 }
+
+touchTiltGaugeEl?.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  tiltSteerController.calibrateCenter();
+  triggerHaptic(12);
+  if (takedownBanner) {
+    takedownBanner.textContent = '⚖️ CENTRO DO GIROSCÓPIO CALIBRADO!';
+    takedownBanner.classList.remove('hidden');
+    takedownBannerTimer = 1.4;
+  }
+});
 
 async function runVoiceIntro(fullIntro = true, startCountdownAfter = true) {
   if (introPlaying) return;
@@ -2142,9 +2191,14 @@ function renderLoop(now) {
   const pad1 = gamepadManager.poll(0);
   const pad2 = split ? gamepadManager.poll(1) : null;
   const activeInput = mergeDriveInput(input, pad1);
-  if (settings.mobileSteerMode === 'tilt' && !activeInput.left && !activeInput.right && !activeInput.steerAxis) {
+  if (settings.mobileSteerMode === 'tilt') {
     const tiltAxis = tiltSteerController.getSteerAxis();
-    if (tiltAxis !== 0) {
+    if (tiltGaugeDotEl) {
+      const shiftPx = (-tiltAxis * 42).toFixed(1);
+      tiltGaugeDotEl.style.transform = `translate(calc(-50% + ${shiftPx}px), -50%)`;
+      tiltGaugeDotEl.style.background = Math.abs(tiltAxis) > 0.72 ? '#facc15' : '#38bdf8';
+    }
+    if (!activeInput.left && !activeInput.right && !activeInput.steerAxis && tiltAxis !== 0) {
       activeInput.steerAxis = tiltAxis;
     }
   } else if (settings.mobileSteerMode === 'wheel' && !activeInput.left && !activeInput.right && !activeInput.steerAxis) {
