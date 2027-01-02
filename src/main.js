@@ -12,6 +12,7 @@ import {
 import { computeAutopilotInput, buildLiveScoreboardRows } from './core/autopilot.js';
 import {
   applySlipstreamDrafting,
+  computeSlipstreamVisualState,
   computeRaceStandings,
   createBotRacers,
   resolveCarCollisions,
@@ -319,6 +320,8 @@ const telemetryGDotEl = document.getElementById('telemetry-g-dot');
 const telemetryGValEl = document.getElementById('telemetry-g-val');
 const telemetrySlipValEl = document.getElementById('telemetry-slip-val');
 const telemetryBrakeFillEl = document.getElementById('telemetry-brake-fill');
+const slipstreamPillEl = document.getElementById('slipstream-pill');
+let prevSlipstreamLocked = false;
 let sectorDeltaTimer = 0;
 const tiltSteerController = createTiltSteerController();
 const hapticsController = createHapticsController({ enabled: settings.hapticsEnabled });
@@ -2371,15 +2374,34 @@ function renderLoop(now) {
         }
       }
       if (speedLinesEl) {
-        const slipBoostOpacity = (carState.slipstream || 0) * 0.65;
+        const slipVis = computeSlipstreamVisualState(carState.slipstream, carState.slipstreamTarget);
         const rushOpacity = carState.boostActive
           ? 0.92
-          : Math.max(slipBoostOpacity, Math.min(0.65, (kmh - 175) / 75));
+          : Math.max(slipVis.vignetteOpacity, Math.min(0.65, (kmh - 175) / 75));
         const opStr = Math.max(0, rushOpacity).toFixed(2);
         if (hudCache.rushOpacity !== opStr) {
           hudCache.rushOpacity = opStr;
           speedLinesEl.style.opacity = opStr;
         }
+        if (slipstreamPillEl) {
+          const showSlip = slipVis.active && !carState.boostActive && !photoModeActive;
+          if (hudCache.slipHidden !== !showSlip) {
+            hudCache.slipHidden = !showSlip;
+            slipstreamPillEl.classList.toggle('hidden', !showSlip);
+          }
+          if (showSlip && hudCache.slipLabel !== slipVis.label) {
+            hudCache.slipLabel = slipVis.label;
+            slipstreamPillEl.textContent = slipVis.label;
+          }
+          if (hudCache.slipLocked !== slipVis.locked) {
+            hudCache.slipLocked = slipVis.locked;
+            slipstreamPillEl.classList.toggle('is-locked', slipVis.locked);
+          }
+        }
+        if (slipVis.locked && !prevSlipstreamLocked) {
+          hapticsController.trigger('drift');
+        }
+        prevSlipstreamLocked = slipVis.locked;
       }
       const isBoosting = Boolean(carState.boostActive);
       if (hudCache.boosting !== isBoosting) {

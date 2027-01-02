@@ -2209,3 +2209,29 @@ body.platform-mobile .telemetry-g-meter {
   height: 44px;
 }
 
+/* Aerodynamic Slipstream Wind-Tunnel Pill */
+.slipstream-pill {
+  position: fixed;
+  top: max(106px, calc(env(safe-area-inset-top, 0px) + 98px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #e0f2fe;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.88), rgba(37, 99, 235, 0.88));
+  border: 1.5px solid rgba(125, 211, 252, 0.85);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.slipstream-pill.is-locked {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.94), rgba(16, 185, 129, 0.94));
+  border-color: #fde047;
+  color: #fefce8;
+  box-shadow: 0 0 24px rgba(34, 211, 238, 0.72);
+}
+
