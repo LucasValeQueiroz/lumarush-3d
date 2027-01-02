@@ -629,3 +629,24 @@ export function applySlipstreamDrafting(playerState, rivals, dt, config = DEFAUL
 
   return playerState.slipstream;
 }
+
+/**
+ * Pure helper computing aerodynamic slipstream wind-tunnel HUD & haptic lock state.
+ */
+export function computeSlipstreamVisualState(slipstream = 0, targetName = '') {
+  const s = clamp(Number(slipstream) || 0, 0, 1);
+  if (s < 0.2) {
+    return { active: false, pct: 0, locked: false, label: '', vignetteOpacity: 0 };
+  }
+  const pct = Math.round(s * 100);
+  const locked = s >= 0.8;
+  const who = String(targetName || 'RIVAL').toUpperCase();
+  const label = locked ? `⚡ VÁCUO MÁXIMO • ULTRAPASSE ${who}!` : `💨 VÁCUO +${pct}% • ${who}`;
+  return {
+    active: true,
+    pct,
+    locked,
+    label,
+    vignetteOpacity: Number((s * 0.72).toFixed(2)),
+  };
+}

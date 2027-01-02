@@ -4,6 +4,7 @@ import { SUNNY_VALLEY_TRACK, createTrack } from '../src/core/track.js';
 import { createCarState } from '../src/core/physics.js';
 import {
   applySlipstreamDrafting,
+  computeSlipstreamVisualState,
   createBotRacers,
   stepBotRacer,
   resolveCarCollisions,
@@ -232,4 +233,22 @@ test('applySlipstreamDrafting decays cleanly when no rival is ahead in the draft
   }
   assert.equal(player.slipstream, 0);
   assert.equal(player.slipstreamTarget, null);
+});
+
+test('computeSlipstreamVisualState activates draft pill above 20% and locks at 80%+', () => {
+  const off = computeSlipstreamVisualState(0.12, 'Marcelo');
+  assert.equal(off.active, false);
+  assert.equal(off.locked, false);
+
+  const building = computeSlipstreamVisualState(0.55, 'Igor');
+  assert.equal(building.active, true);
+  assert.equal(building.locked, false);
+  assert.equal(building.pct, 55);
+  assert.ok(building.label.includes('IGOR'));
+
+  const locked = computeSlipstreamVisualState(0.92, 'Bernardo');
+  assert.equal(locked.active, true);
+  assert.equal(locked.locked, true);
+  assert.ok(locked.label.includes('BERNARDO'));
+  assert.ok(locked.vignetteOpacity >= 0.6);
 });
