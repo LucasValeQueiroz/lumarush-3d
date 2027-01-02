@@ -3,6 +3,7 @@ import { instantiateGt911Model } from './gt911ModelLoader.js';
 import { batchStaticGroupByMaterial, batchStaticGroupToVertexColor, optimizeSceneryForMobile } from './staticBatcher.js';
 import { createCockpitInterior } from './cockpitInterior.js';
 import { computeBrakeRotorThermalGlow, computeActiveAeroState } from '../core/physics.js';
+import { computeRivalDetailLod } from '../core/renderMath.js';
 import { shouldUseHighPolyRivalGlb } from '../core/platform.js';
 import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAnimator.js';
 
@@ -1273,6 +1274,8 @@ export function createCarMesh(options = {}) {
     });
   }
 
+  let glbRivalCabin = null;
+  let glbRivalShadowProxy = null;
   let heroReadyResolve = null;
   const heroReadyPromise = new Promise((resolve) => {
     heroReadyResolve = resolve;
@@ -1324,6 +1327,7 @@ export function createCarMesh(options = {}) {
             rivalShadowProxy.position.set(0, 0.68, 0);
             rivalShadowProxy.castShadow = true;
             rivalShadowProxy.receiveShadow = false;
+            glbRivalShadowProxy = rivalShadowProxy;
             glbContainer.add(rivalShadowProxy);
 
             // P5 Rival Parity: solid dark cabin tub + curved GT bucket seats + helmeted friend driver (zero hollow glass!)
@@ -1362,6 +1366,7 @@ export function createCarMesh(options = {}) {
             const rStripeH = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.014, 0.18), rAccentMat);
             rStripeH.position.set(0.34, 1.07, -0.17);
             rivalCabin.add(rTorso, rHelmet, rStripeH);
+            glbRivalCabin = rivalCabin;
             glbContainer.add(rivalCabin);
           }
         }
@@ -1423,17 +1428,24 @@ export function createCarMesh(options = {}) {
     }
 
     let mobileRivalDistSq = 0;
-    if (isRival && isMobile && focusX !== null && focusZ !== null) {
+    let animateRivalWheels = true;
+    if (isRival && focusX !== null && focusZ !== null) {
       const dxR = carState.x - focusX;
       const dzR = carState.z - focusZ;
       mobileRivalDistSq = dxR * dxR + dzR * dzR;
-      if (mobileRivalDistSq > 175 * 175) {
+      const lod = computeRivalDetailLod(mobileRivalDistSq, isMobile);
+      if (!lod.visible) {
         root.visible = false;
         return;
       }
-      proceduralWheelsGroup.visible = mobileRivalDistSq <= 75 * 75;
-      if (badgeSprite) {
-        badgeSprite.visible = mobileRivalDistSq <= 95 * 95;
+      animateRivalWheels = lod.animateWheels;
+      if (glbRivalCabin) glbRivalCabin.visible = lod.showCabin;
+      if (glbRivalShadowProxy) glbRivalShadowProxy.castShadow = lod.castShadow;
+      if (isMobile) {
+        proceduralWheelsGroup.visible = mobileRivalDistSq <= 75 * 75;
+        if (badgeSprite) {
+          badgeSprite.visible = mobileRivalDistSq <= 95 * 95;
+        }
       }
     }
 
@@ -1459,18 +1471,20 @@ export function createCarMesh(options = {}) {
       bodyGroup.rotation.x = carState.chassisPitch;
     }
 
-    const visualSteer = (carState.steerAngle || 0) * 1.15;
-    for (const p of frontPivots) {
-      p.rotation.y = visualSteer;
-    }
-    for (const p of glbFrontPivots) {
-      p.rotation.y = visualSteer;
-    }
-    for (const w of wheelSpins) {
-      w.rotation.x = carState.wheelSpin;
-    }
-    for (const w of glbWheelSpins) {
-      w.rotation.x = carState.wheelSpin;
+    if (animateRivalWheels) {
+      const visualSteer = (carState.steerAngle || 0) * 1.15;
+      for (const p of frontPivots) {
+        p.rotation.y = visualSteer;
+      }
+      for (const p of glbFrontPivots) {
+        p.rotation.y = visualSteer;
+      }
+      for (const w of wheelSpins) {
+        w.rotation.x = carState.wheelSpin;
+      }
+      for (const w of glbWheelSpins) {
+        w.rotation.x = carState.wheelSpin;
+      }
     }
 
     // Active Aero Luma701 GT-RS Spoiler: Airbrake on braking, DRS on Nitro/Slipstream, Downforce in fast corners!
@@ -1488,7 +1502,7 @@ export function createCarMesh(options = {}) {
     if (!lastLightSnap) {
       const rivalTailIntensity = carState.braking ? 5.2 : carState.boostActive ? 2.4 : 1.35;
       for (const tm of glbTailMaterials) {
-        tm.emissive.set('#ff1128');
+        tm.emissive.copy(C_BRAKE_TAIL);
         tm.emissiveIntensity = rivalTailIntensity;
       }
       if (glbLightZones) {
