@@ -274,7 +274,21 @@
           <text x="60" y="66" text-anchor="middle" fill="#facc15" font-size="18" font-weight="900" font-family="Segoe UI,sans-serif">L</text>
         </svg>
       </div>
+      <div
+        id="touch-tilt-gauge"
+        class="touch-left hidden"
+        aria-label="Indicador de inclinação do celular (toque para calibrar)"
+        title="Inclinar celular para virar • Toque para centralizar"
+        style="display:none;flex-direction:column;align-items:center;gap:4px;padding:8px 12px;border-radius:14px;background:rgba(15,23,42,0.62);border:1.5px solid rgba(56,189,248,0.55);backdrop-filter:blur(6px);min-width:124px;touch-action:manipulation;cursor:pointer;"
+      >
+        <span style="font-size:10px;font-weight:800;letter-spacing:0.6px;color:#e0f2fe;">📱 INCLINAR • ⚖️</span>
+        <div style="position:relative;width:100px;height:10px;border-radius:999px;background:rgba(30,41,59,0.92);border:1px solid rgba(148,163,184,0.35);overflow:visible;">
+          <div style="position:absolute;left:50%;top:-2px;width:2px;height:12px;background:rgba(250,204,21,0.75);transform:translateX(-50%);"></div>
+          <div id="tilt-gauge-dot" style="position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;background:#38bdf8;border:2px solid #ffffff;box-shadow:0 0 10px rgba(56,189,248,0.9);transform:translate(-50%,-50%);transition:transform 0.04s linear;"></div>
+        </div>
+      </div>
       <div id="mobile-car-actions" class="mobile-car-actions" aria-label="Ações rápidas do carro">
+        <button type="button" class="mobile-action-btn" id="mobile-act-steer-mode" data-car-action="steer-mode" aria-label="Trocar direção (Botões / Volante / Inclinar)" title="Trocar modo de direção">👆</button>
         <button type="button" class="mobile-action-btn" data-car-action="turn-left" aria-label="Seta esquerda" title="Seta esquerda">◀</button>
         <button type="button" class="mobile-action-btn" data-car-action="hazard" aria-label="Pisca-alerta" title="Pisca-alerta">⚠️</button>
         <button type="button" class="mobile-action-btn" data-car-action="turn-right" aria-label="Seta direita" title="Seta direita">▶</button>
