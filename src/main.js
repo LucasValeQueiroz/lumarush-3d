@@ -34,6 +34,7 @@ import {
   FPS_CAP_PRESETS,
   WHEEL_FINISH_PRESETS,
   TOUCH_OPACITY_PRESETS,
+  AUDIO_VOLUME_PRESETS,
   computeMinFrameIntervalMs,
   WEATHER_PRESETS,
   SETTINGS_STORAGE_KEY,
@@ -915,6 +916,13 @@ function syncSettingsUI() {
     bm.setHeadlights?.(hlOpacity * 0.85, hlColor);
   }
   audio.setEnabled(settings.soundEnabled);
+  const volSpec = AUDIO_VOLUME_PRESETS[settings.audioVolume] || AUDIO_VOLUME_PRESETS.normal;
+  audio.setMasterVolume?.(volSpec.gain);
+  const audioVolLabel = document.getElementById('selected-audio-vol-label');
+  if (audioVolLabel) audioVolLabel.textContent = volSpec.label;
+  document.querySelectorAll('#audio-volume-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.audioVol === settings.audioVolume);
+  });
   btnToggleSound.textContent = settings.soundEnabled ? '🔊' : '🔇';
 
   document.querySelectorAll('#lang-picker .lang-btn').forEach((btn) => {
@@ -1168,6 +1176,14 @@ document.getElementById('touch-opacity-picker')?.addEventListener('click', (e) =
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.touchOpacity) return;
   settings = saveSettings({ ...settings, touchOpacity: btn.dataset.touchOpacity });
+  syncSettingsUI();
+});
+
+document.getElementById('audio-volume-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.audioVol) return;
+  audio.unlock();
+  settings = saveSettings({ ...settings, audioVolume: btn.dataset.audioVol, soundEnabled: true });
   syncSettingsUI();
 });
 
