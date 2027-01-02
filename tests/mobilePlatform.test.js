@@ -247,3 +247,11 @@ test('Photo Mode 360° exposes 1-tap Weather Switcher (sunny/sunset/rain) and re
   assert.ok(html.includes('data-photo-weather="sunset"'), 'Photo Mode must allow 1-tap Golden-Hour sunset switch');
   assert.ok(mainSrc.includes('photoWeatherOverride'), 'main.js must track and restore race weather on exitPhotoMode()');
 });
+
+test('120 FPS hot-loop audit: fx.js caches particle hex colors and windshieldRain.js avoids per-drop string allocations', () => {
+  const fxSrc = fs.readFileSync(new URL('../src/render/fx.js', import.meta.url), 'utf8');
+  const rainSrc = fs.readFileSync(new URL('../src/render/windshieldRain.js', import.meta.url), 'utf8');
+  assert.ok(fxSrc.includes('function getCachedColor('), 'fx.js must cache parsed THREE.Color instances');
+  assert.ok(!fxSrc.includes('tmpColor.set('), 'fx.js must not regex-parse hex strings on every particle spawn');
+  assert.ok(!rainSrc.includes('rgba(219, 234, 254,'), 'windshieldRain.js must use globalAlpha instead of per-drop template strings');
+});
