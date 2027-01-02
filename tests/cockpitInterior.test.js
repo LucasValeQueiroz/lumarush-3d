@@ -84,3 +84,10 @@ test('cockpitInterior.js seals 3P rear parcel shelf & cabin tub cleanly and hide
     'GT-RS center console shifter boot & knob must feature racing-gold contrast stitching',
   );
 });
+
+test('cameraChase.js drives 1P Look-to-Apex from real slipAngle/lateralG and supports 3.8m macro Photo Mode zoom', () => {
+  const camSrc = fs.readFileSync(new URL('../src/render/cameraChase.js', import.meta.url), 'utf8');
+  assert.match(camSrc, /carState\.slipAngle/, '1P Look-to-Apex must read real slipAngle during drifts');
+  assert.match(camSrc, /carState\.lateralG/, '1P Look-to-Apex must blend cornering lateralG');
+  assert.match(camSrc, /Math\.max\(3\.8,\s*Math\.min\(19\.0/, 'Photo Mode orbit must allow 3.8m macro zoom');
+});

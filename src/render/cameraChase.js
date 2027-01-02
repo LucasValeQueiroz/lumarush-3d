@@ -104,10 +104,13 @@ export function createCameraChase(camera) {
         (isBoosting ? -0.028 : 0) -
         cockpitShiftKick * 0.024 +
         (carState.hardBraking ? 0.036 : carState.braking ? 0.018 : 0);
-      // Drift-aware Look-to-Apex: head turns smoothly into turns & drift slides (suppressed in reverse!)
-      const driftApex = carState.reversing ? 0 : (carState.driftAngle || 0) * 0.36;
-      const rawLookYaw = carState.reversing ? 0 : steerNorm * Math.min(1, speedRatio) * 0.12 + driftApex;
-      const targetLookYaw = Math.max(-0.18, Math.min(0.18, rawLookYaw));
+      // Drift-aware Look-to-Apex using real slipAngle & lateralG (carState.driftAngle is kept 0 in vector physics!)
+      const driftApex = carState.reversing ? 0 : (carState.slipAngle || 0) * 0.24;
+      const gApex = carState.reversing ? 0 : (carState.lateralG || 0) * 0.032;
+      const rawLookYaw = carState.reversing
+        ? 0
+        : steerNorm * Math.min(1, speedRatio) * 0.11 + driftApex + gApex;
+      const targetLookYaw = Math.max(-0.16, Math.min(0.16, rawLookYaw));
       cockpitLatG = Math.max(-0.055, Math.min(0.055, cockpitLatG + (targetLatG - cockpitLatG) * gAlpha));
       cockpitLongG = Math.max(-0.042, Math.min(0.042, cockpitLongG + (targetLongG - cockpitLongG) * gAlpha));
       cockpitLookYaw = Math.max(-0.18, Math.min(0.18, cockpitLookYaw + (targetLookYaw - cockpitLookYaw) * gAlpha));
@@ -254,7 +257,7 @@ export function createCameraChase(camera) {
   function updatePhotoOrbit(carState, orbit) {
     const yaw = (carState.heading || 0) + (orbit.yaw ?? 0.65);
     const pitch = Math.max(0.06, Math.min(1.18, orbit.pitch ?? 0.28));
-    const dist = Math.max(5.2, Math.min(19.0, orbit.distance ?? 9.8));
+    const dist = Math.max(3.8, Math.min(19.0, orbit.distance ?? 9.8));
     const horiz = Math.cos(pitch) * dist;
     const vert = Math.sin(pitch) * dist;
 
