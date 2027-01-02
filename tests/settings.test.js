@@ -9,6 +9,7 @@ import {
   MOBILE_STEER_MODES,
   FPS_CAP_PRESETS,
   WHEEL_FINISH_PRESETS,
+  TOUCH_OPACITY_PRESETS,
   computeMinFrameIntervalMs,
   WEATHER_PRESETS,
   DEFAULT_SETTINGS,
@@ -56,6 +57,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     telemetryEnabled: true,
     fpsCap: '60',
     wheelFinish: 'gold',
+    touchOpacity: 'low',
   };
 
   saveSettings(custom, storage);
@@ -121,4 +123,7 @@ test('FPS_CAP_PRESETS and computeMinFrameIntervalMs scale battery-saver 30 -> 60
   assert.ok(WHEEL_FINISH_PRESETS.gold && WHEEL_FINISH_PRESETS.bronze && WHEEL_FINISH_PRESETS.obsidian);
   assert.equal(normalizeSettings({ wheelFinish: 'bronze' }).wheelFinish, 'bronze');
   assert.equal(normalizeSettings({ wheelFinish: 'invalid' }).wheelFinish, 'silver');
+  assert.ok(TOUCH_OPACITY_PRESETS.low.opacity < TOUCH_OPACITY_PRESETS.high.opacity);
+  assert.equal(normalizeSettings({ touchOpacity: 'high' }).touchOpacity, 'high');
+  assert.equal(normalizeSettings({ touchOpacity: 'bogus' }).touchOpacity, 'medium');
 });
