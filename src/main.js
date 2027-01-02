@@ -57,7 +57,7 @@ import {
   computeEnvironmentLightRig,
 } from './core/vehicleLights.js';
 import { sampleDynamicWeather } from './core/dynamicWeather.js';
-import { createSectorDeltaTracker } from './core/checkpointFx.js';
+import { createSectorDeltaTracker, detectFinalLapTransition } from './core/checkpointFx.js';
 import { createGameScene } from './render/scene.js';
 import { createWindshieldRainOverlay } from './render/windshieldRain.js';
 import { buildTrackMesh } from './render/trackMesh.js';
@@ -375,6 +375,7 @@ let lastTakedownRivalName = null;
 let raceTopSpeedKmh = 0;
 let raceTakedownCount = 0;
 let raceDriftBoostCount = 0;
+let prevTrackedLap = 1;
 
 const trackMesh = buildTrackMesh(track, { isMobile: isMobilePlatform });
 scene.add(trackMesh);
@@ -1612,6 +1613,8 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   raceTopSpeedKmh = 0;
   raceTakedownCount = 0;
   raceDriftBoostCount = 0;
+  prevTrackedLap = 1;
+  document.querySelector('.hud-pill.hud-lap')?.classList.remove('is-final-lap');
 
   carMesh.syncFromState(carState, true);
   carMeshP2?.syncFromState(carStateP2, split);
@@ -2640,6 +2643,22 @@ function renderLoop(now) {
       if (hudCache.lap !== lapText) {
         hudCache.lap = lapText;
         lapValueEl.textContent = lapText;
+        const fl = detectFinalLapTransition({
+          lap: carState.lap,
+          totalLaps: carState.totalLaps,
+          prevLap: prevTrackedLap,
+          finished: carState.finished,
+          language: settings.language,
+        });
+        document.querySelector('.hud-pill.hud-lap')?.classList.toggle('is-final-lap', fl.isFinalLap);
+        if (fl.trigger) {
+          takedownBanner.textContent = fl.bannerText;
+          takedownBanner.classList.remove('hidden');
+          takedownBannerTimer = 2.4;
+          audio.playCheckpointChime?.(4);
+          hapticsController.trigger('boost');
+        }
+        prevTrackedLap = carState.lap;
       }
       const timeText = formatTime(carState.totalTime);
       if (hudCache.time !== timeText) {

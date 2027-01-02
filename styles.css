@@ -2325,3 +2325,12 @@ body.platform-mobile .telemetry-g-meter {
   color: #fca5a5;
 }
 
+/* Dramatic Gold Final Lap HUD Highlight */
+.hud-pill.hud-lap.is-final-lap {
+  border-color: #facc15;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.52);
+}
+.hud-pill.hud-lap.is-final-lap .hud-value {
+  color: #fde047;
+}
+
