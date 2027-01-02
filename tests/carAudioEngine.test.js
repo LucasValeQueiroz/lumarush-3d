@@ -5,6 +5,7 @@ import {
   computeGearAndRpm,
   computeSurfaceAudioLevels,
   computeCockpitAcousticProfile,
+  computeRivalDopplerWhoosh,
 } from '../src/audio/carAudioEngine.js';
 
 test('computeGearAndRpm scales through 6 gears with realistic RPM drops on upshifts', () => {
@@ -100,4 +101,20 @@ test('main.js passes exact uppercase COCKPIT camera mode to audio and wires 4 Ph
   const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(mainSrc, /isCockpit:\s*cameraChase\.getMode\?\.\(\)\s*===\s*'COCKPIT'/);
   assert.match(mainSrc, /PHOTO_CAMERA_PRESETS/);
+});
+
+test('computeRivalDopplerWhoosh detects high-speed side pass-bys with accurate stereo panning', () => {
+  const player = { x: 0, z: 0, heading: 0, speed: 60 };
+  // Rival passing on right side (rx = -cos(0) = -1, so negative X is right when heading = 0)
+  const rightRival = { x: -3.2, z: 0.5, speed: 42, wrecked: false };
+  const hit = computeRivalDopplerWhoosh(player, [rightRival]);
+  assert.equal(hit.trigger, true);
+  assert.ok(hit.pan > 0.3, `expected positive right stereo pan, got ${hit.pan}`);
+  assert.ok(hit.intensity > 0.3);
+
+  // Far rival or matching speed -> no whoosh
+  const farRival = { x: -20, z: 0, speed: 20, wrecked: false };
+  assert.equal(computeRivalDopplerWhoosh(player, [farRival]).trigger, false);
+  const sameSpeed = { x: -3.2, z: 0, speed: 59, wrecked: false };
+  assert.equal(computeRivalDopplerWhoosh(player, [sameSpeed]).trigger, false);
 });
