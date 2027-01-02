@@ -93,3 +93,31 @@ export function sampleDynamicWeather(elapsedSec, presets) {
     rain: rainIntensity > 0.12,
   };
 }
+
+/**
+ * Pure helper computing F1/GT3 hydroplane tire water spray density & loft
+ * smoothly scaled by road wetness (works seamlessly in Dynamic Weather too!)
+ * plus front-wheel lateral splash during wet drifts.
+ */
+export function computeRainSprayProfile({
+  roadWetness = 0,
+  isRaining = false,
+  speed = 0,
+  drifting = false,
+  airborne = false,
+  offTrack = false,
+} = {}) {
+  const absSpeed = Math.abs(Number(speed) || 0);
+  const wet = Math.max(isRaining ? 1 : 0, Math.min(1, Math.max(0, Number(roadWetness) || 0)));
+  if (airborne || offTrack || wet < 0.15 || absSpeed <= 10) {
+    return { active: false, rearChance: 0, frontSplashChance: 0, loftScale: 0, sizeScale: 0 };
+  }
+  const speedRatio = Math.min(1.25, absSpeed / 55);
+  return {
+    active: true,
+    rearChance: Number(Math.min(0.88, (0.35 + speedRatio * 0.45) * wet).toFixed(3)),
+    frontSplashChance: drifting ? Number(Math.min(0.65, 0.48 * wet * speedRatio).toFixed(3)) : 0,
+    loftScale: Number((0.65 + wet * 0.55) * (0.75 + speedRatio * 0.55)),
+    sizeScale: Number((0.8 + speedRatio * 0.55) * (0.75 + wet * 0.35)),
+  };
+}

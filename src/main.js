@@ -2158,6 +2158,7 @@ function renderLoop(now) {
       }
 
       carState.isRaining = Boolean(activeWeather.rain);
+      carState.roadWetness = activeWeather.wetness ?? (activeWeather.rain ? 1 : 0);
       carMesh.syncFromState(carState, true);
       carFx.update(simFrameDt, carState);
 
@@ -2205,6 +2206,7 @@ function renderLoop(now) {
 
       if (split) {
         carStateP2.isRaining = Boolean(activeWeather.rain);
+        carStateP2.roadWetness = activeWeather.wetness ?? (activeWeather.rain ? 1 : 0);
         carMeshP2?.syncFromState(carStateP2, true);
         carFxP2?.update(simFrameDt, carStateP2);
         cameraChaseP2?.update(carStateP2, frameDt, DEFAULT_CAR_CONFIG.maxSpeed);

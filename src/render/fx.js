@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { computeRainSprayProfile } from '../core/dynamicWeather.js';
 
 /**
  * AAA Forza / Need for Speed visual FX system:
@@ -805,11 +806,19 @@ export function createCarEffects(scene) {
         }
       }
 
-      // Wet-asphalt F1/GT3 rooster-tail water spray mist behind both rear tires during Rain!
-      if (carState.isRaining && !carState.airborne && !carState.offTrack && Math.abs(carState.speed) > 10) {
-        const spdRatio = Math.min(1.2, Math.abs(carState.speed) / 55);
+      // Wet-asphalt F1/GT3 rooster-tail water spray mist scaled smoothly by roadWetness + wet-drift front splashes!
+      const spray = computeRainSprayProfile({
+        roadWetness: carState.roadWetness,
+        isRaining: carState.isRaining,
+        speed: carState.speed,
+        drifting: carState.drifting,
+        airborne: carState.airborne,
+        offTrack: carState.offTrack,
+      });
+      if (spray.active) {
+        const spdRatio = Math.min(1.25, Math.abs(carState.speed) / 55);
         for (const side of [-1.32, 1.32]) {
-          if (Math.random() < 0.72) {
+          if (Math.random() < spray.rearChance) {
             const wx = carState.x - fx * 2.3 + rx * side;
             const wy = carState.y + 0.36;
             const wz = carState.z - fz * 2.3 + rz * side;
@@ -818,10 +827,24 @@ export function createCarEffects(scene) {
               wy + Math.random() * 0.16,
               wz + (Math.random() - 0.5) * 0.24,
               -fx * (6.5 + spdRatio * 7.5) + rx * (Math.sign(side) * 0.8 + (Math.random() - 0.5) * 1.4),
-              1.4 + spdRatio * 1.8 + Math.random() * 0.9,
+              (1.4 + spdRatio * 1.8 + Math.random() * 0.9) * spray.loftScale,
               -fz * (6.5 + spdRatio * 7.5) + rz * (Math.sign(side) * 0.8 + (Math.random() - 0.5) * 1.4),
-              0.95 + spdRatio * 0.55,
+              0.95 * spray.sizeScale,
               '#dbeafe',
+            );
+          }
+          if (spray.frontSplashChance > 0 && Math.random() < spray.frontSplashChance) {
+            const fwx = carState.x + fx * 1.95 + rx * side;
+            const fwz = carState.z + fz * 1.95 + rz * side;
+            spawnSmoke(
+              fwx,
+              carState.y + 0.28,
+              fwz,
+              -fx * (3.5 + spdRatio * 4.0) + rx * (Math.sign(side) * 2.4),
+              0.9 + Math.random() * 0.7,
+              -fz * (3.5 + spdRatio * 4.0) + rz * (Math.sign(side) * 2.4),
+              0.72 * spray.sizeScale,
+              '#e0f2fe',
             );
           }
         }
