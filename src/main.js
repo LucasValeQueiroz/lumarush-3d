@@ -81,6 +81,7 @@ import {
   createTiltSteerController,
   createHapticsController,
   createVirtualWheelController,
+  toggleFullscreenLandscape,
 } from './input/mobileControls.js';
 import {
   createDynamicResolutionGovernor,
@@ -1035,6 +1036,10 @@ btnToggleSound.addEventListener('click', () => {
   audio.unlock();
   settings = saveSettings({ ...settings, soundEnabled: !settings.soundEnabled });
   syncSettingsUI();
+});
+
+document.getElementById('btn-toggle-fullscreen')?.addEventListener('click', () => {
+  toggleFullscreenLandscape();
 });
 
 syncSettingsUI();

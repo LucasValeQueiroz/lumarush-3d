@@ -1954,3 +1954,16 @@ body.platform-mobile #start-overlay .btn-primary {
   line-height: 1.25;
 }
 
+/* Mobile Notch / Safe-Area ergonomics for Virtual Steering Wheel & Touch Pedals */
+body.platform-mobile #touch-wheel-pad {
+  margin-left: env(safe-area-inset-left, 0px);
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: rgba(15, 23, 42, 0.78) !important;
+}
+body.platform-mobile #touch-controls .touch-right {
+  margin-right: env(safe-area-inset-right, 0px);
+  margin-bottom: env(safe-area-inset-bottom, 0px);
+}
+
