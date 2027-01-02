@@ -1,6 +1,15 @@
 /**
- * Crisp 2D Canvas minimap rendering the circuit silhouette, start line,
- * boost pads, AI rivals, and the highlighted player marker.
+ * Converts Three.js car heading (+Z forward, +X left on top-down minimap)
+ * into a 2D Canvas rotation angle where 0 rad points UP (-Y on canvas).
+ */
+export function computeMinimapHeadingAngle(heading = 0) {
+  const h = Number(heading) || 0;
+  return Math.atan2(-Math.sin(h), Math.cos(h)) || 0;
+}
+
+/**
+ * Crisp 2D Canvas minimap rendering the circuit silhouette, checkered start line,
+ * boost pads, AI rivals, optional ghost hologram, and directional player arrow.
  *
  * Pre-renders the static 600-point track silhouette + boost pads once into an
  * offscreen canvas layer in RAM so per-frame updates only blit 1 image + 12 dots
@@ -59,11 +68,22 @@ export function createMinimap(canvas, track) {
     targetCtx.lineWidth = 5;
     targetCtx.stroke();
 
-    // Start/Finish marker
-    const startX = projectX(track.samples[0].x);
-    const startY = projectY(track.samples[0].z);
-    targetCtx.fillStyle = '#fde047';
-    targetCtx.fillRect(startX - 4, startY - 2, 8, 4);
+    // Checkered Start/Finish line perpendicular to track tangent
+    const s0 = track.samples[0];
+    const s1 = track.samples[1] || s0;
+    const startX = projectX(s0.x);
+    const startY = projectY(s0.z);
+    const tangentAngle = Math.atan2(projectY(s1.z) - startY, projectX(s1.x) - startX);
+    targetCtx.save();
+    targetCtx.translate(startX, startY);
+    targetCtx.rotate(tangentAngle + Math.PI / 2);
+    for (let c = 0; c < 4; c++) {
+      targetCtx.fillStyle = c % 2 === 0 ? '#ffffff' : '#0f172a';
+      targetCtx.fillRect(-6 + c * 3, -2, 3, 2);
+      targetCtx.fillStyle = c % 2 === 0 ? '#0f172a' : '#ffffff';
+      targetCtx.fillRect(-6 + c * 3, 0, 3, 2);
+    }
+    targetCtx.restore();
 
     // Boost pads (cyan dots)
     if (Array.isArray(track.boostPads)) {
@@ -92,7 +112,7 @@ export function createMinimap(canvas, track) {
     }
   }
 
-  function draw(playerState, bots, playerColor = '#38bdf8') {
+  function draw(playerState, bots, playerColor = '#38bdf8', ghostPose = null) {
     ctx.clearRect(0, 0, width, height);
 
     if (staticLayer) {
@@ -101,30 +121,58 @@ export function createMinimap(canvas, track) {
       drawStaticTrack(ctx);
     }
 
+    // Optional Ghost Car hologram ring
+    if (ghostPose && Number.isFinite(ghostPose.x) && Number.isFinite(ghostPose.z)) {
+      const gx = projectX(ghostPose.x);
+      const gy = projectY(ghostPose.z);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     // Bots
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     for (let i = 0; i < bots.length; i++) {
       const bot = bots[i];
       const mx = projectX(bot.x);
       const my = projectY(bot.z);
       ctx.fillStyle = bot.primaryColor || '#facc15';
       ctx.beginPath();
-      ctx.arc(mx, my, 4.2, 0, Math.PI * 2);
+      ctx.arc(mx, my, 4.0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
-    // Player marker (bright ring + dot)
+    // Player directional chevron arrow (glows cyan-gold during Nitro boost)
     const px = projectX(playerState.x);
     const py = projectY(playerState.z);
+    const arrowAngle = computeMinimapHeadingAngle((playerState.heading || 0) + (playerState.driftAngle || 0) * 0.5);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(arrowAngle);
+    if (playerState.boostActive) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.moveTo(0, -8.5);
+    ctx.lineTo(6.0, 6.2);
+    ctx.lineTo(0, 3.2);
+    ctx.lineTo(-6.0, 6.2);
+    ctx.closePath();
     ctx.fillStyle = playerColor;
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+    ctx.lineWidth = 2.0;
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
   }
 
   return { draw };
