@@ -1138,3 +1138,15 @@ export function computeTireThermalGrip(tireTempC = 58) {
     gripMultiplier: Number((1.04 - overFrac * 0.08).toFixed(3)),
   };
 }
+
+/**
+ * Pure helper formatting speed in either KM/H or MPH for HUD, 1P cluster, and Photo Mode.
+ */
+export function formatDisplaySpeed(speedMetersPerSec, unit = 'kmh') {
+  const isMph = unit === 'mph';
+  const mult = isMph ? 2.236936 : 3.6;
+  return {
+    value: Math.round(Math.abs(Number(speedMetersPerSec) || 0) * mult),
+    unitLabel: isMph ? 'MPH' : 'KM/H',
+  };
+}

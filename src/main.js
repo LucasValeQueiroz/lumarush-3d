@@ -4,6 +4,7 @@ import {
   createCarState,
   resetCarToTrack,
   speedToKmh,
+  formatDisplaySpeed,
   stepCarPhysics,
   triggerLaunchControl,
   computeLaunchGaugeState,
@@ -927,6 +928,14 @@ function syncSettingsUI() {
   document.querySelectorAll('#audio-volume-picker .seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.audioVol === settings.audioVolume);
   });
+  const unitLabel = settings.speedUnit === 'mph' ? 'MPH' : 'KM/H';
+  const speedUnitLabelEl = document.getElementById('selected-speed-unit-label');
+  if (speedUnitLabelEl) speedUnitLabelEl.textContent = unitLabel;
+  const hudSpeedUnitEl = document.getElementById('hud-speed-unit');
+  if (hudSpeedUnitEl) hudSpeedUnitEl.textContent = unitLabel;
+  document.querySelectorAll('#speed-unit-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.speedUnit === settings.speedUnit);
+  });
   btnToggleSound.textContent = settings.soundEnabled ? '🔊' : '🔇';
 
   document.querySelectorAll('#lang-picker .lang-btn').forEach((btn) => {
@@ -1188,6 +1197,13 @@ document.getElementById('audio-volume-picker')?.addEventListener('click', (e) =>
   if (!btn || !btn.dataset.audioVol) return;
   audio.unlock();
   settings = saveSettings({ ...settings, audioVolume: btn.dataset.audioVol, soundEnabled: true });
+  syncSettingsUI();
+});
+
+document.getElementById('speed-unit-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.speedUnit) return;
+  settings = saveSettings({ ...settings, speedUnit: btn.dataset.speedUnit });
   syncSettingsUI();
 });
 
@@ -2506,9 +2522,10 @@ function renderLoop(now) {
         hudCache.pos = posText;
         posValueEl.textContent = posText;
       }
-      if (hudCache.kmh !== kmh) {
-        hudCache.kmh = kmh;
-        speedValueEl.textContent = String(kmh);
+      const displaySpd = formatDisplaySpeed(carState.speed, settings.speedUnit);
+      if (hudCache.kmh !== displaySpd.value) {
+        hudCache.kmh = displaySpd.value;
+        speedValueEl.textContent = String(displaySpd.value);
       }
       if (gearBadgeEl) {
         const gearText = carState.reversing ? 'R' : String(gear);

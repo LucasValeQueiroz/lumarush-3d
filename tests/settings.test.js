@@ -60,6 +60,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     wheelFinish: 'gold',
     touchOpacity: 'low',
     audioVolume: 'cinema',
+    speedUnit: 'mph',
   };
 
   saveSettings(custom, storage);
