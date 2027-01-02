@@ -8,6 +8,7 @@ import {
   resetCarToTrack,
   speedToKmh,
   triggerLaunchControl,
+  computeLaunchGaugeState,
 } from '../src/core/physics.js';
 
 const NO_INPUT = { forward: false, backward: false, left: false, right: false, drift: false };
@@ -137,6 +138,13 @@ test('analog gamepad counter-steering triggers counterSteering bonus & lateralG 
     if (car.counterSteering) sawCounterSteer = true;
   }
   assert.ok(sawCounterSteer, 'partial analog stick counter-steer (-0.55) should engage counterSteering');
+});
+
+test('computeLaunchGaugeState classifies low, sweet-spot (35-96%), and over-rev zones accurately', () => {
+  assert.equal(computeLaunchGaugeState(0.2).zone, 'low');
+  assert.equal(computeLaunchGaugeState(0.65).zone, 'sweet');
+  assert.equal(computeLaunchGaugeState(0.65).pct, 65);
+  assert.equal(computeLaunchGaugeState(0.99).zone, 'over');
 });
 
 test('real-life drift: turn right + tap Space handbrake -> release Space + counter-steer left sustains drift and fires Mini-Turbo', () => {
