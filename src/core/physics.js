@@ -1071,3 +1071,27 @@ export function computeBrakeRotorThermalGlow(brakeHeat = 0) {
     intensity: Number((t * t * 3.4 + t * 0.45).toFixed(3)),
   };
 }
+
+/**
+ * Pure helper computing Luma701 GT-RS Active Rear Wing aero mode & blade pitch:
+ * - Hard/normal braking -> steep Airbrake (-0.42 / -0.28 rad)
+ * - Nitro or Slipstream (>= 35%) -> low-drag DRS (+0.09 rad)
+ * - High-G cornering -> extra cornering Downforce (-0.14 rad)
+ * - Cruise -> balanced GT-RS stance (-0.05 rad)
+ */
+export function computeActiveAeroState(state = {}) {
+  const speed = Math.abs(Number(state.speed) || 0);
+  if (state.hardBraking && speed > 14) {
+    return { mode: 'airbrake', wingPitchRad: -0.42, label: 'AIRBRAKE' };
+  }
+  if (state.braking && speed > 14) {
+    return { mode: 'airbrake', wingPitchRad: -0.28, label: 'AIRBRAKE' };
+  }
+  if (state.boostActive || (Number(state.slipstream) || 0) >= 0.35) {
+    return { mode: 'drs', wingPitchRad: 0.09, label: 'DRS' };
+  }
+  if (Math.abs(Number(state.lateralG) || 0) > 0.65 && speed > 24) {
+    return { mode: 'downforce', wingPitchRad: -0.14, label: 'DOWNFORCE' };
+  }
+  return { mode: 'cruise', wingPitchRad: -0.05, label: 'AUTO' };
+}
