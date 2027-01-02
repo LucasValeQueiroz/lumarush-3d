@@ -393,6 +393,7 @@ export const DEFAULT_SETTINGS = {
   wheelFinish: 'silver',
   touchOpacity: 'medium',
   touchScale: 'medium',
+  compactHud: false,
   audioVolume: 'normal',
   speedUnit: 'kmh',
 };
@@ -453,6 +454,10 @@ export function normalizeSettings(raw = {}) {
     raw && TOUCH_SCALE_PRESETS[raw.touchScale]
       ? raw.touchScale
       : DEFAULT_SETTINGS.touchScale;
+  const compactHud =
+    raw && typeof raw.compactHud === 'boolean'
+      ? raw.compactHud
+      : DEFAULT_SETTINGS.compactHud;
   const audioVolume =
     raw && AUDIO_VOLUME_PRESETS[raw.audioVolume]
       ? raw.audioVolume
@@ -480,6 +485,7 @@ export function normalizeSettings(raw = {}) {
     wheelFinish,
     touchOpacity,
     touchScale,
+    compactHud,
     audioVolume,
     speedUnit,
   };
