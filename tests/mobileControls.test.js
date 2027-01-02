@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeTiltSteer, createHapticsController, HAPTIC_PATTERNS } from '../src/input/mobileControls.js';
+import {
+  computeTiltSteer,
+  computeWheelDragSteer,
+  createHapticsController,
+  HAPTIC_PATTERNS,
+} from '../src/input/mobileControls.js';
 import { MOBILE_STEER_MODES, normalizeSettings } from '../src/core/settings.js';
 
 test('computeTiltSteer respects deadzone, 4 screen orientations, and smooth clamping [-1, +1]', () => {
@@ -62,4 +67,14 @@ test('createHapticsController fires motorsport patterns with cooldown throttling
   now += 200;
   assert.equal(h.trigger('takedown'), false);
   assert.equal(calls.length, 2);
+});
+
+test('computeWheelDragSteer maps horizontal touch drag cleanly with center deadzone and [-1, +1] clamping', () => {
+  assert.equal(computeWheelDragSteer(2, 76), 0, 'tiny thumb jitter stays inside deadzone');
+  const left = computeWheelDragSteer(-38, 76);
+  const right = computeWheelDragSteer(38, 76);
+  assert.ok(left > 0.4 && left < 0.6, `dragging left must produce +left steer, got ${left}`);
+  assert.ok(Math.abs(left + right) < 1e-6, 'virtual wheel drag must be symmetric');
+  assert.equal(computeWheelDragSteer(-200, 76), 1);
+  assert.equal(computeWheelDragSteer(200, 76), -1);
 });
