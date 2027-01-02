@@ -9,7 +9,11 @@ import {
   computeLaunchGaugeState,
   computeTelemetryDisplay,
 } from './core/physics.js';
-import { computeAutopilotInput, buildLiveScoreboardRows } from './core/autopilot.js';
+import {
+  computeAutopilotInput,
+  buildLiveScoreboardRows,
+  computeRaceTelemetrySummary,
+} from './core/autopilot.js';
 import {
   applySlipstreamDrafting,
   computeSlipstreamVisualState,
@@ -355,6 +359,9 @@ let amiltonRadio = null;
 let amiltonRadioTimer = 0;
 let pendingLaunchCallout = false;
 let lastTakedownRivalName = null;
+let raceTopSpeedKmh = 0;
+let raceTakedownCount = 0;
+let raceDriftBoostCount = 0;
 
 const trackMesh = buildTrackMesh(track, { isMobile: isMobilePlatform });
 scene.add(trackMesh);
@@ -1086,6 +1093,11 @@ btnCalibrateTiltEl?.addEventListener('click', () => {
   hapticsController.trigger('shift');
 });
 
+document.getElementById('btn-finish-photo')?.addEventListener('click', () => {
+  finishOverlay?.classList.add('hidden');
+  document.getElementById('btn-photo-mode')?.click();
+});
+
 document.getElementById('haptics-picker')?.addEventListener('click', (e) => {
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.haptics) return;
@@ -1485,6 +1497,9 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   amiltonRadioToast?.classList.add('hidden');
   pendingLaunchCallout = settings.gameMode === 'story';
   lastTakedownRivalName = null;
+  raceTopSpeedKmh = 0;
+  raceTakedownCount = 0;
+  raceDriftBoostCount = 0;
 
   carMesh.syncFromState(carState, true);
   carMeshP2?.syncFromState(carStateP2, split);
@@ -2595,6 +2610,13 @@ function renderLoop(now) {
         }
       }
 
+      if (kmh > raceTopSpeedKmh) raceTopSpeedKmh = kmh;
+      if (carState.boostActive && !prevBoostActive) raceDriftBoostCount += 1;
+      if (lastTakedownRivalName && hudCache.lastCountedTakedown !== lastTakedownRivalName) {
+        hudCache.lastCountedTakedown = lastTakedownRivalName;
+        raceTakedownCount += 1;
+      }
+
       if (!postFinishMode && (carState.finished || (split && carStateP2.finished))) {
         postFinishMode = true;
         // Award Pilot Profile XP & progression cleanly on race finish (O2)
@@ -2616,6 +2638,24 @@ function renderLoop(now) {
         const winState = winnerIsP2 ? carStateP2 : carState;
         finishTotalEl.textContent = formatTime(winState.finishTime ?? winState.totalTime);
         finishBestEl.textContent = formatTime(winState.bestLapTime ?? winState.totalTime);
+        const summary = computeRaceTelemetrySummary({
+          topSpeedKmh: raceTopSpeedKmh,
+          takedownCount: raceTakedownCount,
+          driftBoostCount: raceDriftBoostCount,
+          rank: winnerIsP2 ? player2Rank : playerRank,
+        });
+        const topSpdEl = document.getElementById('finish-top-speed');
+        const driftCntEl = document.getElementById('finish-drift-count');
+        const tdCntEl = document.getElementById('finish-takedown-count');
+        const awardsEl = document.getElementById('finish-awards-row');
+        if (topSpdEl) topSpdEl.textContent = summary.topSpeedLabel;
+        if (driftCntEl) driftCntEl.textContent = String(summary.driftBoostCount);
+        if (tdCntEl) tdCntEl.textContent = String(summary.takedownCount);
+        if (awardsEl) {
+          awardsEl.innerHTML = summary.awards
+            .map((a) => `<span class="finish-award-chip">${a}</span>`)
+            .join('');
+        }
         renderLiveFinishScoreboard(raceEntries);
         finishOverlay.classList.remove('hidden');
       } else if (postFinishMode) {
