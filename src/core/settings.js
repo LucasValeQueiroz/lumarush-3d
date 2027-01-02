@@ -348,6 +348,7 @@ export const DEFAULT_SETTINGS = {
   soundEnabled: true,
   autoAccelerate: true,
   mobileSteerMode: 'buttons',
+  tiltSensitivity: 'medium',
   hapticsEnabled: true,
   telemetryEnabled: false,
 };
@@ -382,6 +383,10 @@ export function normalizeSettings(raw = {}) {
     raw && MOBILE_STEER_MODES[raw.mobileSteerMode]
       ? raw.mobileSteerMode
       : DEFAULT_SETTINGS.mobileSteerMode;
+  const tiltSensitivity =
+    raw && (raw.tiltSensitivity === 'low' || raw.tiltSensitivity === 'medium' || raw.tiltSensitivity === 'high')
+      ? raw.tiltSensitivity
+      : DEFAULT_SETTINGS.tiltSensitivity;
   const hapticsEnabled =
     raw && typeof raw.hapticsEnabled === 'boolean'
       ? raw.hapticsEnabled
@@ -405,6 +410,7 @@ export function normalizeSettings(raw = {}) {
     soundEnabled,
     autoAccelerate,
     mobileSteerMode,
+    tiltSensitivity,
     hapticsEnabled,
     telemetryEnabled,
   };

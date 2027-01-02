@@ -323,7 +323,8 @@ const telemetryBrakeFillEl = document.getElementById('telemetry-brake-fill');
 const slipstreamPillEl = document.getElementById('slipstream-pill');
 let prevSlipstreamLocked = false;
 let sectorDeltaTimer = 0;
-const tiltSteerController = createTiltSteerController();
+const tiltSteerController = createTiltSteerController({ sensitivity: settings.tiltSensitivity });
+const btnCalibrateTiltEl = document.getElementById('btn-calibrate-tilt');
 const hapticsController = createHapticsController({ enabled: settings.hapticsEnabled });
 const virtualWheelController = createVirtualWheelController({
   wheelEl: document.getElementById('touch-wheel-pad'),
@@ -932,6 +933,20 @@ function syncSettingsUI() {
     btn.classList.toggle('active', btn.dataset.mobileSteer === settings.mobileSteerMode);
   });
   tiltSteerController?.setEnabled(settings.mobileSteerMode === 'tilt');
+  tiltSteerController?.setSensitivity(settings.tiltSensitivity);
+  const isTiltMode = settings.mobileSteerMode === 'tilt';
+  document.getElementById('mobile-tilt-sens-row')?.classList.toggle('hidden', !isTiltMode);
+  if (btnCalibrateTiltEl) {
+    btnCalibrateTiltEl.classList.toggle('hidden', !isTiltMode);
+  }
+  const tiltSensLabel = document.getElementById('selected-tilt-sens-label');
+  if (tiltSensLabel) {
+    const map = { low: 'Suave', medium: 'Normal', high: 'Pro (GT3)' };
+    tiltSensLabel.textContent = map[settings.tiltSensitivity] || 'Normal';
+  }
+  document.querySelectorAll('#tilt-sensitivity-picker .seg-btn[data-tilt-sens]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tiltSens === settings.tiltSensitivity);
+  });
   const steerPadEl = document.getElementById('touch-steer-pad');
   const wheelPadEl = document.getElementById('touch-wheel-pad');
   if (steerPadEl) {
@@ -1051,6 +1066,24 @@ document.getElementById('mobile-steer-picker')?.addEventListener('click', async 
   }
   settings = saveSettings({ ...settings, mobileSteerMode: mode });
   syncSettingsUI();
+});
+
+document.getElementById('tilt-sensitivity-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn) return;
+  if (btn.dataset.tiltCalibrate) {
+    tiltSteerController.calibrateCenter();
+    hapticsController.trigger('shift');
+    return;
+  }
+  if (!btn.dataset.tiltSens) return;
+  settings = saveSettings({ ...settings, tiltSensitivity: btn.dataset.tiltSens });
+  syncSettingsUI();
+});
+
+btnCalibrateTiltEl?.addEventListener('click', () => {
+  tiltSteerController.calibrateCenter();
+  hapticsController.trigger('shift');
 });
 
 document.getElementById('haptics-picker')?.addEventListener('click', (e) => {

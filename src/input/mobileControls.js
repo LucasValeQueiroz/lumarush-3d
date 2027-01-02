@@ -61,11 +61,14 @@ export function computeTiltSteer({
 /**
  * Browser controller listening to `deviceorientation` when tilt steering is active.
  */
-export function createTiltSteerController() {
+export function createTiltSteerController({ sensitivity = 'medium' } = {}) {
   let enabled = false;
   let steerAxis = 0;
   let smoothAxis = 0;
   let listening = false;
+  let zeroOffsetDeg = 0;
+  let lastRawTiltDeg = 0;
+  let activePreset = TILT_SENSITIVITY_PRESETS[sensitivity] || TILT_SENSITIVITY_PRESETS.medium;
 
   function getScreenAngle() {
     if (typeof window === 'undefined') return 90;
@@ -78,16 +81,45 @@ export function createTiltSteerController() {
     return window.innerWidth >= window.innerHeight ? 90 : 0;
   }
 
-  function onDeviceOrientation(e) {
+  function extractRawTiltDeg(beta, gamma, angle) {
+    const a = ((Number(angle) || 0) % 360 + 360) % 360;
+    if (a === 90) return Number(beta) || 0;
+    if (a === 270) return -(Number(beta) || 0);
+    if (a === 180) return -(Number(gamma) || 0);
+    return Number(gamma) || 0;
+  }
+
+  function handleOrientationSample(e) {
     if (!enabled) return;
     if (e.beta == null && e.gamma == null) return;
+    const angle = getScreenAngle();
+    lastRawTiltDeg = extractRawTiltDeg(e.beta ?? 0, e.gamma ?? 0, angle);
     const raw = computeTiltSteer({
       beta: e.beta ?? 0,
       gamma: e.gamma ?? 0,
-      orientationAngle: getScreenAngle(),
+      orientationAngle: angle,
+      deadzoneDeg: activePreset.deadzoneDeg,
+      maxTiltDeg: activePreset.maxTiltDeg,
+      zeroOffsetDeg,
     });
     smoothAxis += (raw - smoothAxis) * 0.35;
     steerAxis = Math.abs(smoothAxis) < 0.01 ? 0 : smoothAxis;
+  }
+
+  function onDeviceOrientation(e) {
+    handleOrientationSample(e);
+  }
+
+  function setSensitivity(presetId) {
+    activePreset = TILT_SENSITIVITY_PRESETS[presetId] || TILT_SENSITIVITY_PRESETS.medium;
+    return activePreset.id;
+  }
+
+  function calibrateCenter() {
+    zeroOffsetDeg = lastRawTiltDeg;
+    smoothAxis = 0;
+    steerAxis = 0;
+    return zeroOffsetDeg;
   }
 
   async function setEnabled(flag) {
@@ -131,7 +163,15 @@ export function createTiltSteerController() {
     }
   }
 
-  return { setEnabled, getSteerAxis, dispose };
+  return {
+    setEnabled,
+    setSensitivity,
+    calibrateCenter,
+    getZeroOffsetDeg: () => zeroOffsetDeg,
+    handleOrientationSample,
+    getSteerAxis,
+    dispose,
+  };
 }
 
 /**
