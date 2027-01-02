@@ -204,9 +204,56 @@ export function getRaceDistance(racer) {
 }
 
 /**
+ * Pure GT3 pack slipstream drafting & clean inside/outside overtake lane selection
+ * for AI rivals. Returns { slipstreamMult, overtakeOffset }.
+ */
+export function computeAiPackOvertake(bot, peers, track) {
+  if (!bot || !Array.isArray(peers) || peers.length === 0 || !track) {
+    return { slipstreamMult: 1.0, overtakeOffset: 0 };
+  }
+  const totalLen = Math.max(1, track.totalLength || 2000);
+  const maxLane = Math.max(2.5, (track.halfWidth || 10) - 2.5);
+  let slipstreamMult = 1.0;
+  let overtakeOffset = 0;
+  let nearestAhead = Infinity;
+
+  for (let i = 0; i < peers.length; i++) {
+    const other = peers[i];
+    if (!other || other === bot || other.wrecked) continue;
+    let dt = (other.progress ?? 0) - (bot.progress ?? 0);
+    if (dt > 0.5) dt -= 1;
+    if (dt < -0.5) dt += 1;
+    const aheadMeters = dt * totalLen;
+    if (aheadMeters < 3.5 || aheadMeters > 28) continue;
+
+    const otherLane = Number.isFinite(other.currentLane) ? other.currentLane : (other.lateralOffset || 0);
+    const latDiff = Math.abs(otherLane - (bot.currentLane || 0));
+    if (latDiff > 3.2) continue;
+
+    // 1. Slipstream tow behind rival on straight (6..28m ahead)
+    if (aheadMeters >= 6 && (bot.speed || 0) >= 22) {
+      const tow = (1 - (aheadMeters - 6) / 22) * (1 - latDiff / 3.2);
+      const mult = 1 + clamp(tow, 0, 1) * 0.065;
+      if (mult > slipstreamMult) slipstreamMult = mult;
+    }
+
+    // 2. Clean inside/outside overtake pull-out when closing within 18m of a slower/close car
+    if (aheadMeters <= 18 && aheadMeters < nearestAhead && (other.speed || 0) <= (bot.speed || 0) + 4) {
+      nearestAhead = aheadMeters;
+      const roomRight = maxLane - otherLane;
+      const roomLeft = otherLane + maxLane;
+      const passDir = roomRight >= roomLeft ? 1 : -1;
+      const urgency = clamp(1 - (aheadMeters - 3.5) / 14.5, 0.35, 1.0);
+      overtakeOffset = passDir * 3.8 * urgency;
+    }
+  }
+  return { slipstreamMult, overtakeOffset };
+}
+
+/**
  * Advances one AI rival along the spline (or animates its wrecked tumble -> automatic realignment).
  */
-export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'normal') {
+export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'normal', peers = null) {
   const safeDt = clamp(dt, 0, 0.05);
   if (safeDt === 0) return bot;
 
@@ -293,7 +340,10 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
     ? 1.0
     : clamp(1 - Math.max(0, cornerAngle - 0.18) * 0.45, 0.70, 1.0);
 
-  const boostMult = bot.boostActive ? 1.18 : 1.0;
+  const packMove = !bot.finished && !bot.airborne
+    ? computeAiPackOvertake(bot, peers, track)
+    : { slipstreamMult: 1.0, overtakeOffset: 0 };
+  const boostMult = (bot.boostActive ? 1.18 : 1.0) * packMove.slipstreamMult;
   const targetSpeed =
     DEFAULT_CAR_CONFIG.maxSpeed * diff.speedFactor * bot.skill * rubberFactor * boostMult * cornerSpeedFactor;
   const accelRate = targetSpeed > bot.speed ? (bot.boostActive ? 24.0 : 13.0) : 21.0;
@@ -320,7 +370,11 @@ export function stepBotRacer(bot, playerState, track, dt, difficultyKey = 'norma
   // Smooth racing-line weaving + inside-apex corner bias within road bounds
   const laneWave = Math.sin(bot.totalTime * bot.waveFreq + bot.wavePhase) * 2.0;
   const apexBias = cornerAngle > 0.20 ? -Math.sign(signedCornerAngle) * clamp(cornerAngle * 2.4, 0, 2.6) : 0;
-  const desiredLane = clamp(bot.baseLane + laneWave + apexBias, -(track.halfWidth - 2.5), track.halfWidth - 2.5);
+  const desiredLane = clamp(
+    bot.baseLane + laneWave + apexBias + packMove.overtakeOffset,
+    -(track.halfWidth - 2.5),
+    track.halfWidth - 2.5,
+  );
   const laneDelta = desiredLane - bot.currentLane;
   bot.currentLane += laneDelta * Math.min(1, 2.5 * safeDt);
 

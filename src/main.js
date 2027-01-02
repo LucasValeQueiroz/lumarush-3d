@@ -2266,7 +2266,7 @@ function renderLoop(now) {
           stepCarPhysics(carStateP2, driveInputP2, track, physicsStepDt, activePhysicsConfig);
         }
         for (const bot of bots) {
-          stepBotRacer(bot, carState, track, physicsStepDt, settings.difficulty);
+          stepBotRacer(bot, carState, track, physicsStepDt, settings.difficulty, bots);
         }
         applySlipstreamDrafting(carState, bots, physicsStepDt, DEFAULT_CAR_CONFIG);
         if (split) {
