@@ -62,3 +62,24 @@ export function computeChaseDynamicFov({
 
   return Number((baseFov + speedGain + boostGain + slipGain + brakeCompress + impactGain).toFixed(2));
 }
+
+/**
+ * Pure helper computing the live 1P GT-RS digital instrument cluster mode badge
+ * (NITRO DRS / AIRBRAKE / DRIFT ESC / DRS VÁCUO / SPORT+) and color.
+ */
+export function computeClusterModeBadge(carState = {}) {
+  const speed = Math.abs(Number(carState?.speed) || 0);
+  if (carState?.boostActive) {
+    return { text: 'NITRO  DRS', color: '#38bdf8' };
+  }
+  if (carState?.braking && speed > 14) {
+    return { text: 'AIRBRAKE', color: '#f87171' };
+  }
+  if (carState?.drifting) {
+    return { text: 'DRIFT  ESC', color: '#facc15' };
+  }
+  if ((Number(carState?.slipstream) || 0) >= 0.35) {
+    return { text: 'DRS  VÁCUO', color: '#34d399' };
+  }
+  return { text: 'SPORT+  4.2 BAR', color: '#94a3b8' };
+}

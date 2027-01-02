@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { createDriverAvatar } from './driverAvatar.js';
 import { computeGearShiftBlend, computeShiftLightState } from '../core/armIk.js';
+import { computeClusterModeBadge } from '../core/renderMath.js';
 
 /**
  * Photorealistic 3D GT cockpit for the Luma701:
@@ -854,7 +855,17 @@ export function createCockpitInterior() {
 
   // Crisp HiDPI (1024x384) sculpted rounded-bezel 3-dial GT-RS motorsport instrument cluster renderer
   let lastDrawMs = -1000;
-  function drawGauges({ kmh = 0, rpm = 0.15, gear = '1', boostPct = 0, leftBlink = false, rightBlink = false, headlightLevel = 0 }) {
+  function drawGauges({
+    kmh = 0,
+    rpm = 0.15,
+    gear = '1',
+    boostPct = 0,
+    leftBlink = false,
+    rightBlink = false,
+    headlightLevel = 0,
+    modeText = 'SPORT+  4.2 BAR',
+    modeColor = '#94a3b8',
+  }) {
     const ctx = gaugeCanvas.getContext('2d');
     ctx.save();
     ctx.setTransform(2, 0, 0, 2, 0, 0);
@@ -1039,9 +1050,9 @@ export function createCockpitInterior() {
     ctx.fillStyle = '#94a3b8';
     ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
     ctx.fillText('KM/H', 408, 133);
-    ctx.fillStyle = '#64748b';
-    ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('SPORT+  4.2 BAR', 408, 148);
+    ctx.fillStyle = modeColor;
+    ctx.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(modeText, 408, 148);
 
     // Turn arrows & headlight indicator cleanly inset inside the rounded top bezel (zero clipping!)
     ctx.font = '900 20px "Segoe UI", system-ui, sans-serif';
@@ -1181,6 +1192,7 @@ export function createCockpitInterior() {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : lastDrawMs + 50;
     if (nowMs - lastDrawMs >= 48) {
       lastDrawMs = nowMs;
+      const badge = computeClusterModeBadge(carState);
       drawGauges({
         kmh,
         rpm,
@@ -1189,6 +1201,8 @@ export function createCockpitInterior() {
         leftBlink: Boolean(lightSnap && lightSnap.leftBlink),
         rightBlink: Boolean(lightSnap && lightSnap.rightBlink),
         headlightLevel: lightSnap ? lightSnap.headlightLevel : 0,
+        modeText: badge.text,
+        modeColor: badge.color,
       });
     }
 
