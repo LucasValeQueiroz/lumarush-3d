@@ -8,6 +8,8 @@ import {
   resetCarToTrack,
   speedToKmh,
   formatDisplaySpeed,
+  createDriftComboState,
+  stepDriftScoreCombo,
   triggerLaunchControl,
   computeLaunchGaugeState,
   computeTelemetryDisplay,
@@ -676,4 +678,20 @@ test('computeTireThermalGrip awards peak +4% grip in 70-98°C optimal GT3 window
 test('formatDisplaySpeed converts meters/sec accurately to KM/H and MPH', () => {
   assert.deepEqual(formatDisplaySpeed(50, 'kmh'), { value: 180, unitLabel: 'KM/H' });
   assert.deepEqual(formatDisplaySpeed(50, 'mph'), { value: 112, unitLabel: 'MPH' });
+});
+
+test('stepDriftScoreCombo escalates multiplier during sustained drift and banks points cleanly', () => {
+  const combo = createDriftComboState();
+  for (let i = 0; i < 60; i++) {
+    stepDriftScoreCombo(combo, { drifting: true, speed: 42, slipAngle: 0.35, counterSteering: true }, 0.05);
+  }
+  assert.equal(combo.active, true);
+  assert.ok(combo.currentPoints > 400);
+  assert.ok(combo.multiplier >= 2, 'sustained counter-steer drift must escalate multiplier');
+  // Bank after 2.3s of straight driving
+  for (let i = 0; i < 30; i++) {
+    stepDriftScoreCombo(combo, { drifting: false, speed: 40 }, 0.1);
+  }
+  assert.equal(combo.active, false);
+  assert.ok(combo.totalPoints > 1000, 'expired drift chain must bank multiplied points into totalPoints');
 });

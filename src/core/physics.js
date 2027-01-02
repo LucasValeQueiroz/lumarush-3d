@@ -1150,3 +1150,51 @@ export function formatDisplaySpeed(speedMetersPerSec, unit = 'kmh') {
     unitLabel: isMph ? 'MPH' : 'KM/H',
   };
 }
+
+/**
+ * Forza Horizon-style live drift score & chain multiplier tracker (in-place, zero-alloc).
+ */
+export function createDriftComboState() {
+  return {
+    currentPoints: 0,
+    multiplier: 1,
+    bankTimer: 0,
+    totalPoints: 0,
+    active: false,
+  };
+}
+
+export function stepDriftScoreCombo(combo, carState, dt) {
+  if (!combo || !carState) return combo;
+  const safeDt = clamp(Number(dt) || 0, 0, 0.1);
+  if (safeDt === 0) return combo;
+
+  const spd = Math.abs(Number(carState.speed) || 0);
+  if (carState.drifting && spd > 14 && !carState.airborne) {
+    const slipBoost = 0.45 + Math.min(0.85, Math.abs(Number(carState.slipAngle) || 0) * 1.4);
+    const counterMult = carState.counterSteering ? 1.5 : 1.0;
+    combo.currentPoints += spd * slipBoost * counterMult * 12 * safeDt;
+    if (carState.wallHit) {
+      combo.multiplier = 1;
+    } else if (combo.currentPoints >= 4800) {
+      combo.multiplier = 5;
+    } else if (combo.currentPoints >= 2600) {
+      combo.multiplier = 4;
+    } else if (combo.currentPoints >= 1200) {
+      combo.multiplier = 3;
+    } else if (combo.currentPoints >= 400) {
+      combo.multiplier = 2;
+    }
+    combo.bankTimer = 2.2;
+    combo.active = true;
+  } else if (combo.active) {
+    combo.bankTimer = Math.max(0, combo.bankTimer - safeDt);
+    if (combo.bankTimer === 0) {
+      combo.totalPoints += Math.round(combo.currentPoints * combo.multiplier);
+      combo.currentPoints = 0;
+      combo.multiplier = 1;
+      combo.active = false;
+    }
+  }
+  return combo;
+}
