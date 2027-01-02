@@ -231,3 +231,11 @@ test('startNewRace() resets valid declared HUD refs (gearBadgeEl, turboLabelEl) 
   assert.ok(mainSrc.includes('if (gearBadgeEl)'), 'startNewRace must reset declared gearBadgeEl');
   assert.ok(mainSrc.includes("isMobilePlatform ? '⚡ DRIFT TURBO' : 'DRIFT TURBO (SPACE)'"), 'startNewRace must set platform-appropriate turbo label immediately');
 });
+
+test('Pause menu offers 1-tap Restart Race button and Shift+R quick-restart shortcut', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="btn-restart-race"'), 'index.html must include #btn-restart-race in pause menu');
+  assert.ok(mainSrc.includes('if (e.shiftKey)'), 'main.js must support Shift+R full race quick-restart');
+  assert.ok(mainSrc.includes("btnRestartRace?.addEventListener('click'"), 'main.js must wire 1-tap pause menu restart');
+});
