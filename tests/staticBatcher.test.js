@@ -110,12 +110,18 @@ test('carMesh.js throttles mobile Canvas->GPU Pixar eye texture uploads', () => 
   assert.match(cSrc, /rivalEyeAccum < 0\.05/);
 });
 
-test('sw.js caches staticBatcher.js and BufferGeometryUtils.js under v20 with Network-First for code', () => {
+test('sw.js caches all offline Phase 1 + Mobile modules under v21 with Network-First for code', () => {
   const swSrc = readRel('sw.js');
-  assert.match(swSrc, /lumarush-3d-v20/);
+  const manifest = JSON.parse(readRel('manifest.webmanifest'));
+  assert.match(swSrc, /lumarush-3d-v21/);
   assert.match(swSrc, /isHeavyStaticAsset/);
   assert.match(swSrc, /staticBatcher\.js/);
   assert.match(swSrc, /BufferGeometryUtils\.js/);
+  assert.match(swSrc, /mobileControls\.js/);
+  assert.match(swSrc, /windshieldRain\.js/);
+  assert.match(swSrc, /driver-avatar\.glb/);
+  assert.equal(manifest.display, 'fullscreen');
+  assert.equal(manifest.orientation, 'landscape');
 });
 
 test('carMesh.js uses defined isRival flag without undefined isHero references', () => {
