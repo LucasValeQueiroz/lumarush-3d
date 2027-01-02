@@ -6,6 +6,7 @@ import {
   applySlipstreamDrafting,
   computeSlipstreamVisualState,
   computeRivalProximityArrows,
+  computeAiPackOvertake,
   createBotRacers,
   stepBotRacer,
   resolveCarCollisions,
@@ -267,4 +268,16 @@ test('computeRivalProximityArrows flags amber/red blind-spot alerts on left and 
     left: 0,
     right: 0,
   });
+});
+
+test('computeAiPackOvertake grants slipstream tow and pulls out cleanly to the open side', () => {
+  const track = { totalLength: 2000, halfWidth: 11 };
+  const bot = { progress: 0.20, currentLane: 4.0, speed: 52, wrecked: false };
+  const slowerAhead = { progress: 0.20 + 10 / 2000, currentLane: 4.2, speed: 46, wrecked: false };
+  const res = computeAiPackOvertake(bot, [bot, slowerAhead], track);
+  assert.ok(res.slipstreamMult > 1.02, 'rival drafting 10m behind must gain slipstream speed');
+  assert.ok(res.overtakeOffset < -2.0, 'when rival ahead is on +4.2m right side, pull-out must choose cleaner left (-X) lane');
+
+  const clear = computeAiPackOvertake(bot, [bot], track);
+  assert.deepEqual(clear, { slipstreamMult: 1.0, overtakeOffset: 0 });
 });
