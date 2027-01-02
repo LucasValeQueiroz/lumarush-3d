@@ -45,6 +45,7 @@ import {
 import { sampleDynamicWeather } from './core/dynamicWeather.js';
 import { createSectorDeltaTracker } from './core/checkpointFx.js';
 import { createGameScene } from './render/scene.js';
+import { createWindshieldRainOverlay } from './render/windshieldRain.js';
 import { buildTrackMesh } from './render/trackMesh.js';
 import { createCarMesh } from './render/carMesh.js';
 import { createGhostCarRenderer } from './render/ghostCar.js';
@@ -305,6 +306,7 @@ function notifyAndroidGameState(state) {
 }
 notifyAndroidGameState('menu');
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
+const windshieldRain = createWindshieldRainOverlay(document.getElementById('cockpit-rain-canvas'));
 const sectorDeltaTracker = createSectorDeltaTracker();
 const sectorDeltaToastEl = document.getElementById('sector-delta-toast');
 let sectorDeltaTimer = 0;
@@ -2042,6 +2044,13 @@ function renderLoop(now) {
       bots.forEach((b, i) => botMeshes[i].syncFromState(b, true, carState.x, carState.z));
       updateWorld(frameDt, carState.x, carState.z);
       const { gear, rpm } = computeGearAndRpm(carState.speed, DEFAULT_CAR_CONFIG.maxSpeed);
+      windshieldRain.update({
+        dt: frameDt,
+        speedRatio: Math.abs(carState.speed) / DEFAULT_CAR_CONFIG.maxSpeed,
+        isCockpit: cameraChase.getMode?.() === 'COCKPIT',
+        rainIntensity: activeWeather.rainIntensity ?? (activeWeather.rain ? 1 : 0),
+      });
+
       const audioEvents = audio.update({
         speed: carState.speed,
         maxSpeed: DEFAULT_CAR_CONFIG.maxSpeed,
