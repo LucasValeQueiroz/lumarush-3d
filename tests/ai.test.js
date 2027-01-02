@@ -5,6 +5,7 @@ import { createCarState } from '../src/core/physics.js';
 import {
   applySlipstreamDrafting,
   computeSlipstreamVisualState,
+  computeRivalProximityArrows,
   createBotRacers,
   stepBotRacer,
   resolveCarCollisions,
@@ -251,4 +252,19 @@ test('computeSlipstreamVisualState activates draft pill above 20% and locks at 8
   assert.equal(locked.locked, true);
   assert.ok(locked.label.includes('BERNARDO'));
   assert.ok(locked.vignetteOpacity >= 0.6);
+});
+
+test('computeRivalProximityArrows flags amber/red blind-spot alerts on left and right sides accurately', () => {
+  const player = { x: 0, z: 0, heading: 0 };
+  // Heading 0 -> +X is left, -X is right
+  const leftClose = { x: 3.1, z: -1.0, wrecked: false };
+  const rightFar = { x: -5.4, z: -6.0, wrecked: false };
+  const res = computeRivalProximityArrows(player, [leftClose, rightFar]);
+  assert.equal(res.left, 2, 'wheel-to-wheel rival on left must trigger red level 2');
+  assert.equal(res.right, 1, 'nearby blind-spot rival on right must trigger amber level 1');
+
+  assert.deepEqual(computeRivalProximityArrows(player, [{ x: 18, z: 0, wrecked: false }]), {
+    left: 0,
+    right: 0,
+  });
 });

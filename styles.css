@@ -2334,3 +2334,37 @@ body.platform-mobile .telemetry-g-meter {
   color: #fde047;
 }
 
+/* GT7/ACC Blind-Spot Lateral Rival Proximity Arrows */
+.prox-arrow {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 22;
+  width: 34px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 900;
+  color: #facc15;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid rgba(250, 204, 21, 0.85);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.45);
+  pointer-events: none;
+}
+.prox-arrow.prox-left {
+  left: max(8px, env(safe-area-inset-left, 0px));
+  border-radius: 0 14px 14px 0;
+}
+.prox-arrow.prox-right {
+  right: max(8px, env(safe-area-inset-right, 0px));
+  border-radius: 14px 0 0 14px;
+}
+.prox-arrow.is-danger {
+  color: #fecaca;
+  background: rgba(185, 28, 28, 0.82);
+  border-color: #ef4444;
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.78);
+}
+

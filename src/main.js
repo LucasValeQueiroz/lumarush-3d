@@ -19,6 +19,7 @@ import {
 import {
   applySlipstreamDrafting,
   computeSlipstreamVisualState,
+  computeRivalProximityArrows,
   computeRaceStandings,
   createBotRacers,
   resolveCarCollisions,
@@ -337,6 +338,8 @@ const telemetryBrakeFillEl = document.getElementById('telemetry-brake-fill');
 const ghostDeltaEl = document.getElementById('hud-ghost-delta');
 let ghostDeltaAccum = 0;
 const slipstreamPillEl = document.getElementById('slipstream-pill');
+const proxLeftEl = document.getElementById('prox-left');
+const proxRightEl = document.getElementById('prox-right');
 let prevSlipstreamLocked = false;
 let sectorDeltaTimer = 0;
 const tiltSteerController = createTiltSteerController({ sensitivity: settings.tiltSensitivity });
@@ -1667,6 +1670,8 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   wrongWayBanner.classList.add('hidden');
   driftBadgeEl.classList.add('hidden');
   slipstreamPillEl?.classList.add('hidden');
+  proxLeftEl?.classList.add('hidden');
+  proxRightEl?.classList.add('hidden');
   sectorDeltaToastEl?.classList.add('hidden');
   launchControlHudEl?.classList.add('hidden');
   ghostDeltaEl?.classList.add('hidden');
@@ -2834,6 +2839,22 @@ function renderLoop(now) {
             telemetryBrakeFillEl.style.width = `${td.brakePct}%`;
             telemetryBrakeFillEl.classList.toggle('is-hot', td.brakeHot);
           }
+        }
+      }
+
+      if (proxLeftEl && proxRightEl) {
+        const prox = !carState.finished && !photoModeActive
+          ? computeRivalProximityArrows(carState, bots)
+          : { left: 0, right: 0 };
+        if (hudCache.proxL !== prox.left) {
+          hudCache.proxL = prox.left;
+          proxLeftEl.classList.toggle('hidden', prox.left === 0);
+          proxLeftEl.classList.toggle('is-danger', prox.left === 2);
+        }
+        if (hudCache.proxR !== prox.right) {
+          hudCache.proxR = prox.right;
+          proxRightEl.classList.toggle('hidden', prox.right === 0);
+          proxRightEl.classList.toggle('is-danger', prox.right === 2);
         }
       }
 
