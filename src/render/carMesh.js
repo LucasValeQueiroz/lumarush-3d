@@ -17,6 +17,20 @@ import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAni
  */
 export const CAR_VISUAL_SCALE = 1.70;
 
+// Pre-allocated static THREE.Color constants for 120 FPS zero-allocation lighting hot loops
+const C_HL_HIGH = new THREE.Color('#ffffff');
+const C_HL_COOL = new THREE.Color('#e0f2fe');
+const C_HL_WARM = new THREE.Color('#fef3c7');
+const C_AMBER_ON = new THREE.Color('#ff9500');
+const C_AMBER_OFF_F = new THREE.Color('#451a03');
+const C_AMBER_OFF_R = new THREE.Color('#2a0e05');
+const C_DRL_WHITE = new THREE.Color('#f1f5f9');
+const C_BRAKE_HARD = new THREE.Color('#ff001e');
+const C_BRAKE_MID = new THREE.Color('#ff0a24');
+const C_BRAKE_TAIL = new THREE.Color('#ff1128');
+const C_REV_WHITE = new THREE.Color('#ffffff');
+const C_REV_OFF = new THREE.Color('#111111');
+
 let sharedContactShadowTex = null;
 let sharedGroundLightPoolTex = null;
 
@@ -1104,74 +1118,74 @@ export function createCarMesh(options = {}) {
     if (!glbLightZones) return;
 
     // 1. Front Oval Projector Headlights (LED White: Off / Low / High Beam)
-    const hlColor = hlLevel >= 2 ? '#ffffff' : colorHex;
+    const hlColorObj = hlLevel >= 2 ? C_HL_HIGH : colorHex === '#fef3c7' ? C_HL_WARM : C_HL_COOL;
     const hlIntensity = hlLevel >= 2 ? 5.6 : hlLevel === 1 ? 3.2 : 0.35;
     for (const fm of glbLightZones.headlights) {
-      fm.emissive.set(hlColor);
+      fm.emissive.copy(hlColorObj);
       fm.emissiveIntensity = hlIntensity;
     }
 
     // 2. Front Bumper LED DRL & Left/Right Amber Turn Signals
     for (const m of glbLightZones.frontLeftTurn) {
       if (snap.leftBlink) {
-        m.emissive.set('#ff9500');
+        m.emissive.copy(C_AMBER_ON);
         m.emissiveIntensity = 5.8;
       } else if (snap.leftSignalActive) {
-        m.emissive.set('#451a03');
+        m.emissive.copy(C_AMBER_OFF_F);
         m.emissiveIntensity = 0.12;
       } else {
-        m.emissive.set('#f1f5f9');
+        m.emissive.copy(C_DRL_WHITE);
         m.emissiveIntensity = 1.35;
       }
     }
     for (const m of glbLightZones.frontRightTurn) {
       if (snap.rightBlink) {
-        m.emissive.set('#ff9500');
+        m.emissive.copy(C_AMBER_ON);
         m.emissiveIntensity = 5.8;
       } else if (snap.rightSignalActive) {
-        m.emissive.set('#451a03');
+        m.emissive.copy(C_AMBER_OFF_F);
         m.emissiveIntensity = 0.12;
       } else {
-        m.emissive.set('#f1f5f9');
+        m.emissive.copy(C_DRL_WHITE);
         m.emissiveIntensity = 1.35;
       }
     }
 
     // 3. Rear Brake / Tail Lights + Full-Width Center Light Bar
     const brakeLvl = snap.brakeLevel ?? 0;
-    const brakeColor = brakeLvl >= 2 ? '#ff001e' : brakeLvl === 1 ? '#ff0a24' : '#ff1128';
+    const brakeColorObj = brakeLvl >= 2 ? C_BRAKE_HARD : brakeLvl === 1 ? C_BRAKE_MID : C_BRAKE_TAIL;
     const brakeIntensity = brakeLvl >= 2 ? 6.2 : brakeLvl === 1 ? 4.6 : active ? 1.45 : 0.85;
     for (const m of glbLightZones.rearBrake) {
-      m.emissive.set(brakeColor);
+      m.emissive.copy(brakeColorObj);
       m.emissiveIntensity = brakeIntensity;
     }
     for (const m of glbLightZones.rearCenterBrake) {
-      m.emissive.set(brakeColor);
+      m.emissive.copy(brakeColorObj);
       m.emissiveIntensity = brakeLvl > 0 ? 5.4 : active ? 1.2 : 0.75;
     }
 
     // 4. Rear Outer Amber Turn Signals (Left & Right)
     for (const m of glbLightZones.rearLeftTurn) {
       if (snap.leftBlink) {
-        m.emissive.set('#ff9500');
+        m.emissive.copy(C_AMBER_ON);
         m.emissiveIntensity = 6.0;
       } else if (snap.leftSignalActive) {
-        m.emissive.set('#2a0e05');
+        m.emissive.copy(C_AMBER_OFF_R);
         m.emissiveIntensity = 0.1;
       } else {
-        m.emissive.set(brakeColor);
+        m.emissive.copy(brakeColorObj);
         m.emissiveIntensity = brakeLvl > 0 ? 4.4 : active ? 1.2 : 0.75;
       }
     }
     for (const m of glbLightZones.rearRightTurn) {
       if (snap.rightBlink) {
-        m.emissive.set('#ff9500');
+        m.emissive.copy(C_AMBER_ON);
         m.emissiveIntensity = 6.0;
       } else if (snap.rightSignalActive) {
-        m.emissive.set('#2a0e05');
+        m.emissive.copy(C_AMBER_OFF_R);
         m.emissiveIntensity = 0.1;
       } else {
-        m.emissive.set(brakeColor);
+        m.emissive.copy(brakeColorObj);
         m.emissiveIntensity = brakeLvl > 0 ? 4.4 : active ? 1.2 : 0.75;
       }
     }
@@ -1179,10 +1193,10 @@ export function createCarMesh(options = {}) {
     // 5. Rear Pure White Reverse Lenses (illuminated ONLY when reversing!)
     for (const m of glbLightZones.rearReverse) {
       if (snap.reversing) {
-        m.emissive.set('#ffffff');
+        m.emissive.copy(C_REV_WHITE);
         m.emissiveIntensity = 5.8;
       } else {
-        m.emissive.set('#111111');
+        m.emissive.copy(C_REV_OFF);
         m.emissiveIntensity = 0.0;
       }
     }
@@ -1473,23 +1487,24 @@ export function createCarMesh(options = {}) {
           m.emissiveIntensity = carState.braking ? 4.4 : 1.15;
         }
         for (const m of glbLightZones.rearRightTurn || []) {
-          m.emissive.set('#ff1128');
+          m.emissive.copy(C_BRAKE_TAIL);
           m.emissiveIntensity = carState.braking ? 4.4 : 1.15;
         }
         for (const m of glbLightZones.frontLeftTurn || []) {
-          m.emissive.set('#f1f5f9');
+          m.emissive.copy(C_DRL_WHITE);
           m.emissiveIntensity = 1.45;
         }
         for (const m of glbLightZones.frontRightTurn || []) {
-          m.emissive.set('#f1f5f9');
+          m.emissive.copy(C_DRL_WHITE);
           m.emissiveIntensity = 1.45;
         }
+        const rivalHlColor = lastHeadlightColor === '#fef3c7' ? C_HL_WARM : C_HL_COOL;
         for (const m of glbLightZones.headlights || []) {
-          m.emissive.set(lastHeadlightColor || '#e0f2fe');
+          m.emissive.copy(rivalHlColor);
           m.emissiveIntensity = lastHeadlightOpacity > 0.01 ? 3.4 : 0.65;
         }
         for (const rm of glbLightZones.rearReverse || []) {
-          rm.emissive.set(isReversing ? '#ffffff' : '#111111');
+          rm.emissive.copy(isReversing ? C_REV_WHITE : C_REV_OFF);
           rm.emissiveIntensity = isReversing ? 5.2 : 0.0;
         }
       }
