@@ -1738,7 +1738,7 @@ const btnPhotoCapture = document.getElementById('btn-photo-capture');
 const photoShutterFlash = document.getElementById('photo-shutter-flash');
 
 let photoModeActive = false;
-const photoOrbit = { yaw: 0.65, pitch: 0.28, distance: 9.6, dragging: false, lastX: 0, lastY: 0 };
+const photoOrbit = { yaw: 0.65, pitch: 0.28, distance: 9.6, fov: 56, rollDeg: 0, dragging: false, lastX: 0, lastY: 0 };
 
 function enterPhotoMode() {
   if (!raceActive || photoModeActive || introPlaying || storyBriefingActive) return;
@@ -1838,8 +1838,41 @@ photoModeBar?.querySelectorAll('[data-photo-preset]').forEach((btn) => {
     photoOrbit.yaw = preset.yaw;
     photoOrbit.pitch = preset.pitch;
     photoOrbit.distance = preset.distance;
+    photoOrbit.fov = 56;
+    photoOrbit.rollDeg = 0;
+    const fovEl = document.getElementById('photo-fov-slider');
+    const rollEl = document.getElementById('photo-roll-slider');
+    if (fovEl) fovEl.value = '56';
+    if (rollEl) rollEl.value = '0';
   });
 });
+
+document.getElementById('photo-fov-slider')?.addEventListener('input', (e) => {
+  photoOrbit.fov = Number(e.target.value) || 56;
+});
+document.getElementById('photo-roll-slider')?.addEventListener('input', (e) => {
+  photoOrbit.rollDeg = Number(e.target.value) || 0;
+});
+
+// Mobile 2-finger pinch-to-zoom inside 360° Photo Mode
+let lastPhotoPinchDist = 0;
+canvas.addEventListener('touchmove', (e) => {
+  if (!photoModeActive || e.touches.length !== 2) {
+    lastPhotoPinchDist = 0;
+    return;
+  }
+  const dx = e.touches[0].clientX - e.touches[1].clientX;
+  const dy = e.touches[0].clientY - e.touches[1].clientY;
+  const dist = Math.hypot(dx, dy);
+  if (lastPhotoPinchDist > 0) {
+    const delta = (lastPhotoPinchDist - dist) * 0.032;
+    photoOrbit.distance = Math.max(3.8, Math.min(19.0, photoOrbit.distance + delta));
+  }
+  lastPhotoPinchDist = dist;
+}, { passive: true });
+canvas.addEventListener('touchend', () => {
+  lastPhotoPinchDist = 0;
+}, { passive: true });
 
 canvas.addEventListener('pointerdown', (e) => {
   if (!photoModeActive) return;
