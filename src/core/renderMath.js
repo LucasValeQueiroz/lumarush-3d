@@ -114,3 +114,27 @@ export function computeSurfaceCameraRumble({
   const baseAmp = isCockpit ? (onCurb ? 0.01 : 0.012) : (onCurb ? 0.032 : 0.044);
   return Math.sin((Number(shakeTime) || 0) * freq) * baseAmp * sr;
 }
+
+/**
+ * Pure helper converting 1P GT-RS instrument cluster speed to KM/H or MPH.
+ */
+export function formatClusterSpeedDisplay(kmh = 0, speedUnit = 'kmh') {
+  const safeKmh = Math.max(0, Number(kmh) || 0);
+  if (speedUnit === 'mph') {
+    return { value: Math.round(safeKmh * 0.621371) || 0, unitLabel: 'MPH' };
+  }
+  return { value: Math.round(safeKmh) || 0, unitLabel: 'KM/H' };
+}
+
+/**
+ * Pure Sport Chrono mini-readout for the left dial of the 1P GT-RS cluster.
+ */
+export function formatClusterLapTime(seconds = 0) {
+  const sec = Number(seconds);
+  if (!Number.isFinite(sec) || sec <= 0) return 'OIL 94°C';
+  const mins = Math.floor(sec / 60);
+  const rem = sec - mins * 60;
+  const whole = Math.floor(rem);
+  const tenths = Math.floor((rem - whole) * 10);
+  return `LAP ${String(mins).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${tenths}`;
+}

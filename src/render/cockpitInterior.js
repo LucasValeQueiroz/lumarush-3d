@@ -3,7 +3,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { createDriverAvatar } from './driverAvatar.js';
 import { computeGearShiftBlend, computeShiftLightState } from '../core/armIk.js';
-import { computeClusterModeBadge } from '../core/renderMath.js';
+import {
+  computeClusterModeBadge,
+  formatClusterSpeedDisplay,
+  formatClusterLapTime,
+} from '../core/renderMath.js';
 import { computeWiperSweepRate } from './windshieldRain.js';
 
 /**
@@ -866,6 +870,8 @@ export function createCockpitInterior() {
     headlightLevel = 0,
     modeText = 'SPORT+  4.2 BAR',
     modeColor = '#94a3b8',
+    speedUnit = 'kmh',
+    lapTimeSec = 0,
   }) {
     const ctx = gaugeCanvas.getContext('2d');
     ctx.save();
@@ -954,9 +960,10 @@ export function createCockpitInterior() {
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
     ctx.fillText('BAR TURBO', 104, 130);
-    ctx.fillStyle = '#64748b';
+    const chronoText = formatClusterLapTime(lapTimeSec);
+    ctx.fillStyle = lapTimeSec > 0 ? '#cbd5e1' : '#64748b';
     ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('OIL 94°C', 104, 146);
+    ctx.fillText(chronoText, 104, 146);
 
     // 2. CENTER POD — Signature Motorsport Tachometer (0..8 x1000 RPM, numbered, glowing redline & tapered needle)
     drawDial(256, 112, 68, '#cbd5e1');
@@ -1045,12 +1052,13 @@ export function createCockpitInterior() {
       ctx.strokeStyle = spdPct > 0.75 ? '#facc15' : '#e2e8f0';
       ctx.stroke();
     }
+    const clusterSpd = formatClusterSpeedDisplay(kmh, speedUnit);
     ctx.fillStyle = '#f8fafc';
     ctx.font = '900 30px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(String(Math.round(kmh)), 408, 118);
+    ctx.fillText(String(clusterSpd.value), 408, 118);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('KM/H', 408, 133);
+    ctx.fillText(clusterSpd.unitLabel, 408, 133);
     ctx.fillStyle = modeColor;
     ctx.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
     ctx.fillText(modeText, 408, 148);
@@ -1123,6 +1131,8 @@ export function createCockpitInterior() {
     renderer = null,
     scene = null,
     carState = null,
+    speedUnit = 'kmh',
+    lapTimeSec = 0,
     dt = 1 / 60,
   }) {
     const active = Boolean(isCockpit);
@@ -1206,6 +1216,8 @@ export function createCockpitInterior() {
         headlightLevel: lightSnap ? lightSnap.headlightLevel : 0,
         modeText: badge.text,
         modeColor: badge.color,
+        speedUnit,
+        lapTimeSec,
       });
     }
 

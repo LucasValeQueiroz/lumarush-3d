@@ -2180,6 +2180,8 @@ function renderLoop(now) {
         renderer,
         scene,
         carState,
+        speedUnit: settings.speedUnit,
+        lapTimeSec: 0,
         dt: frameDt,
       });
       audio.update({
@@ -2569,6 +2571,8 @@ function renderLoop(now) {
         renderer,
         scene,
         carState,
+        speedUnit: settings.speedUnit,
+        lapTimeSec: carState.currentLapTime || 0,
         dt: frameDt,
       });
       if (lightSnap.relayTick) {

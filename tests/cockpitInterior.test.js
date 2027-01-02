@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { computeClusterModeBadge } from '../src/core/renderMath.js';
+import {
+  computeClusterModeBadge,
+  formatClusterSpeedDisplay,
+  formatClusterLapTime,
+} from '../src/core/renderMath.js';
 
 test('cockpitInterior.js strips static grey GLB rearview mirror unconditionally across all non-wheel meshes', () => {
   const src = fs.readFileSync(new URL('../src/render/cockpitInterior.js', import.meta.url), 'utf8');
@@ -99,4 +103,12 @@ test('computeClusterModeBadge drives live NITRO/AIRBRAKE/DRIFT/DRS badges on the
   assert.equal(computeClusterModeBadge({ drifting: true, speed: 40 }).text, 'DRIFT  ESC');
   assert.equal(computeClusterModeBadge({ slipstream: 0.6, speed: 55 }).text, 'DRS  VÁCUO');
   assert.equal(computeClusterModeBadge({ speed: 20 }).text, 'SPORT+  4.2 BAR');
+});
+
+test('1P GT-RS cluster formats KM/H vs MPH speed and live Sport Chrono lap timer cleanly', () => {
+  assert.deepEqual(formatClusterSpeedDisplay(160, 'kmh'), { value: 160, unitLabel: 'KM/H' });
+  assert.deepEqual(formatClusterSpeedDisplay(160, 'mph'), { value: 99, unitLabel: 'MPH' });
+  assert.deepEqual(formatClusterSpeedDisplay(-5, 'mph'), { value: 0, unitLabel: 'MPH' });
+  assert.equal(formatClusterLapTime(0), 'OIL 94°C');
+  assert.equal(formatClusterLapTime(64.28), 'LAP 01:04.2');
 });
