@@ -21,6 +21,7 @@ import {
   GRAPHICS_PRESETS,
   RESOLUTION_PRESETS,
   RENDER_DISTANCE_PRESETS,
+  MOBILE_STEER_MODES,
   WEATHER_PRESETS,
   SETTINGS_STORAGE_KEY,
   loadSettings,
@@ -76,6 +77,7 @@ import { createMinimap } from './ui/minimap.js';
 import { createLanClient } from './net/lanClient.js';
 import { createOnlineRoomClient } from './net/onlineRoomClient.js';
 import { createGamepadManager, mergeDriveInput } from './input/gamepadInput.js';
+import { createTiltSteerController } from './input/mobileControls.js';
 import {
   createDynamicResolutionGovernor,
   detectRecommendedGraphicsPreset,
@@ -296,6 +298,7 @@ function notifyAndroidGameState(state) {
 }
 notifyAndroidGameState('menu');
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
+const tiltSteerController = createTiltSteerController();
 const gamepadManager = createGamepadManager({
   onStatusChange: ({ count }) => {
     if (!gamepadStatusPill) return;
@@ -890,6 +893,15 @@ function syncSettingsUI() {
   document.querySelectorAll('#distance-picker .seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.distance === settings.renderDistance);
   });
+  const mobileSteerLabel = document.getElementById('selected-mobile-steer-label');
+  if (mobileSteerLabel) {
+    mobileSteerLabel.textContent =
+      MOBILE_STEER_MODES[settings.mobileSteerMode]?.label || MOBILE_STEER_MODES.buttons.label;
+  }
+  document.querySelectorAll('#mobile-steer-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mobileSteer === settings.mobileSteerMode);
+  });
+  tiltSteerController?.setEnabled(settings.mobileSteerMode === 'tilt');
 }
 
 document.getElementById('lang-picker')?.addEventListener('click', (e) => {
@@ -968,6 +980,17 @@ document.getElementById('distance-picker')?.addEventListener('click', (e) => {
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.distance) return;
   settings = saveSettings({ ...settings, renderDistance: btn.dataset.distance });
+  syncSettingsUI();
+});
+
+document.getElementById('mobile-steer-picker')?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.mobileSteer) return;
+  const mode = btn.dataset.mobileSteer;
+  if (mode === 'tilt') {
+    await tiltSteerController.setEnabled(true);
+  }
+  settings = saveSettings({ ...settings, mobileSteerMode: mode });
   syncSettingsUI();
 });
 
@@ -1706,6 +1729,12 @@ function renderLoop(now) {
   const pad1 = gamepadManager.poll(0);
   const pad2 = split ? gamepadManager.poll(1) : null;
   const activeInput = mergeDriveInput(input, pad1);
+  if (settings.mobileSteerMode === 'tilt' && !activeInput.left && !activeInput.right && !activeInput.steerAxis) {
+    const tiltAxis = tiltSteerController.getSteerAxis();
+    if (tiltAxis !== 0) {
+      activeInput.steerAxis = tiltAxis;
+    }
+  }
   if (
     isMobilePlatform &&
     settings.autoAccelerate &&

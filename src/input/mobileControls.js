@@ -1,0 +1,125 @@
+/**
+ * Mobile Steering & Ergonomics Controller (LumaRush 3D):
+ * - Smooth 4-orientation gyroscope tilt steering (`computeTiltSteer`) with deadzone & quadratic curve.
+ * - Safe iOS 13+ permission request & headless Node compatibility.
+ */
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+/**
+ * Pure helper converting DeviceOrientationEvent angles (`beta`, `gamma`) + screen
+ * orientation (`0`, `90`, `-90`/`270`, `180`) into a smooth analog steering axis
+ * in `[-1, +1]` where `+1` = full left steer and `-1` = full right steer.
+ */
+export function computeTiltSteer({
+  beta = 0,
+  gamma = 0,
+  orientationAngle = 90,
+  deadzoneDeg = 3.5,
+  maxTiltDeg = 28,
+} = {}) {
+  const angle = ((Number(orientationAngle) || 0) % 360 + 360) % 360;
+  let tiltRightDeg = 0;
+
+  if (angle === 90) {
+    // Landscape-left (home/charge port on right): tilting phone left yields negative beta
+    tiltRightDeg = Number(beta) || 0;
+  } else if (angle === 270) {
+    // Landscape-right (home/charge port on left): beta sign is inverted
+    tiltRightDeg = -(Number(beta) || 0);
+  } else if (angle === 180) {
+    // Portrait upside-down
+    tiltRightDeg = -(Number(gamma) || 0);
+  } else {
+    // Portrait upright (0 deg): tilting phone right yields positive gamma
+    tiltRightDeg = Number(gamma) || 0;
+  }
+
+  const absTilt = Math.abs(tiltRightDeg);
+  if (absTilt <= deadzoneDeg) return 0;
+
+  const span = Math.max(1, maxTiltDeg - deadzoneDeg);
+  const norm = clamp((absTilt - deadzoneDeg) / span, 0, 1);
+  // Subtle quadratic-blended curve for fine center stability + crisp hairpin lock
+  const curved = norm * (0.45 + 0.55 * norm);
+  // Game convention: +1 = left steer, -1 = right steer
+  return clamp((tiltRightDeg > 0 ? -1 : 1) * curved, -1, 1);
+}
+
+/**
+ * Browser controller listening to `deviceorientation` when tilt steering is active.
+ */
+export function createTiltSteerController() {
+  let enabled = false;
+  let steerAxis = 0;
+  let smoothAxis = 0;
+  let listening = false;
+
+  function getScreenAngle() {
+    if (typeof window === 'undefined') return 90;
+    if (window.screen?.orientation && typeof window.screen.orientation.angle === 'number') {
+      return window.screen.orientation.angle;
+    }
+    if (typeof window.orientation === 'number') {
+      return window.orientation;
+    }
+    return window.innerWidth >= window.innerHeight ? 90 : 0;
+  }
+
+  function onDeviceOrientation(e) {
+    if (!enabled) return;
+    if (e.beta == null && e.gamma == null) return;
+    const raw = computeTiltSteer({
+      beta: e.beta ?? 0,
+      gamma: e.gamma ?? 0,
+      orientationAngle: getScreenAngle(),
+    });
+    smoothAxis += (raw - smoothAxis) * 0.35;
+    steerAxis = Math.abs(smoothAxis) < 0.01 ? 0 : smoothAxis;
+  }
+
+  async function setEnabled(flag) {
+    enabled = Boolean(flag);
+    if (!enabled) {
+      steerAxis = 0;
+      smoothAxis = 0;
+      return true;
+    }
+    if (typeof window === 'undefined') return false;
+    if (
+      typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function'
+    ) {
+      try {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') {
+          enabled = false;
+          return false;
+        }
+      } catch {
+        enabled = false;
+        return false;
+      }
+    }
+    if (!listening) {
+      window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
+      listening = true;
+    }
+    return true;
+  }
+
+  function getSteerAxis() {
+    return enabled ? steerAxis : 0;
+  }
+
+  function dispose() {
+    if (listening && typeof window !== 'undefined') {
+      window.removeEventListener('deviceorientation', onDeviceOrientation);
+      listening = false;
+    }
+  }
+
+  return { setEnabled, getSteerAxis, dispose };
+}
