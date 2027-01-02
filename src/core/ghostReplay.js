@@ -256,3 +256,34 @@ export function formatGhostTime(ms) {
   const secs = totalSec - mins * 60;
   return `${String(mins).padStart(2, '0')}:${secs.toFixed(2).padStart(5, '0')}`;
 }
+
+/**
+ * Pure live Time-Trial delta vs Ghost Car (`-0.42s` emerald ahead / `+0.31s` crimson behind).
+ */
+export function computeLiveGhostDelta(ghost, carState) {
+  if (!ghost || !carState || !Array.isArray(ghost.frames) || ghost.frames.length < 2) {
+    return { active: false, deltaSec: 0, faster: false, text: '' };
+  }
+  const lapTime = Number(carState.currentLapTime) || 0;
+  if (lapTime < 0.8) {
+    return { active: false, deltaSec: 0, faster: false, text: '' };
+  }
+  const pose = sampleGhostPose(ghost, lapTime);
+  if (!pose) {
+    return { active: false, deltaSec: 0, faster: false, text: '' };
+  }
+  const fx = Math.sin(carState.heading || 0);
+  const fz = Math.cos(carState.heading || 0);
+  // Positive alongFwd means ghost is AHEAD of player -> player is slower (+delta)
+  const alongFwd = (pose.x - carState.x) * fx + (pose.z - carState.z) * fz;
+  const refSpeed = Math.max(18, Math.abs(Number(carState.speed) || 0));
+  const deltaSec = Math.max(-15, Math.min(15, alongFwd / refSpeed));
+  const faster = deltaSec <= 0;
+  const sign = faster ? '-' : '+';
+  return {
+    active: true,
+    deltaSec: Number(deltaSec.toFixed(2)),
+    faster,
+    text: `👻 ${sign}${Math.abs(deltaSec).toFixed(2)}s`,
+  };
+}

@@ -9,6 +9,7 @@ import {
   sampleGhostPose,
   saveBestGhost,
   validateGhostLap,
+  computeLiveGhostDelta,
 } from '../src/core/ghostReplay.js';
 
 function createMemoryStorage() {
@@ -102,4 +103,25 @@ test('saveBestGhost and loadBestGhost persist only faster validated records per 
   const loaded = loadBestGhost('sunny-valley', 'sunny', storage);
   assert.equal(loaded.lapTimeMs, 51200);
   assert.equal(formatGhostTime(loaded.lapTimeMs), '00:51.20');
+});
+
+test('computeLiveGhostDelta computes ahead (-green) and behind (+red) live gap vs Ghost Car', () => {
+  const ghost = {
+    v: 1,
+    frames: [
+      [0, 0, 0, 0, 0],
+      [2000, 0, 0, 80, 0],
+    ],
+  };
+  // At t=1.0s, ghost is at z=40; player at z=60 (20m ahead @ 40m/s -> -0.50s faster!)
+  const ahead = computeLiveGhostDelta(ghost, { x: 0, z: 60, heading: 0, speed: 40, currentLapTime: 1.0 });
+  assert.equal(ahead.active, true);
+  assert.equal(ahead.faster, true);
+  assert.equal(ahead.text, '👻 -0.50s');
+
+  // Player at z=20 (20m behind @ 40m/s -> +0.50s slower!)
+  const behind = computeLiveGhostDelta(ghost, { x: 0, z: 20, heading: 0, speed: 40, currentLapTime: 1.0 });
+  assert.equal(behind.active, true);
+  assert.equal(behind.faster, false);
+  assert.equal(behind.text, '👻 +0.50s');
 });
