@@ -2387,6 +2387,8 @@ function renderLoop(now) {
         isBraking: Boolean(carState.braking),
         isDrifting: Boolean(carState.drifting),
         isWheelspinning: (carState.wheelspin || 0) > 0.25,
+        slipAngle: carState.slipAngle || 0,
+        roadWetness: carState.roadWetness || 0,
         surfaceType: carState.surfaceType || 'asphalt',
         onBridge: carState.y > 5.0 && !carState.airborne,
         nearGrandstand: carState.progress < 0.06 || carState.progress > 0.94,

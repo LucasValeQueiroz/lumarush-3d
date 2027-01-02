@@ -97,6 +97,45 @@ function createBoxerCombustionWave(ctx) {
 }
 
 /**
+ * Pure motorsport tire acoustic synthesizer profile:
+ * - Dry asphalt: high-Q dual-resonant rubber screech modulated by real slip angle & speed.
+ * - Wet asphalt (roadWetness 0..1): widens bandpass Q and shifts spectrum upward into
+ *   realistic hydroplaning wet-asphalt sizzle without allocating extra AudioNodes.
+ */
+export function computeTireAcoustics({
+  speedRatio = 0,
+  slipAngle = 0,
+  roadWetness = 0,
+  isDrifting = false,
+  isBraking = false,
+  isWheelspinning = false,
+} = {}) {
+  const sr = Math.max(0, Math.min(1.25, Number(speedRatio) || 0));
+  const slip = Math.max(0, Math.min(1, Math.abs(Number(slipAngle) || 0) / 0.55));
+  const wet = Math.max(0, Math.min(1, Number(roadWetness) || 0));
+
+  let intensity = 0;
+  if (isDrifting) {
+    intensity = Math.min(1.0, 0.55 + sr * 0.35 + slip * 0.25);
+  } else if (isWheelspinning) {
+    intensity = 0.72;
+  } else if (isBraking && sr > 0.22) {
+    intensity = Math.min(0.78, sr * 0.68);
+  } else if (wet > 0.15 && sr > 0.28) {
+    // Subtle continuous wet-road tire water hiss even while cruising straight in rain
+    intensity = Math.min(0.32, wet * sr * 0.34);
+  }
+
+  return {
+    gain: Number((intensity * (0.34 - wet * 0.06)).toFixed(4)),
+    freqA: Math.round(1040 + sr * 420 + slip * 360 + wet * 880),
+    freqB: Math.round(1920 + sr * 620 + slip * 540 + wet * 1150),
+    qA: Number((5.5 - wet * 4.0).toFixed(2)),
+    qB: Number((6.8 - wet * 4.9).toFixed(2)),
+  };
+}
+
+/**
  * Generates a seamless pink-tinted noise buffer for organic intake, tire screech,
  * wind, turbo BOV flutter, and exhaust backfire crackles.
  */
@@ -639,16 +678,19 @@ export class CarAudioEngine {
 
     // 3. Dynamic Tire Screech (drift, launch wheelspin burnout & hard braking)
     const isWheelspinning = Boolean(telemetry.isWheelspinning);
-    const screechIntensity = isDrifting
-      ? Math.min(1, 0.45 + speedRatio * 0.65)
-      : isWheelspinning
-        ? 0.72
-        : isBraking && speedRatio > 0.22
-          ? Math.min(0.78, speedRatio * 0.68)
-          : 0;
-    this.tireGain.gain.setTargetAtTime(screechIntensity * 0.34, now, 0.05);
-    this.tireFilterA.frequency.setTargetAtTime(1060 + speedRatio * 480, now, 0.07);
-    this.tireFilterB.frequency.setTargetAtTime(1980 + speedRatio * 680, now, 0.07);
+    const tireAc = computeTireAcoustics({
+      speedRatio,
+      slipAngle: telemetry.slipAngle || 0,
+      roadWetness: telemetry.roadWetness ?? (telemetry.isRaining ? 1 : 0),
+      isDrifting,
+      isBraking,
+      isWheelspinning,
+    });
+    this.tireGain.gain.setTargetAtTime(tireAc.gain, now, 0.05);
+    this.tireFilterA.frequency.setTargetAtTime(tireAc.freqA, now, 0.07);
+    this.tireFilterB.frequency.setTargetAtTime(tireAc.freqB, now, 0.07);
+    this.tireFilterA.Q.setTargetAtTime(tireAc.qA, now, 0.08);
+    this.tireFilterB.Q.setTargetAtTime(tireAc.qB, now, 0.08);
 
     // 4. High-Speed Wind / Road Immersion Layer (attenuated by sealed glass in 1st-person Cockpit)
     const windLevel = Math.max(0, (speedRatio - 0.22) / 0.85);

@@ -6,6 +6,7 @@ import {
   computeSurfaceAudioLevels,
   computeCockpitAcousticProfile,
   computeRivalDopplerWhoosh,
+  computeTireAcoustics,
 } from '../src/audio/carAudioEngine.js';
 
 test('computeGearAndRpm scales through 6 gears with realistic RPM drops on upshifts', () => {
@@ -117,4 +118,14 @@ test('computeRivalDopplerWhoosh detects high-speed side pass-bys with accurate s
   assert.equal(computeRivalDopplerWhoosh(player, [farRival]).trigger, false);
   const sameSpeed = { x: -3.2, z: 0, speed: 59, wrecked: false };
   assert.equal(computeRivalDopplerWhoosh(player, [sameSpeed]).trigger, false);
+});
+
+test('computeTireAcoustics modulates dry screech pitch by slip angle and shifts to wide-Q wet sizzle in rain', () => {
+  const lightDrift = computeTireAcoustics({ speedRatio: 0.7, slipAngle: 0.1, roadWetness: 0, isDrifting: true });
+  const deepDrift = computeTireAcoustics({ speedRatio: 0.7, slipAngle: 0.45, roadWetness: 0, isDrifting: true });
+  const wetDrift = computeTireAcoustics({ speedRatio: 0.7, slipAngle: 0.45, roadWetness: 1, isDrifting: true });
+  assert.ok(deepDrift.freqA > lightDrift.freqA && deepDrift.freqB > lightDrift.freqB, 'deeper slip angle must raise tire screech pitch');
+  assert.ok(wetDrift.qA < deepDrift.qA && wetDrift.freqA > deepDrift.freqA, 'wet asphalt must widen Q and raise spectrum into water sizzle');
+  const wetCruise = computeTireAcoustics({ speedRatio: 0.8, roadWetness: 0.9, isDrifting: false });
+  assert.ok(wetCruise.gain > 0, 'wet asphalt at racing speed should emit subtle tire spray sizzle');
 });
