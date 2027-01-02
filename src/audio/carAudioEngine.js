@@ -944,6 +944,86 @@ export class CarAudioEngine {
       setTimeout(() => this._playTone(n, 0.24, 'triangle', 0.35), idx * 120);
     });
   }
+
+  playRivalPassBy(pan = 0, intensity = 0.7) {
+    if (!this.ready || this.muted || !this.ctx || !this.masterGain || !this.noiseBuffer) return false;
+    const now = this.ctx.currentTime;
+    if (now - (this.lastPassByAt || -10) < 0.65) return false;
+    this.lastPassByAt = now;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(940, now);
+    bp.frequency.exponentialRampToValueAtTime(210, now + 0.26);
+
+    const g = this.ctx.createGain();
+    const peak = Math.min(0.28, Math.max(0.06, intensity * 0.26));
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.065);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+    src.connect(bp);
+    bp.connect(g);
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, pan)), now);
+      g.connect(panner);
+      panner.connect(this.masterGain);
+    } else {
+      g.connect(this.masterGain);
+    }
+    src.start(now);
+    src.stop(now + 0.29);
+    return true;
+  }
+}
+
+/**
+ * Pure zero-allocation spatial detector for high-speed rival pass-by Doppler whooshes.
+ */
+export function computeRivalDopplerWhoosh(playerState, rivals) {
+  if (!playerState || !Array.isArray(rivals) || rivals.length === 0) {
+    return { trigger: false, pan: 0, intensity: 0 };
+  }
+  const pSpd = Math.abs(Number(playerState.speed) || 0);
+  if (pSpd < 14) return { trigger: false, pan: 0, intensity: 0 };
+
+  const fx = Math.sin(playerState.heading || 0);
+  const fz = Math.cos(playerState.heading || 0);
+  const rx = -fz;
+  const rz = fx;
+
+  let bestInt = 0;
+  let bestPan = 0;
+  for (let i = 0; i < rivals.length; i++) {
+    const r = rivals[i];
+    if (!r || r.wrecked) continue;
+    const dx = r.x - playerState.x;
+    const dz = r.z - playerState.z;
+    const fwd = dx * fx + dz * fz;
+    if (Math.abs(fwd) > 4.2) continue;
+    const lat = dx * rx + dz * rz;
+    const absLat = Math.abs(lat);
+    if (absLat < 1.2 || absLat > 7.2) continue;
+    const relSpd = Math.abs(pSpd - Math.abs(Number(r.speed) || 0));
+    if (relSpd < 6.5) continue;
+    const prox = 1 - absLat / 7.2;
+    const spdFactor = Math.min(1, relSpd / 24);
+    const intensity = prox * (0.45 + spdFactor * 0.55);
+    if (intensity > bestInt) {
+      bestInt = intensity;
+      bestPan = Math.max(-0.85, Math.min(0.85, lat / 6.0));
+    }
+  }
+  if (bestInt <= 0.12) return { trigger: false, pan: 0, intensity: 0 };
+  return {
+    trigger: true,
+    pan: Number(bestPan.toFixed(2)),
+    intensity: Number(bestInt.toFixed(2)),
+  };
 }
 
 /**

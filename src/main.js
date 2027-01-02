@@ -83,7 +83,7 @@ import {
 } from './core/dailyChallenge.js';
 import { createCameraChase } from './render/cameraChase.js';
 import { createCarEffects } from './render/fx.js';
-import { createCarAudioEngine, computeGearAndRpm } from './audio/carAudioEngine.js';
+import { createCarAudioEngine, computeGearAndRpm, computeRivalDopplerWhoosh } from './audio/carAudioEngine.js';
 import { createVoiceIntroPlayer } from './audio/voiceIntro.js';
 import { createMinimap } from './ui/minimap.js';
 import { createLanClient } from './net/lanClient.js';
@@ -2248,6 +2248,12 @@ function renderLoop(now) {
         if (audioEvents.didShift) {
           cameraChase.triggerShiftKick?.(0.95);
           hapticsController.trigger('shift');
+        }
+      }
+      if (!carState.finished) {
+        const doppler = computeRivalDopplerWhoosh(carState, bots);
+        if (doppler.trigger) {
+          audio.playRivalPassBy?.(doppler.pan, doppler.intensity);
         }
       }
 
