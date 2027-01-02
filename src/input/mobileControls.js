@@ -123,3 +123,59 @@ export function createTiltSteerController() {
 
   return { setEnabled, getSteerAxis, dispose };
 }
+
+/**
+ * Tactile motorsport vibration patterns (ms) for mobile devices (`navigator.vibrate`).
+ */
+export const HAPTIC_PATTERNS = {
+  shift: 12,
+  drift: 16,
+  boost: [28, 22, 42],
+  landing: [35, 18, 24],
+  collision: [45, 25, 35],
+  checkpoint: [18, 16, 18],
+  takedown: [55, 25, 70],
+};
+
+/**
+ * Cooldown-throttled mobile haptics controller (100% crash-free on desktop & iOS).
+ */
+export function createHapticsController({
+  enabled = true,
+  minIntervalMs = 65,
+  vibrateFn = null,
+  nowFn = () => Date.now(),
+} = {}) {
+  let isEnabled = Boolean(enabled);
+  let lastTriggerMs = -1e9;
+
+  function setEnabled(flag) {
+    isEnabled = Boolean(flag);
+  }
+
+  function trigger(eventKey) {
+    if (!isEnabled) return false;
+    const pattern = HAPTIC_PATTERNS[eventKey];
+    if (!pattern) return false;
+    const now = nowFn();
+    if (now - lastTriggerMs < minIntervalMs) return false;
+
+    const fn =
+      typeof vibrateFn === 'function'
+        ? vibrateFn
+        : typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'
+          ? (p) => navigator.vibrate(p)
+          : null;
+    if (!fn) return false;
+
+    lastTriggerMs = now;
+    try {
+      fn(pattern);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return { setEnabled, trigger, isEnabled: () => isEnabled };
+}
