@@ -1054,6 +1054,14 @@ function syncSettingsUI() {
   if (touchControlsEl) {
     touchControlsEl.style.setProperty('--touch-scale', String(touchScaleSpec.scale));
   }
+  const compactHudLabel = document.getElementById('selected-compact-hud-label');
+  if (compactHudLabel) {
+    compactHudLabel.textContent = settings.compactHud ? 'HUD Limpo' : 'Completo';
+  }
+  document.querySelectorAll('#compact-hud-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', (btn.dataset.compactHud === 'on') === settings.compactHud);
+  });
+  document.body.classList.toggle('hud-compact', Boolean(settings.compactHud));
 }
 
 document.getElementById('lang-picker')?.addEventListener('click', (e) => {
@@ -1210,6 +1218,13 @@ document.getElementById('touch-scale-picker')?.addEventListener('click', (e) => 
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.touchScale) return;
   settings = saveSettings({ ...settings, touchScale: btn.dataset.touchScale });
+  syncSettingsUI();
+});
+
+document.getElementById('compact-hud-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.compactHud) return;
+  settings = saveSettings({ ...settings, compactHud: btn.dataset.compactHud === 'on' });
   syncSettingsUI();
 });
 

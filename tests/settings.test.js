@@ -61,6 +61,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     wheelFinish: 'gold',
     touchOpacity: 'low',
     touchScale: 'large',
+    compactHud: true,
     audioVolume: 'cinema',
     speedUnit: 'mph',
   };
@@ -134,6 +135,8 @@ test('FPS_CAP_PRESETS and computeMinFrameIntervalMs scale battery-saver 30 -> 60
   assert.ok(TOUCH_SCALE_PRESETS.compact.scale < TOUCH_SCALE_PRESETS.large.scale);
   assert.equal(normalizeSettings({ touchScale: 'compact' }).touchScale, 'compact');
   assert.equal(normalizeSettings({ touchScale: 'huge' }).touchScale, 'medium');
+  assert.equal(normalizeSettings({ compactHud: true }).compactHud, true);
+  assert.equal(normalizeSettings({ compactHud: 'yes' }).compactHud, false);
   assert.ok(AUDIO_VOLUME_PRESETS.quiet.gain < AUDIO_VOLUME_PRESETS.cinema.gain);
   assert.equal(normalizeSettings({ audioVolume: 'loud' }).audioVolume, 'loud');
   assert.equal(normalizeSettings({ audioVolume: 'invalid' }).audioVolume, 'normal');

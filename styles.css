@@ -1975,6 +1975,14 @@ body.platform-mobile #touch-controls .touch-right {
   transform-origin: bottom right;
 }
 
+/* Clean / Compact HUD Mode for maximum track visibility on phones & 1P Cockpit */
+body.hud-compact #hud-minimap,
+body.hud-compact #hud-fps,
+body.hud-compact .hud-controls-hint,
+body.hud-compact #hud-light-indicators {
+  display: none !important;
+}
+
 /* Tactile Mobile Pedal Active States & Drift/Nitro Tier Glow */
 .touch-btn:active {
   transform: scale(0.93);
