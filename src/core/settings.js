@@ -328,6 +328,12 @@ export const RENDER_DISTANCE_PRESETS = {
   },
 };
 
+export const MOBILE_STEER_MODES = {
+  buttons: { id: 'buttons', label: 'Botões (◀ ▶)' },
+  tilt: { id: 'tilt', label: 'Giroscópio (Inclinar)' },
+  wheel: { id: 'wheel', label: 'Volante Virtual' },
+};
+
 export const DEFAULT_SETTINGS = {
   carPreset: 'titanium',
   graphics: 'medium',
@@ -341,6 +347,8 @@ export const DEFAULT_SETTINGS = {
   language: 'pt',
   soundEnabled: true,
   autoAccelerate: true,
+  mobileSteerMode: 'buttons',
+  hapticsEnabled: true,
 };
 
 export const SETTINGS_STORAGE_KEY = 'lumarush3d_settings_v1';
@@ -369,6 +377,14 @@ export function normalizeSettings(raw = {}) {
     raw && typeof raw.autoAccelerate === 'boolean'
       ? raw.autoAccelerate
       : DEFAULT_SETTINGS.autoAccelerate;
+  const mobileSteerMode =
+    raw && MOBILE_STEER_MODES[raw.mobileSteerMode]
+      ? raw.mobileSteerMode
+      : DEFAULT_SETTINGS.mobileSteerMode;
+  const hapticsEnabled =
+    raw && typeof raw.hapticsEnabled === 'boolean'
+      ? raw.hapticsEnabled
+      : DEFAULT_SETTINGS.hapticsEnabled;
 
   return {
     carPreset,
@@ -383,6 +399,8 @@ export function normalizeSettings(raw = {}) {
     language,
     soundEnabled,
     autoAccelerate,
+    mobileSteerMode,
+    hapticsEnabled,
   };
 }
 

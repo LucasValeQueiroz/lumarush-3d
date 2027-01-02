@@ -46,6 +46,8 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     language: 'en',
     soundEnabled: false,
     autoAccelerate: true,
+    mobileSteerMode: 'tilt',
+    hapticsEnabled: false,
   };
 
   saveSettings(custom, storage);
