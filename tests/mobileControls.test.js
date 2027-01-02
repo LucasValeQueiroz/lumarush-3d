@@ -5,6 +5,7 @@ import {
   computeWheelDragSteer,
   createHapticsController,
   HAPTIC_PATTERNS,
+  toggleFullscreenLandscape,
 } from '../src/input/mobileControls.js';
 import { MOBILE_STEER_MODES, normalizeSettings } from '../src/core/settings.js';
 
@@ -77,4 +78,37 @@ test('computeWheelDragSteer maps horizontal touch drag cleanly with center deadz
   assert.ok(Math.abs(left + right) < 1e-6, 'virtual wheel drag must be symmetric');
   assert.equal(computeWheelDragSteer(-200, 76), 1);
   assert.equal(computeWheelDragSteer(200, 76), -1);
+});
+
+test('toggleFullscreenLandscape enters fullscreen + locks landscape and exits cleanly', async () => {
+  let entered = false;
+  let exited = false;
+  let locked = null;
+  const mockDoc = {
+    fullscreenElement: null,
+    documentElement: {
+      requestFullscreen: async () => {
+        entered = true;
+        mockDoc.fullscreenElement = mockDoc.documentElement;
+      },
+    },
+    exitFullscreen: async () => {
+      exited = true;
+      mockDoc.fullscreenElement = null;
+    },
+  };
+  const mockScr = {
+    orientation: {
+      lock: async (mode) => {
+        locked = mode;
+      },
+    },
+  };
+
+  assert.equal(await toggleFullscreenLandscape(mockDoc, mockScr), true);
+  assert.equal(entered, true);
+  assert.equal(locked, 'landscape');
+
+  assert.equal(await toggleFullscreenLandscape(mockDoc, mockScr), false);
+  assert.equal(exited, true);
 });

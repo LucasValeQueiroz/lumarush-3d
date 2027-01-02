@@ -243,3 +243,44 @@ export function createVirtualWheelController({ wheelEl = null, rimEl = null, max
     reset,
   };
 }
+
+/**
+ * One-tap Fullscreen + Landscape Orientation Lock helper for mobile & desktop immersion.
+ */
+export async function toggleFullscreenLandscape(
+  doc = typeof document !== 'undefined' ? document : null,
+  scr = typeof screen !== 'undefined' ? screen : null,
+) {
+  if (!doc) return false;
+  const activeEl = doc.fullscreenElement || doc.webkitFullscreenElement || null;
+  if (activeEl) {
+    try {
+      const exitFn = doc.exitFullscreen || doc.webkitExitFullscreen;
+      if (typeof exitFn === 'function') await exitFn.call(doc);
+    } catch {
+      // ignore exit rejection
+    }
+    return false;
+  }
+
+  const rootEl = doc.documentElement;
+  const reqFn = rootEl?.requestFullscreen || rootEl?.webkitRequestFullscreen;
+  if (typeof reqFn === 'function') {
+    try {
+      await reqFn.call(rootEl);
+    } catch {
+      return false;
+    }
+  } else {
+    return false;
+  }
+
+  try {
+    if (scr?.orientation && typeof scr.orientation.lock === 'function') {
+      await scr.orientation.lock('landscape');
+    }
+  } catch {
+    // Orientation lock is optional on desktop & iOS Safari
+  }
+  return true;
+}
