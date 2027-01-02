@@ -110,10 +110,10 @@ test('carMesh.js throttles mobile Canvas->GPU Pixar eye texture uploads', () => 
   assert.match(cSrc, /rivalEyeAccum < 0\.05/);
 });
 
-test('sw.js caches all offline Phase 1 + Mobile modules under v21 with Network-First for code', () => {
+test('sw.js caches 100% of offline Phase 1 + Mobile modules under v22 with Network-First for code', () => {
   const swSrc = readRel('sw.js');
   const manifest = JSON.parse(readRel('manifest.webmanifest'));
-  assert.match(swSrc, /lumarush-3d-v21/);
+  assert.match(swSrc, /lumarush-3d-v22/);
   assert.match(swSrc, /isHeavyStaticAsset/);
   assert.match(swSrc, /staticBatcher\.js/);
   assert.match(swSrc, /BufferGeometryUtils\.js/);
@@ -122,6 +122,26 @@ test('sw.js caches all offline Phase 1 + Mobile modules under v21 with Network-F
   assert.match(swSrc, /driver-avatar\.glb/);
   assert.equal(manifest.display, 'fullscreen');
   assert.equal(manifest.orientation, 'landscape');
+});
+
+test('sw.js precache dynamically covers 100% of src/**/*.js and assets/models/*.glb on disk', () => {
+  const swSrc = readRel('sw.js');
+  const rootDir = path.resolve(
+    path.dirname(decodeURIComponent(new URL(import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1')),
+    '..',
+  );
+  const walk = (dir, ext, out = []) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, ext, out);
+      else if (entry.name.endsWith(ext)) out.push('./' + path.relative(rootDir, full).replace(/\\/g, '/'));
+    }
+    return out;
+  };
+  const missingJs = walk(path.join(rootDir, 'src'), '.js').filter((rel) => !swSrc.includes(rel));
+  const missingGlb = walk(path.join(rootDir, 'assets', 'models'), '.glb').filter((rel) => !swSrc.includes(rel));
+  assert.deepEqual(missingJs, [], `Missing src JS files in sw.js: ${missingJs.join(', ')}`);
+  assert.deepEqual(missingGlb, [], `Missing GLB models in sw.js: ${missingGlb.join(', ')}`);
 });
 
 test('carMesh.js uses defined isRival flag without undefined isHero references', () => {
