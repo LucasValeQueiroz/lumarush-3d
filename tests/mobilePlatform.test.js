@@ -224,3 +224,10 @@ test('PR 107 grounds all trackside sign bases with concrete footings & enforces 
   assert.ok(worldSrc.includes('BILLBOARD_EXCLUSION_SPECS'), 'tree placement must exclude sponsor billboards');
   assert.ok(worldSrc.includes('track.halfWidth + 10.5'), 'first-row trees must keep >=10.5m clearance from track edge');
 });
+
+test('startNewRace() resets valid declared HUD refs (gearBadgeEl, turboLabelEl) with zero undefined refs', () => {
+  const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(!mainSrc.includes('gearValueEl'), 'main.js must never reference undeclared gearValueEl');
+  assert.ok(mainSrc.includes('if (gearBadgeEl)'), 'startNewRace must reset declared gearBadgeEl');
+  assert.ok(mainSrc.includes("isMobilePlatform ? '⚡ DRIFT TURBO' : 'DRIFT TURBO (SPACE)'"), 'startNewRace must set platform-appropriate turbo label immediately');
+});

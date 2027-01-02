@@ -1715,9 +1715,15 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   if (lapValueEl) lapValueEl.textContent = `1 / ${carState.totalLaps}`;
   if (timeValueEl) timeValueEl.textContent = '00:00.0';
   if (speedValueEl) speedValueEl.textContent = '0';
-  if (gearValueEl) gearValueEl.textContent = '1';
+  if (gearBadgeEl) {
+    gearBadgeEl.textContent = '1';
+    gearBadgeEl.classList.remove('redline');
+  }
   if (rpmFillEl) rpmFillEl.style.transform = 'scaleX(0)';
   if (turboFillEl) turboFillEl.style.transform = 'scaleX(0)';
+  if (turboLabelEl) {
+    turboLabelEl.textContent = isMobilePlatform ? '⚡ DRIFT TURBO' : 'DRIFT TURBO (SPACE)';
+  }
   hudCache.pos = '';
   hudCache.lap = '';
   hudCache.time = '';
