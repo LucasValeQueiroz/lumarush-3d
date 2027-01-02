@@ -62,6 +62,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     touchOpacity: 'low',
     touchScale: 'large',
     compactHud: true,
+    steeringAssist: true,
     audioVolume: 'cinema',
     speedUnit: 'mph',
   };
@@ -137,6 +138,8 @@ test('FPS_CAP_PRESETS and computeMinFrameIntervalMs scale battery-saver 30 -> 60
   assert.equal(normalizeSettings({ touchScale: 'huge' }).touchScale, 'medium');
   assert.equal(normalizeSettings({ compactHud: true }).compactHud, true);
   assert.equal(normalizeSettings({ compactHud: 'yes' }).compactHud, false);
+  assert.equal(normalizeSettings({ steeringAssist: true }).steeringAssist, true);
+  assert.equal(normalizeSettings({ steeringAssist: 1 }).steeringAssist, false);
   assert.ok(AUDIO_VOLUME_PRESETS.quiet.gain < AUDIO_VOLUME_PRESETS.cinema.gain);
   assert.equal(normalizeSettings({ audioVolume: 'loud' }).audioVolume, 'loud');
   assert.equal(normalizeSettings({ audioVolume: 'invalid' }).audioVolume, 'normal');

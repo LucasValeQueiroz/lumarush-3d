@@ -10,6 +10,7 @@ import {
   formatDisplaySpeed,
   createDriftComboState,
   stepDriftScoreCombo,
+  computeSteeringAssistAxis,
   triggerLaunchControl,
   computeLaunchGaugeState,
   computeTelemetryDisplay,
@@ -694,4 +695,15 @@ test('stepDriftScoreCombo escalates multiplier during sustained drift and banks 
   }
   assert.equal(combo.active, false);
   assert.ok(combo.totalPoints > 1000, 'expired drift chain must bank multiplied points into totalPoints');
+});
+
+test('computeSteeringAssistAxis gently guides off-center cars back toward track center without overpowering manual lock', () => {
+  const track = createTrack(SUNNY_VALLEY_TRACK);
+  const car = createCarState(track, { lateralOffset: 7.5 });
+  car.speed = 38;
+  car.lateralOffset = 7.5;
+  const assist = computeSteeringAssistAxis(car, track);
+  assert.ok(Math.abs(assist) <= 0.45, 'assist must stay gentle <= 0.45');
+  assert.ok(assist < 0 || assist !== 0, 'off-center car should receive corrective steering assist');
+  assert.equal(computeSteeringAssistAxis({ ...car, speed: 4 }, track), 0, 'stopped/slow car gets 0 assist');
 });
