@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { WEATHER_PRESETS, normalizeSettings } from '../src/core/settings.js';
-import { DYNAMIC_CYCLE_SECONDS, sampleDynamicWeather } from '../src/core/dynamicWeather.js';
+import { DYNAMIC_CYCLE_SECONDS, sampleDynamicWeather, computeRainSprayProfile } from '../src/core/dynamicWeather.js';
 
 test('WEATHER_PRESETS supports dynamic weather mode and normalizeSettings preserves it', () => {
   assert.ok(WEATHER_PRESETS.dynamic, 'dynamic weather preset must exist');
@@ -61,4 +61,16 @@ test('trackMesh.js darkens wet asphalt & curbs without shader recompile and scen
     /currentWeatherId === 'rain'[\s\S]{0,280}physicalSky\.visible = true/,
     'rain weather must render atmospheric storm sky instead of a flat single-color void',
   );
+});
+
+test('computeRainSprayProfile scales rooster-tail spray smoothly by roadWetness and adds wet-drift front splash', () => {
+  assert.equal(computeRainSprayProfile({ roadWetness: 0, speed: 50 }).active, false);
+  assert.equal(computeRainSprayProfile({ roadWetness: 0.9, speed: 50, airborne: true }).active, false);
+
+  const damp = computeRainSprayProfile({ roadWetness: 0.4, speed: 45, drifting: false });
+  const soakedDrift = computeRainSprayProfile({ roadWetness: 1.0, speed: 55, drifting: true });
+  assert.equal(damp.active, true);
+  assert.equal(damp.frontSplashChance, 0);
+  assert.ok(soakedDrift.rearChance > damp.rearChance, 'soaked road must emit denser rooster-tails than damp road');
+  assert.ok(soakedDrift.frontSplashChance > 0.3, 'wet drift must emit front-wheel lateral splash mist');
 });
