@@ -5,6 +5,7 @@ import {
   computeChaseDynamicFov,
   clampPhotoCameraLens,
   computeSurfaceCameraRumble,
+  computeWeatherRimAtmosphere,
 } from '../src/core/renderMath.js';
 import { HAPTIC_PATTERNS } from '../src/input/mobileControls.js';
 
@@ -50,4 +51,15 @@ test('computeSurfaceCameraRumble vibrates on FIA curbs/grass and stays silent ai
   const cockpitCurb = Math.abs(computeSurfaceCameraRumble({ onCurb: true, speedRatio: 0.8, shakeTime: Math.PI / (2 * 76), isCockpit: true }));
   assert.ok(chaseCurb > cockpitCurb && cockpitCurb > 0 && cockpitCurb <= 0.012);
   assert.equal(HAPTIC_PATTERNS.curb, 8);
+});
+
+test('computeWeatherRimAtmosphere shifts rim lighting for Golden-Hour sunset and Alpine rain', () => {
+  const sunny = computeWeatherRimAtmosphere('sunny', 0.5, 0);
+  const sunset = computeWeatherRimAtmosphere('sunset', 0.5, 1);
+  const rain = computeWeatherRimAtmosphere('rain', 0.5, 0);
+  assert.equal(sunny.color, '#93c5fd');
+  assert.equal(sunset.color, '#fb923c');
+  assert.ok(sunset.intensity > sunny.intensity && sunset.shaftBaseOpacity > 0);
+  assert.equal(rain.color, '#7dd3fc');
+  assert.ok(rain.intensity < sunny.intensity);
 });

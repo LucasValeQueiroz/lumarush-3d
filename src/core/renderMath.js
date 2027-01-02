@@ -138,3 +138,32 @@ export function formatClusterLapTime(seconds = 0) {
   const tenths = Math.floor((rem - whole) * 10);
   return `LAP ${String(mins).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${tenths}`;
 }
+
+/**
+ * Pure atmospheric rim-light & golden-hour shaft calibration by weather phase.
+ * Gives sunset warm backlit amber separation and rain cool metallic storm sheen
+ * with 0 extra shader lights.
+ */
+export function computeWeatherRimAtmosphere(weatherId = 'sunny', baseRimIntensity = 0.42, sunsetGlow = 0) {
+  const base = Math.max(0, Number(baseRimIntensity) || 0.42);
+  const glow = Math.max(0, Math.min(1, Number(sunsetGlow) || (weatherId === 'sunset' ? 1 : 0)));
+  if (glow > 0.05 || weatherId === 'sunset') {
+    return {
+      color: '#fb923c',
+      intensity: base * (1 + 0.32 * Math.max(glow, weatherId === 'sunset' ? 1 : 0)),
+      shaftBaseOpacity: 0.095 * Math.max(glow, weatherId === 'sunset' ? 1 : 0),
+    };
+  }
+  if (weatherId === 'rain') {
+    return {
+      color: '#7dd3fc',
+      intensity: base * 0.78,
+      shaftBaseOpacity: 0,
+    };
+  }
+  return {
+    color: '#93c5fd',
+    intensity: base,
+    shaftBaseOpacity: 0,
+  };
+}
