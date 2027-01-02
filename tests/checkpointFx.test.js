@@ -6,6 +6,7 @@ import {
   computeCheckpointPulse,
   computeFlagWindDisplacement,
   createSectorDeltaTracker,
+  detectFinalLapTransition,
 } from '../src/core/checkpointFx.js';
 import { createTrack, sampleTrackAt, SUNNY_VALLEY_TRACK } from '../src/core/track.js';
 import { createCarState, stepCarPhysics } from '../src/core/physics.js';
@@ -82,4 +83,17 @@ test('createSectorDeltaTracker formats benchmark, faster (-green), and slower (+
   const s3 = tracker.recordSector(0, 10.42);
   assert.equal(s3.status, 'slower');
   assert.match(s3.text, /SETOR 1 • \+0\.30s/);
+});
+
+test('detectFinalLapTransition fires once when entering the final lap in PT and EN', () => {
+  assert.equal(detectFinalLapTransition({ lap: 2, totalLaps: 3, prevLap: 1 }).trigger, false);
+  const flPt = detectFinalLapTransition({ lap: 3, totalLaps: 3, prevLap: 2, language: 'pt' });
+  assert.equal(flPt.trigger, true);
+  assert.equal(flPt.isFinalLap, true);
+  assert.match(flPt.bannerText, /ÚLTIMA VOLTA/);
+
+  const alreadyOnFinal = detectFinalLapTransition({ lap: 3, totalLaps: 3, prevLap: 3, language: 'en' });
+  assert.equal(alreadyOnFinal.trigger, false);
+  assert.equal(alreadyOnFinal.isFinalLap, true);
+  assert.match(alreadyOnFinal.bannerText, /FINAL LAP/);
 });

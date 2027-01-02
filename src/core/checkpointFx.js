@@ -110,3 +110,22 @@ export function createSectorDeltaTracker() {
 
   return { recordSector, reset, getBestSplit: (idx) => bestSplits.get(idx) ?? null };
 }
+
+/**
+ * Pure detector for the dramatic Final Lap transition (triggers once when entering lap === totalLaps).
+ */
+export function detectFinalLapTransition({
+  lap = 1,
+  totalLaps = 3,
+  prevLap = 1,
+  finished = false,
+  language = 'pt',
+} = {}) {
+  const isFinalLap = !finished && totalLaps > 1 && lap >= totalLaps;
+  const trigger = isFinalLap && prevLap < totalLaps;
+  const bannerText =
+    language === 'en'
+      ? '🏁 FINAL LAP! FULL SEND!'
+      : '🏁 ÚLTIMA VOLTA! DÊ TUDO NO NITRO!';
+  return { trigger, isFinalLap, bannerText };
+}
