@@ -82,6 +82,7 @@ import {
   createHapticsController,
   createVirtualWheelController,
   toggleFullscreenLandscape,
+  computeMobilePedalVisualState,
 } from './input/mobileControls.js';
 import {
   createDynamicResolutionGovernor,
@@ -2408,6 +2409,28 @@ function renderLoop(now) {
       if (hudCache.driftTurbo !== dTurbo) {
         hudCache.driftTurbo = dTurbo;
         driftBadgeEl.classList.toggle('turbo-active', dTurbo);
+      }
+      if (isMobilePlatform) {
+        const pedalVis = computeMobilePedalVisualState({
+          drifting: carState.drifting,
+          driftLevel: carState.driftLevel,
+          boostActive: carState.boostActive,
+          braking: carState.braking,
+        });
+        if (hudCache.mobileDriftTier !== pedalVis.driftTier) {
+          hudCache.mobileDriftTier = pedalVis.driftTier;
+          const driftBtn = document.querySelector('#touch-controls .touch-drift');
+          if (driftBtn) {
+            driftBtn.classList.toggle('drift-gold', pedalVis.driftTier === 'gold');
+            driftBtn.classList.toggle('drift-super', pedalVis.driftTier === 'super');
+            driftBtn.classList.toggle('drift-boost', pedalVis.driftTier === 'boost');
+          }
+        }
+        if (hudCache.mobileBrakeActive !== pedalVis.brakeActive) {
+          hudCache.mobileBrakeActive = pedalVis.brakeActive;
+          const brakeBtn = document.querySelector('#touch-controls .touch-brake');
+          if (brakeBtn) brakeBtn.classList.toggle('brake-active', pedalVis.brakeActive);
+        }
       }
 
       if (!postFinishMode && (carState.finished || (split && carStateP2.finished))) {

@@ -1967,3 +1967,23 @@ body.platform-mobile #touch-controls .touch-right {
   margin-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Tactile Mobile Pedal Active States & Drift/Nitro Tier Glow */
+.touch-btn:active {
+  transform: scale(0.93);
+}
+.touch-drift.drift-gold {
+  border-color: #facc15 !important;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.72) !important;
+  color: #fef08a !important;
+}
+.touch-drift.drift-super,
+.touch-drift.drift-boost {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.85) !important;
+  color: #e0f2fe !important;
+}
+.touch-brake.brake-active {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.72) !important;
+}
+

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   computeTiltSteer,
   computeWheelDragSteer,
+  computeMobilePedalVisualState,
   createHapticsController,
   HAPTIC_PATTERNS,
   toggleFullscreenLandscape,
@@ -111,4 +112,12 @@ test('toggleFullscreenLandscape enters fullscreen + locks landscape and exits cl
 
   assert.equal(await toggleFullscreenLandscape(mockDoc, mockScr), false);
   assert.equal(exited, true);
+});
+
+test('computeMobilePedalVisualState tracks drift gold/super/boost glow tiers and brake highlight', () => {
+  assert.deepEqual(computeMobilePedalVisualState({}), { driftTier: 'idle', brakeActive: false });
+  assert.equal(computeMobilePedalVisualState({ drifting: true, driftLevel: 1 }).driftTier, 'gold');
+  assert.equal(computeMobilePedalVisualState({ drifting: true, driftLevel: 2 }).driftTier, 'super');
+  assert.equal(computeMobilePedalVisualState({ boostActive: true }).driftTier, 'boost');
+  assert.equal(computeMobilePedalVisualState({ braking: true }).brakeActive, true);
 });
