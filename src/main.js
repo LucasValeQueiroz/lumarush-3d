@@ -67,6 +67,7 @@ import {
   loadBestGhost,
   saveBestGhost,
   formatGhostTime,
+  computeLiveGhostDelta,
 } from './core/ghostReplay.js';
 import {
   awardRaceXp,
@@ -332,6 +333,8 @@ const telemetrySlipValEl = document.getElementById('telemetry-slip-val');
 const telemetryAeroValEl = document.getElementById('telemetry-aero-val');
 const telemetryTireValEl = document.getElementById('telemetry-tire-val');
 const telemetryBrakeFillEl = document.getElementById('telemetry-brake-fill');
+const ghostDeltaEl = document.getElementById('hud-ghost-delta');
+let ghostDeltaAccum = 0;
 const slipstreamPillEl = document.getElementById('slipstream-pill');
 let prevSlipstreamLocked = false;
 let sectorDeltaTimer = 0;
@@ -1647,6 +1650,7 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   slipstreamPillEl?.classList.add('hidden');
   sectorDeltaToastEl?.classList.add('hidden');
   launchControlHudEl?.classList.add('hidden');
+  ghostDeltaEl?.classList.add('hidden');
 
   // Immediately reset live HUD readouts & cache so prior race stats never flash during 3-2-1!
   const gridTotal = bots.length + (split ? 2 : 1);
@@ -2622,6 +2626,20 @@ function renderLoop(now) {
       if (hudCache.time !== timeText) {
         hudCache.time = timeText;
         timeValueEl.textContent = timeText;
+      }
+      if (ghostDeltaEl) {
+        ghostDeltaAccum += frameDt;
+        if (ghostDeltaAccum >= 0.16) {
+          ghostDeltaAccum = 0;
+          const gd = activeGhost && !split && !carState.finished
+            ? computeLiveGhostDelta(activeGhost, carState)
+            : { active: false };
+          ghostDeltaEl.classList.toggle('hidden', !gd.active);
+          if (gd.active) {
+            if (ghostDeltaEl.textContent !== gd.text) ghostDeltaEl.textContent = gd.text;
+            ghostDeltaEl.classList.toggle('is-slower', !gd.faster);
+          }
+        }
       }
       let wwText = '';
       let wwHidden = true;
