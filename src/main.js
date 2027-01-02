@@ -43,6 +43,7 @@ import {
   computeEnvironmentLightRig,
 } from './core/vehicleLights.js';
 import { sampleDynamicWeather } from './core/dynamicWeather.js';
+import { createSectorDeltaTracker } from './core/checkpointFx.js';
 import { createGameScene } from './render/scene.js';
 import { buildTrackMesh } from './render/trackMesh.js';
 import { createCarMesh } from './render/carMesh.js';
@@ -304,6 +305,9 @@ function notifyAndroidGameState(state) {
 }
 notifyAndroidGameState('menu');
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
+const sectorDeltaTracker = createSectorDeltaTracker();
+const sectorDeltaToastEl = document.getElementById('sector-delta-toast');
+let sectorDeltaTimer = 0;
 const tiltSteerController = createTiltSteerController();
 const hapticsController = createHapticsController({ enabled: settings.hapticsEnabled });
 const virtualWheelController = createVirtualWheelController({
@@ -2070,6 +2074,21 @@ function renderLoop(now) {
       }
       if (carState.justCrossedCheckpoint >= 0) {
         hapticsController.trigger('checkpoint');
+        const splitInfo = sectorDeltaTracker.recordSector(
+          carState.justCrossedCheckpoint,
+          carState.lastSectorSplitTime || carState.currentLapTime,
+        );
+        if (splitInfo && sectorDeltaToastEl) {
+          sectorDeltaToastEl.textContent = splitInfo.text;
+          sectorDeltaToastEl.classList.remove('hidden', 'is-faster', 'is-slower');
+          if (splitInfo.status === 'faster') sectorDeltaToastEl.classList.add('is-faster');
+          else if (splitInfo.status === 'slower') sectorDeltaToastEl.classList.add('is-slower');
+          sectorDeltaTimer = 2.1;
+        }
+      }
+      if (sectorDeltaTimer > 0) {
+        sectorDeltaTimer = Math.max(0, sectorDeltaTimer - frameDt);
+        if (sectorDeltaTimer === 0) sectorDeltaToastEl?.classList.add('hidden');
       }
       if (carState.wallHit && carState.wallHitImpact >= 0.45) {
         hapticsController.trigger('collision');
