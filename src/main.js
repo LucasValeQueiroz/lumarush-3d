@@ -6,6 +6,7 @@ import {
   speedToKmh,
   stepCarPhysics,
   triggerLaunchControl,
+  computeLaunchGaugeState,
 } from './core/physics.js';
 import { computeAutopilotInput, buildLiveScoreboardRows } from './core/autopilot.js';
 import {
@@ -309,6 +310,9 @@ const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
 const windshieldRain = createWindshieldRainOverlay(document.getElementById('cockpit-rain-canvas'));
 const sectorDeltaTracker = createSectorDeltaTracker();
 const sectorDeltaToastEl = document.getElementById('sector-delta-toast');
+const launchControlHudEl = document.getElementById('launch-control-hud');
+const launchControlLabelEl = document.getElementById('launch-control-label');
+const launchControlFillEl = document.getElementById('launch-control-fill');
 let sectorDeltaTimer = 0;
 const tiltSteerController = createTiltSteerController();
 const hapticsController = createHapticsController({ enabled: settings.hapticsEnabled });
@@ -1854,6 +1858,16 @@ function renderLoop(now) {
       }
 
       countdownTimer = Math.max(0, countdownTimer - frameDt);
+      if (launchControlHudEl) {
+        const lg = computeLaunchGaugeState(carState.launchRevCharge || 0);
+        launchControlHudEl.classList.toggle('hidden', countdownTimer <= 0);
+        launchControlHudEl.classList.toggle('zone-sweet', lg.zone === 'sweet');
+        launchControlHudEl.classList.toggle('zone-over', lg.zone === 'over');
+        if (launchControlFillEl) launchControlFillEl.style.width = `${lg.pct}%`;
+        if (launchControlLabelEl && launchControlLabelEl.textContent !== lg.label) {
+          launchControlLabelEl.textContent = lg.label;
+        }
+      }
       const stepNum = Math.ceil(countdownTimer / 0.8);
       if (stepNum !== lastCountdownInt && stepNum > 0) {
         lastCountdownInt = stepNum;
@@ -1872,6 +1886,7 @@ function renderLoop(now) {
         if (gotPerfectLaunch) {
           audio.playMiniTurbo();
           gamepadManager.rumble(0, 0.75, 0.9, 260);
+          hapticsController.trigger('boost');
           takedownBanner.textContent = '🚀 LARGADA TURBO! PNEUS CANTANDO!';
           takedownBanner.classList.remove('hidden');
           takedownBannerTimer = 1.65;

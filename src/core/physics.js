@@ -181,6 +181,21 @@ export function triggerLaunchControl(state, revCharge = 0) {
   return false;
 }
 
+/**
+ * Pure helper computing Launch Control countdown gauge zone & hint text
+ * matching `triggerLaunchControl` sweet spot (0.35..0.96).
+ */
+export function computeLaunchGaugeState(revCharge = 0) {
+  const pct = Math.round(clamp(Number(revCharge) || 0, 0, 1) * 100);
+  if (pct >= 35 && pct <= 96) {
+    return { pct, zone: 'sweet', label: '🔥 ZONA PERFEITA! Mantenha até o JÁ!' };
+  }
+  if (pct > 96) {
+    return { pct, zone: 'over', label: '⚠️ RPM ALTO — solte um pouco!' };
+  }
+  return { pct, zone: 'low', label: '⚡ Segure ACELERAR para Largada Turbo!' };
+}
+
 export function resetCarToTrack(state, track) {
   const proj = projectOntoTrack(track, state.x, state.z, state.trackIndex);
   state.x = proj.x;
