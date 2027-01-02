@@ -158,7 +158,7 @@ test('staticBatcher.js exports batchStaticGroupToVertexColor and carMesh/trackMe
   const car = readRel('src/render/carMesh.js');
   assert.match(car, /batchStaticGroupToVertexColor\(spinGroup/);
   assert.match(car, /batchStaticGroupToVertexColor\(proceduralBodyGroup/);
-  assert.match(car, /mobileRivalDistSq > 175 \* 175/);
+  assert.match(car, /computeRivalDetailLod\(mobileRivalDistSq, isMobile\)/);
   assert.match(car, /proceduralWheelsGroup\.visible = mobileRivalDistSq <= 75 \* 75/);
 
   const track = readRel('src/render/trackMesh.js');

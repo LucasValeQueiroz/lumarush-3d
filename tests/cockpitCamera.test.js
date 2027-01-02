@@ -6,6 +6,7 @@ import {
   clampPhotoCameraLens,
   computeSurfaceCameraRumble,
   computeWeatherRimAtmosphere,
+  computeRivalDetailLod,
 } from '../src/core/renderMath.js';
 import { HAPTIC_PATTERNS } from '../src/input/mobileControls.js';
 
@@ -62,4 +63,21 @@ test('computeWeatherRimAtmosphere shifts rim lighting for Golden-Hour sunset and
   assert.ok(sunset.intensity > sunny.intensity && sunset.shaftBaseOpacity > 0);
   assert.equal(rain.color, '#7dd3fc');
   assert.ok(rain.intensity < sunny.intensity);
+});
+
+test('computeRivalDetailLod preserves full hero detail up close and sheds invisible interior/shadow draw calls far away', () => {
+  const closeMob = computeRivalDetailLod(20 * 20, true);
+  assert.deepEqual(closeMob, { visible: true, showCabin: true, castShadow: true, animateWheels: true });
+
+  const midMob = computeRivalDetailLod(60 * 60, true);
+  assert.equal(midMob.visible, true);
+  assert.equal(midMob.showCabin, false, 'interior cabin should cull past 42m on mobile');
+  assert.equal(midMob.castShadow, true);
+
+  const farMob = computeRivalDetailLod(240 * 240, true);
+  assert.equal(farMob.visible, false);
+
+  const farDesk = computeRivalDetailLod(240 * 240, false);
+  assert.equal(farDesk.visible, true, 'desktop rivals stay visible across the valley');
+  assert.equal(farDesk.showCabin, false);
 });
