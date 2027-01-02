@@ -1043,6 +1043,25 @@ document.getElementById('btn-toggle-fullscreen')?.addEventListener('click', () =
   toggleFullscreenLandscape();
 });
 
+// Gentle non-blocking portrait-mode landscape hint on phones
+let rotateBannerDismissed = false;
+const mobileRotateBanner = document.getElementById('mobile-rotate-banner');
+function updateMobileRotateHint() {
+  if (!mobileRotateBanner) return;
+  const shouldShow =
+    isMobilePlatform && !rotateBannerDismissed && window.innerHeight > window.innerWidth * 1.08;
+  mobileRotateBanner.classList.toggle('hidden', !shouldShow);
+}
+document.getElementById('btn-rotate-fullscreen')?.addEventListener('click', () => {
+  toggleFullscreenLandscape();
+});
+document.getElementById('btn-rotate-dismiss')?.addEventListener('click', () => {
+  rotateBannerDismissed = true;
+  updateMobileRotateHint();
+});
+window.addEventListener('resize', updateMobileRotateHint, { passive: true });
+updateMobileRotateHint();
+
 syncSettingsUI();
 
 // Keyboard & Touch input state (P1 + P2)

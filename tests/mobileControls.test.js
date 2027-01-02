@@ -6,6 +6,7 @@ import {
   computeMobilePedalVisualState,
   createHapticsController,
   HAPTIC_PATTERNS,
+  TILT_SENSITIVITY_PRESETS,
   toggleFullscreenLandscape,
 } from '../src/input/mobileControls.js';
 import { MOBILE_STEER_MODES, normalizeSettings } from '../src/core/settings.js';
@@ -120,4 +121,11 @@ test('computeMobilePedalVisualState tracks drift gold/super/boost glow tiers and
   assert.equal(computeMobilePedalVisualState({ drifting: true, driftLevel: 2 }).driftTier, 'super');
   assert.equal(computeMobilePedalVisualState({ boostActive: true }).driftTier, 'boost');
   assert.equal(computeMobilePedalVisualState({ braking: true }).brakeActive, true);
+});
+
+test('computeTiltSteer supports zeroOffsetDeg seat calibration and TILT_SENSITIVITY_PRESETS scale monotonically', () => {
+  assert.ok(TILT_SENSITIVITY_PRESETS.low.maxTiltDeg > TILT_SENSITIVITY_PRESETS.medium.maxTiltDeg);
+  assert.ok(TILT_SENSITIVITY_PRESETS.medium.maxTiltDeg > TILT_SENSITIVITY_PRESETS.high.maxTiltDeg);
+  // Holding phone at +10 deg neutral angle with zeroOffsetDeg: 10 yields exact straight-ahead 0!
+  assert.equal(computeTiltSteer({ beta: 10, orientationAngle: 90, zeroOffsetDeg: 10 }), 0);
 });

@@ -8,10 +8,17 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+export const TILT_SENSITIVITY_PRESETS = {
+  low: { id: 'low', label: 'Suave', maxTiltDeg: 34, deadzoneDeg: 4.5 },
+  medium: { id: 'medium', label: 'Normal', maxTiltDeg: 26, deadzoneDeg: 3.5 },
+  high: { id: 'high', label: 'Pro (GT3)', maxTiltDeg: 19, deadzoneDeg: 2.5 },
+};
+
 /**
  * Pure helper converting DeviceOrientationEvent angles (`beta`, `gamma`) + screen
  * orientation (`0`, `90`, `-90`/`270`, `180`) into a smooth analog steering axis
  * in `[-1, +1]` where `+1` = full left steer and `-1` = full right steer.
+ * Supports `zeroOffsetDeg` couch/seat calibration!
  */
 export function computeTiltSteer({
   beta = 0,
@@ -19,6 +26,7 @@ export function computeTiltSteer({
   orientationAngle = 90,
   deadzoneDeg = 3.5,
   maxTiltDeg = 28,
+  zeroOffsetDeg = 0,
 } = {}) {
   const angle = ((Number(orientationAngle) || 0) % 360 + 360) % 360;
   let tiltRightDeg = 0;
@@ -36,6 +44,8 @@ export function computeTiltSteer({
     // Portrait upright (0 deg): tilting phone right yields positive gamma
     tiltRightDeg = Number(gamma) || 0;
   }
+
+  tiltRightDeg -= Number(zeroOffsetDeg) || 0;
 
   const absTilt = Math.abs(tiltRightDeg);
   if (absTilt <= deadzoneDeg) return 0;
