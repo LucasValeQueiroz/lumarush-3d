@@ -69,7 +69,7 @@ import {
 import { createGrassField } from './grassField.js';
 import { createLivingFauna } from './fauna.js';
 import { createFestivalBalloons } from './hotAirBalloons.js';
-import { snapShadowCoord } from '../core/renderMath.js';
+import { snapShadowCoord, computeWeatherRimAtmosphere } from '../core/renderMath.js';
 import { optimizeSceneryForMobile } from './staticBatcher.js';
 
 /**
@@ -435,6 +435,9 @@ export function createGameScene(canvas, track, options = {}) {
   scene.add(sunsetRaysGroup);
 
   let currentRenderDistanceFogFar = 1280;
+  let currentPresetRimIntensity = 0.42;
+  let currentSunsetGlow = 0;
+  let currentShaftBaseOpacity = 0;
 
   function applyWeatherPreset(weather, trackMesh) {
     if (!weather) return;
@@ -508,8 +511,13 @@ export function createGameScene(canvas, track, options = {}) {
     rainMat.opacity = 0.58 * Math.min(1, Math.max(0, rainIntensity));
 
     const sunsetGlow = weather.sunsetGlow ?? (currentWeatherId === 'sunset' ? 1 : 0);
+    currentSunsetGlow = sunsetGlow;
+    const rimAtmo = computeWeatherRimAtmosphere(currentWeatherId, currentPresetRimIntensity, sunsetGlow);
+    rimLight.color.set(rimAtmo.color);
+    rimLight.intensity = rimAtmo.intensity;
+    currentShaftBaseOpacity = rimAtmo.shaftBaseOpacity;
     sunsetRaysGroup.visible = sunsetGlow > 0.05;
-    shaftMat.opacity = 0.085 * Math.min(1, Math.max(0, sunsetGlow));
+    shaftMat.opacity = currentShaftBaseOpacity;
 
     if (trackMesh && typeof trackMesh.userData.setRoadWetness === 'function') {
       trackMesh.userData.setRoadWetness(weather.wetness ?? 0);
@@ -526,6 +534,7 @@ export function createGameScene(canvas, track, options = {}) {
     if (sunsetRaysGroup.visible) {
       sunsetRaysGroup.position.set(carX + 260, 44, carZ - 290);
       sunsetRaysGroup.lookAt(carX, 12, carZ);
+      shaftMat.opacity = currentShaftBaseOpacity * (0.9 + 0.16 * Math.sin(elapsed * 0.65));
     }
     grassField.update(dt, carX, carZ);
 
@@ -709,7 +718,10 @@ export function createGameScene(canvas, track, options = {}) {
     currentPresetExposureBoost = preset.exposureBoost ?? 1.0;
     renderer.toneMappingExposure = currentWeatherBaseExposure * currentPresetExposureBoost;
     sunLight.intensity = lastEnvMapEnabled ? currentWeatherBaseSun : currentWeatherBaseSun * 0.82;
-    rimLight.intensity = preset.rimLightIntensity ?? 0.42;
+    currentPresetRimIntensity = preset.rimLightIntensity ?? 0.42;
+    const rimAtmo = computeWeatherRimAtmosphere(currentWeatherId, currentPresetRimIntensity, currentSunsetGlow);
+    rimLight.color.set(rimAtmo.color);
+    rimLight.intensity = rimAtmo.intensity;
 
     const showClouds = preset.cloudsVisible !== false;
     for (let i = 0; i < clouds.length; i++) {
