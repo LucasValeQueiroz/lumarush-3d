@@ -8,6 +8,7 @@ import {
   DIFFICULTY_PRESETS,
   MOBILE_STEER_MODES,
   FPS_CAP_PRESETS,
+  WHEEL_FINISH_PRESETS,
   computeMinFrameIntervalMs,
   WEATHER_PRESETS,
   DEFAULT_SETTINGS,
@@ -54,6 +55,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     hapticsEnabled: false,
     telemetryEnabled: true,
     fpsCap: '60',
+    wheelFinish: 'gold',
   };
 
   saveSettings(custom, storage);
@@ -116,4 +118,7 @@ test('FPS_CAP_PRESETS and computeMinFrameIntervalMs scale battery-saver 30 -> 60
   assert.ok(Math.abs(computeMinFrameIntervalMs('invalid') - 1000 / 120) < 0.01);
   assert.equal(normalizeSettings({ fpsCap: 30 }).fpsCap, '30');
   assert.equal(normalizeSettings({ fpsCap: '999' }).fpsCap, '120');
+  assert.ok(WHEEL_FINISH_PRESETS.gold && WHEEL_FINISH_PRESETS.bronze && WHEEL_FINISH_PRESETS.obsidian);
+  assert.equal(normalizeSettings({ wheelFinish: 'bronze' }).wheelFinish, 'bronze');
+  assert.equal(normalizeSettings({ wheelFinish: 'invalid' }).wheelFinish, 'silver');
 });

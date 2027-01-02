@@ -32,6 +32,7 @@ import {
   RENDER_DISTANCE_PRESETS,
   MOBILE_STEER_MODES,
   FPS_CAP_PRESETS,
+  WHEEL_FINISH_PRESETS,
   computeMinFrameIntervalMs,
   WEATHER_PRESETS,
   SETTINGS_STORAGE_KEY,
@@ -879,6 +880,13 @@ function syncSettingsUI() {
   if (trackSubEl) trackSubEl.textContent = str.trackSub;
 
   carMesh.setColors(carSpec.primaryColor, carSpec.accentColor);
+  const wheelSpec = WHEEL_FINISH_PRESETS[settings.wheelFinish] || WHEEL_FINISH_PRESETS.silver;
+  carMesh.setWheelFinish?.(wheelSpec);
+  const selectedWheelNameEl = document.getElementById('selected-wheel-name');
+  if (selectedWheelNameEl) selectedWheelNameEl.textContent = wheelSpec.label;
+  document.querySelectorAll('#wheel-finish-picker .swatch').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.wheel === settings.wheelFinish);
+  });
 
   // Give P2 a contrasting color automatically if P1 picked coral & keep hidden in 1P mode!
   if (carMeshP2) {
@@ -1133,6 +1141,13 @@ document.getElementById('fps-cap-picker')?.addEventListener('click', (e) => {
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.fpsCap) return;
   settings = saveSettings({ ...settings, fpsCap: btn.dataset.fpsCap });
+  syncSettingsUI();
+});
+
+document.getElementById('wheel-finish-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.swatch');
+  if (!btn || !btn.dataset.wheel) return;
+  settings = saveSettings({ ...settings, wheelFinish: btn.dataset.wheel });
   syncSettingsUI();
 });
 

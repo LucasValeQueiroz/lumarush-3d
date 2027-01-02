@@ -510,6 +510,7 @@ export async function instantiateGt911Model({
     rearRightTurn: [],
     rearReverse: [],
     brakeRotors: [],
+    wheelRims: [],
   };
   const accentMaterials = [];
   const meshesToSplit = [];
@@ -627,6 +628,9 @@ export async function instantiateGt911Model({
         clonedMat.metalness = 0.85;
         clonedMat.roughness = 0.22;
         clonedMat.envMapIntensity = 1.65;
+        if (/cylinder/i.test(obj.name || '') || /wheel/i.test(obj.name || '')) {
+          lightZones.wheelRims.push(clonedMat);
+        }
       } else if (!matName.includes('paint') && !matName.includes('glass') && !matName.includes('light') && !matName.includes('red') && !matName.includes('tire') && !matName.includes('rubber')) {
         // Also strip any residual rear-center emblem lettering on unlabeled trim/plastic sub-meshes
         stripRearCenterLettering(obj, group);
