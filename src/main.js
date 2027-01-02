@@ -5,6 +5,8 @@ import {
   resetCarToTrack,
   speedToKmh,
   formatDisplaySpeed,
+  createDriftComboState,
+  stepDriftScoreCombo,
   stepCarPhysics,
   triggerLaunchControl,
   computeLaunchGaugeState,
@@ -382,6 +384,7 @@ let raceTopSpeedKmh = 0;
 let raceTakedownCount = 0;
 let raceDriftBoostCount = 0;
 let prevTrackedLap = 1;
+let driftCombo = createDriftComboState();
 
 const trackMesh = buildTrackMesh(track, { isMobile: isMobilePlatform });
 scene.add(trackMesh);
@@ -1655,6 +1658,7 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   raceTakedownCount = 0;
   raceDriftBoostCount = 0;
   prevTrackedLap = 1;
+  driftCombo = createDriftComboState();
   document.querySelector('.hud-pill.hud-lap')?.classList.remove('is-final-lap');
 
   carMesh.syncFromState(carState, true);
@@ -2788,13 +2792,18 @@ function renderLoop(now) {
       let dHidden = true;
       let dTurbo = false;
 
+      stepDriftScoreCombo(driftCombo, carState, frameDt);
+      const driftPtsLabel =
+        driftCombo.active && driftCombo.currentPoints >= 30
+          ? ` +${Math.round(driftCombo.currentPoints * driftCombo.multiplier).toLocaleString('pt-BR')} ×${driftCombo.multiplier}`
+          : '';
       if (carState.boostActive) {
         tPct = carState.boostDuration > 0
           ? Math.round((carState.boostTimer / carState.boostDuration) * 100)
           : 100;
         tLvl2 = true;
         tLabel = '⚡ MINI-TURBO!';
-        dText = '⚡ MINI-TURBO!';
+        dText = `⚡ MINI-TURBO!${driftPtsLabel}`;
         dHidden = false;
         dTurbo = true;
       } else if (carState.drifting) {
@@ -2805,11 +2814,11 @@ function renderLoop(now) {
           : carState.driftLevel >= 2
             ? '⚡ SUPER DRIFT!'
             : '🔥 DRIFT CHARGING';
-        dText = carState.counterSteering
-          ? '🔥 DRIFT PERFEITO! (CONTRA-ESTERÇO)'
+        dText = (carState.counterSteering
+          ? '🔥 DRIFT PERFEITO!'
           : carState.driftLevel >= 2
-            ? '⚡ SUPER DRIFT! ALINHE PARA TURBO!'
-            : '🔥 DRIFT!';
+            ? '⚡ SUPER DRIFT!'
+            : '🔥 DRIFT!') + driftPtsLabel;
         dHidden = false;
       } else if ((carState.slipstream || 0) > 0.25 && carState.slipstreamTarget) {
         tPct = Math.round(carState.slipstream * 100);
