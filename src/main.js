@@ -1583,6 +1583,26 @@ function startNewRace(fullIntro = true, gridOverride = null) {
   gameRoot.classList.toggle('split-mode', split);
   wrongWayBanner.classList.add('hidden');
   driftBadgeEl.classList.add('hidden');
+  slipstreamPillEl?.classList.add('hidden');
+  sectorDeltaToastEl?.classList.add('hidden');
+  launchControlHudEl?.classList.add('hidden');
+
+  // Immediately reset live HUD readouts & cache so prior race stats never flash during 3-2-1!
+  const gridTotal = bots.length + (split ? 2 : 1);
+  if (posValueEl) posValueEl.textContent = `${gridTotal}º / ${gridTotal}`;
+  if (lapValueEl) lapValueEl.textContent = `1 / ${carState.totalLaps}`;
+  if (timeValueEl) timeValueEl.textContent = '00:00.0';
+  if (speedValueEl) speedValueEl.textContent = '0';
+  if (gearValueEl) gearValueEl.textContent = '1';
+  if (rpmFillEl) rpmFillEl.style.transform = 'scaleX(0)';
+  if (turboFillEl) turboFillEl.style.transform = 'scaleX(0)';
+  hudCache.pos = '';
+  hudCache.lap = '';
+  hudCache.time = '';
+  hudCache.kmh = -1;
+  hudCache.gear = '';
+  hudCache.turboPct = -1;
+  hudCache.lastCountedTakedown = '';
 
   if (settings.gameMode === 'story' && fullIntro && !gridOverride) {
     openStoryBriefing();
@@ -1597,6 +1617,8 @@ function openSettingsPause() {
   carMesh.setCockpitView?.(false);
   clearInputs();
   countdownBanner.classList.add('hidden');
+  finishOverlay.classList.add('hidden');
+  launchControlHudEl?.classList.add('hidden');
   btnStart.textContent = getStrings(settings.language).btnResume;
   startOverlay.classList.remove('hidden');
 }
@@ -1612,6 +1634,7 @@ function resumeRace() {
   carMesh.setCockpitView?.(cameraChase.getMode() === 'COCKPIT');
   raceActive = true;
   startOverlay.classList.add('hidden');
+  if (postFinishMode) finishOverlay.classList.remove('hidden');
   hudTop.classList.remove('hud-hidden');
   hudBottom.classList.remove('hud-hidden');
 }

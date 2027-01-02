@@ -155,3 +155,11 @@ test('index.html organizes settings drawer into 4 touch-friendly tabs (garage, t
     assert.match(html, new RegExp(`data-settings-tab="${tab}"`));
   }
 });
+
+test('main.js resets HUD telemetry immediately on startNewRace and prevents finishOverlay/settings overlap', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(timeValueEl\) timeValueEl\.textContent = '00:00\.0'/);
+  assert.match(src, /if \(speedValueEl\) speedValueEl\.textContent = '0'/);
+  assert.match(src, /function openSettingsPause\(\)[\s\S]{0,360}finishOverlay\.classList\.add\('hidden'\)/);
+});
