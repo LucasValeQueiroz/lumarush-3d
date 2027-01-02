@@ -3,6 +3,7 @@ import {
   computeCockpitShakeAmplitude,
   computeChaseDynamicFov,
   clampPhotoCameraLens,
+  computeSurfaceCameraRumble,
 } from '../core/renderMath.js';
 
 /**
@@ -271,6 +272,19 @@ export function createCameraChase(camera) {
     if (amp > 0.001) {
       camera.position.x += (Math.sin(shakeTime * 62) + Math.cos(shakeTime * 97) * 0.45) * amp;
       camera.position.y += (Math.cos(shakeTime * 54) + Math.sin(shakeTime * 83) * 0.45) * amp * 0.78;
+    }
+    if (!isCockpit) {
+      const chaseRumble = computeSurfaceCameraRumble({
+        onCurb: Boolean(carState.onCurb),
+        offTrack: Boolean(carState.offTrack),
+        airborne: Boolean(carState.airborne),
+        speedRatio,
+        shakeTime,
+        isCockpit: false,
+      });
+      if (chaseRumble !== 0) {
+        camera.position.y += chaseRumble;
+      }
     }
     camera.lookAt(currentLook);
   }

@@ -178,6 +178,7 @@ export function createTiltSteerController({ sensitivity = 'medium' } = {}) {
  * Tactile motorsport vibration patterns (ms) for mobile devices (`navigator.vibrate`).
  */
 export const HAPTIC_PATTERNS = {
+  curb: 8,
   shift: 12,
   drift: 16,
   boost: [28, 22, 42],
