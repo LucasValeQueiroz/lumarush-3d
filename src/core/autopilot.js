@@ -152,3 +152,32 @@ export function buildLiveScoreboardRows(entries, formatTimeFn) {
     allFinished: totalCount > 0 && finishedCount >= totalCount,
   };
 }
+
+/**
+ * Pure helper computing post-race motorsport telemetry summary & earned trophies
+ * for the podium broadcast overlay.
+ */
+export function computeRaceTelemetrySummary({
+  topSpeedKmh = 0,
+  takedownCount = 0,
+  driftBoostCount = 0,
+  rank = 1,
+} = {}) {
+  const topSpeed = Math.max(0, Math.round(Number(topSpeedKmh) || 0));
+  const takedowns = Math.max(0, Math.floor(Number(takedownCount) || 0));
+  const drifts = Math.max(0, Math.floor(Number(driftBoostCount) || 0));
+  const awards = [];
+  if (rank === 1) awards.push('🏆 Campeão da Etapa');
+  else if (rank <= 3) awards.push('🥉 Pódio Garantido');
+  if (topSpeed >= 255) awards.push('⚡ Demônio da Velocidade');
+  if (drifts >= 4) awards.push('🔥 Rei do Drift');
+  if (takedowns >= 1) awards.push(`💥 Takedowns x${takedowns}`);
+  if (awards.length === 0) awards.push('🏁 Corrida Concluída');
+  return {
+    topSpeedKmh: topSpeed,
+    topSpeedLabel: `${topSpeed} KM/H`,
+    takedownCount: takedowns,
+    driftBoostCount: drifts,
+    awards,
+  };
+}

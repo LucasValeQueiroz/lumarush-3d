@@ -8,6 +8,7 @@ import {
   computeAutopilotInput,
   formatFinishGap,
   buildLiveScoreboardRows,
+  computeRaceTelemetrySummary,
 } from '../src/core/autopilot.js';
 
 function formatTime(seconds) {
@@ -112,4 +113,20 @@ test('formatFinishGap formats leader and positive deltas accurately', () => {
   assert.equal(formatFinishGap(60.0, 60.0), '🏆 Líder');
   assert.equal(formatFinishGap(60.02, 60.0), '🏆 Líder');
   assert.equal(formatFinishGap(62.45, 60.0), '+2.5s');
+});
+
+test('computeRaceTelemetrySummary builds top speed, takedown, drift, and trophy awards cleanly', () => {
+  const s = computeRaceTelemetrySummary({
+    topSpeedKmh: 268.4,
+    takedownCount: 2,
+    driftBoostCount: 5,
+    rank: 1,
+  });
+  assert.equal(s.topSpeedLabel, '268 KM/H');
+  assert.equal(s.takedownCount, 2);
+  assert.equal(s.driftBoostCount, 5);
+  assert.ok(s.awards.includes('🏆 Campeão da Etapa'));
+  assert.ok(s.awards.includes('⚡ Demônio da Velocidade'));
+  assert.ok(s.awards.includes('🔥 Rei do Drift'));
+  assert.ok(s.awards.includes('💥 Takedowns x2'));
 });
