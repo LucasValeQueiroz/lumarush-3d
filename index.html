@@ -505,6 +505,16 @@
           </div>
         </div>
 
+        <div id="audio-volume-row" class="custom-row tab-hidden" data-settings-tab="track">
+          <span class="custom-label">🔊 Volume do Motor &amp; Efeitos: <strong id="selected-audio-vol-label">Normal (50%)</strong></span>
+          <div id="audio-volume-picker" class="seg-row" style="grid-template-columns:repeat(4,1fr);">
+            <button type="button" class="seg-btn" data-audio-vol="quiet">🔉 25%</button>
+            <button type="button" class="seg-btn active" data-audio-vol="normal">🔊 50%</button>
+            <button type="button" class="seg-btn" data-audio-vol="loud">🔊 80%</button>
+            <button type="button" class="seg-btn seg-ultra" data-audio-vol="cinema">🔥 GT3</button>
+          </div>
+        </div>
+
         <div id="fps-cap-row" class="custom-row tab-hidden" data-settings-tab="graphics">
           <span class="custom-label">⚡ Limite de FPS / Bateria: <strong id="selected-fps-cap-label">120 FPS (Máxima Fluidez)</strong></span>
           <div id="fps-cap-picker" class="seg-row" style="grid-template-columns:repeat(3,1fr);">

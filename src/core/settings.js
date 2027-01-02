@@ -354,6 +354,13 @@ export const TOUCH_OPACITY_PRESETS = {
   high: { id: 'high', label: 'Nítido (100%)', opacity: 1.0 },
 };
 
+export const AUDIO_VOLUME_PRESETS = {
+  quiet: { id: 'quiet', label: 'Suave (25%)', gain: 0.22 },
+  normal: { id: 'normal', label: 'Normal (50%)', gain: 0.48 },
+  loud: { id: 'loud', label: 'Forte (80%)', gain: 0.76 },
+  cinema: { id: 'cinema', label: 'Cinema GT3 (100%)', gain: 0.96 },
+};
+
 export function computeMinFrameIntervalMs(fpsCap = '120') {
   const spec = FPS_CAP_PRESETS[String(fpsCap)] || FPS_CAP_PRESETS['120'];
   return 1000 / spec.fps;
@@ -379,6 +386,7 @@ export const DEFAULT_SETTINGS = {
   fpsCap: '120',
   wheelFinish: 'silver',
   touchOpacity: 'medium',
+  audioVolume: 'normal',
 };
 
 export const SETTINGS_STORAGE_KEY = 'lumarush3d_settings_v1';
@@ -433,6 +441,10 @@ export function normalizeSettings(raw = {}) {
     raw && TOUCH_OPACITY_PRESETS[raw.touchOpacity]
       ? raw.touchOpacity
       : DEFAULT_SETTINGS.touchOpacity;
+  const audioVolume =
+    raw && AUDIO_VOLUME_PRESETS[raw.audioVolume]
+      ? raw.audioVolume
+      : DEFAULT_SETTINGS.audioVolume;
 
   return {
     carPreset,
@@ -454,6 +466,7 @@ export function normalizeSettings(raw = {}) {
     fpsCap,
     wheelFinish,
     touchOpacity,
+    audioVolume,
   };
 }
 
