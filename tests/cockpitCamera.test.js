@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeCockpitShakeAmplitude } from '../src/core/renderMath.js';
+import { computeCockpitShakeAmplitude, computeChaseDynamicFov } from '../src/core/renderMath.js';
 
 test('computeCockpitShakeAmplitude strictly clamps 1st-person cockpit shake <= 2.4cm even on heavy guardrail smash', () => {
   const maxTraumaCockpit = computeCockpitShakeAmplitude(true, true, 1.0, 1.5);
@@ -12,4 +12,14 @@ test('computeCockpitShakeAmplitude strictly clamps 1st-person cockpit shake <= 2
 
   const chaseTrauma = computeCockpitShakeAmplitude(false, true, 1.0, 1.2);
   assert.ok(chaseTrauma > 0.5, 'Chase camera preserves dramatic Burnout impact punch');
+});
+
+test('computeChaseDynamicFov expands on speed/Nitro/Slipstream and compresses on hard braking', () => {
+  const cruise = computeChaseDynamicFov({ mode: 'CHASE', speedRatio: 0.8 });
+  const slip = computeChaseDynamicFov({ mode: 'CHASE', speedRatio: 0.8, slipstream: 0.9 });
+  const nitro = computeChaseDynamicFov({ mode: 'CHASE', speedRatio: 1.0, boostActive: true });
+  const brake = computeChaseDynamicFov({ mode: 'CHASE', speedRatio: 0.8, hardBraking: true });
+  assert.ok(slip > cruise, 'Slipstream must widen FOV for wind-tunnel sensation');
+  assert.ok(nitro > slip, 'Nitro boost must surge FOV beyond slipstream');
+  assert.ok(brake < cruise, 'Hard braking must subtly compress FOV for forward weight dive');
 });

@@ -1235,6 +1235,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyH') {
     audio.setHorn(true);
   }
+  if (e.code === 'KeyB' && raceActive && !photoModeActive && document.activeElement !== pilotNameInput) {
+    cameraChase.setRearLook(true);
+  }
   if (!e.repeat && document.activeElement !== pilotNameInput) {
     if (e.code === 'KeyQ') {
       audio.unlock();
@@ -1278,11 +1281,15 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyH') {
     audio.setHorn(false);
   }
+  if (e.code === 'KeyB') {
+    cameraChase.setRearLook(false);
+  }
 });
 
 window.addEventListener('blur', () => {
   clearInputs();
   audio.setHorn(false);
+  cameraChase.setRearLook(false);
 });
 
 // Mobile Auto-Accelerate setting picker & Top HUD Camera button
@@ -1392,6 +1399,24 @@ if (mobileCarActionsEl) {
       btn.addEventListener('pointerdown', hornDown);
       btn.addEventListener('pointerup', hornUp);
       btn.addEventListener('pointercancel', hornUp);
+      return;
+    }
+
+    if (action === 'rear-look') {
+      const lookDown = (e) => {
+        e.preventDefault();
+        if (!raceActive || photoModeActive) return;
+        cameraChase.setRearLook(true);
+        btn.classList.add('pressed');
+      };
+      const lookUp = (e) => {
+        e.preventDefault();
+        cameraChase.setRearLook(false);
+        btn.classList.remove('pressed');
+      };
+      btn.addEventListener('pointerdown', lookDown);
+      btn.addEventListener('pointerup', lookUp);
+      btn.addEventListener('pointercancel', lookUp);
       return;
     }
 
