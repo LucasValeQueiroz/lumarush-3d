@@ -2022,3 +2022,30 @@ body.platform-mobile #touch-controls .touch-right {
   color: #cbd5e1;
 }
 
+/* F1-Style Sector Split Delta Popup */
+.sector-delta-toast {
+  position: fixed;
+  top: max(62px, calc(env(safe-area-inset-top, 0px) + 56px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1.5px solid #a855f7;
+  color: #f3e8ff;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+}
+.sector-delta-toast.is-faster {
+  border-color: #22c55e;
+  color: #86efac;
+}
+.sector-delta-toast.is-slower {
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+

@@ -5,6 +5,7 @@ import {
   computeCheckpointPierHeight,
   computeCheckpointPulse,
   computeFlagWindDisplacement,
+  createSectorDeltaTracker,
 } from '../src/core/checkpointFx.js';
 import { createTrack, sampleTrackAt, SUNNY_VALLEY_TRACK } from '../src/core/track.js';
 import { createCarState, stepCarPhysics } from '../src/core/physics.js';
@@ -65,4 +66,20 @@ test('stepCarPhysics fires justCrossedCheckpoint once when crossing sector gate 
   assert.equal(triggeredIdx, 0, 'expected Sector 1 gate (index 0) to trigger');
   assert.equal(triggerCount, 1, 'expected sector crossing event to fire exactly once');
   assert.ok(state.lastSectorSplitTime > 0, 'expected sector split time to be recorded');
+});
+
+test('createSectorDeltaTracker formats benchmark, faster (-green), and slower (+red) F1 sector deltas', () => {
+  const tracker = createSectorDeltaTracker();
+  const s1 = tracker.recordSector(0, 10.5);
+  assert.equal(s1.status, 'benchmark');
+  assert.match(s1.text, /SETOR 1 • 10\.50s/);
+
+  const s2 = tracker.recordSector(0, 10.12);
+  assert.equal(s2.status, 'faster');
+  assert.match(s2.text, /SETOR 1 • -0\.38s ⚡/);
+  assert.equal(tracker.getBestSplit(0), 10.12);
+
+  const s3 = tracker.recordSector(0, 10.42);
+  assert.equal(s3.status, 'slower');
+  assert.match(s3.text, /SETOR 1 • \+0\.30s/);
 });

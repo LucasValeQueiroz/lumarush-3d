@@ -63,3 +63,50 @@ export function computeFlagWindDisplacement(u, v, elapsedSec = 0, phase = 0) {
     dy: liftY + 0,
   };
 }
+
+/**
+ * Tracks personal-best sector split times across laps and produces F1-style
+ * green (-0.42s) / crimson (+0.18s) / benchmark delta callouts at every checkpoint!
+ */
+export function createSectorDeltaTracker() {
+  const bestSplits = new Map();
+
+  function recordSector(sectorIndex, lapTimeSec) {
+    const idx = Number(sectorIndex);
+    const t = Number(lapTimeSec);
+    if (!Number.isFinite(idx) || idx < 0 || !Number.isFinite(t) || t <= 0) return null;
+
+    const prevBest = bestSplits.get(idx);
+    if (prevBest === undefined) {
+      bestSplits.set(idx, t);
+      return {
+        sector: idx + 1,
+        time: t,
+        delta: 0,
+        status: 'benchmark',
+        text: `SETOR ${idx + 1} • ${t.toFixed(2)}s`,
+      };
+    }
+
+    const delta = t - prevBest;
+    const isFaster = delta < -0.005;
+    if (isFaster) {
+      bestSplits.set(idx, t);
+    }
+    const sign = delta <= 0 ? '-' : '+';
+    const absStr = Math.abs(delta).toFixed(2);
+    return {
+      sector: idx + 1,
+      time: t,
+      delta,
+      status: isFaster ? 'faster' : 'slower',
+      text: `SETOR ${idx + 1} • ${sign}${absStr}s${isFaster ? ' ⚡' : ''}`,
+    };
+  }
+
+  function reset() {
+    bestSplits.clear();
+  }
+
+  return { recordSector, reset, getBestSplit: (idx) => bestSplits.get(idx) ?? null };
+}
