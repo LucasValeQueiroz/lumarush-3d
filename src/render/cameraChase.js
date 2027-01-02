@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { computeCockpitShakeAmplitude } from '../core/renderMath.js';
+import { computeCockpitShakeAmplitude, computeChaseDynamicFov } from '../core/renderMath.js';
 
 /**
  * Elastic Asphalt/Pixar chase camera combining HexGL's speed-offset + look-ahead
@@ -21,6 +21,15 @@ export function createCameraChase(camera) {
   let cockpitLongG = 0;
   let cockpitLookYaw = 0;
   let cockpitShiftKick = 0;
+  let rearLookActive = false;
+
+  function setRearLook(active) {
+    rearLookActive = Boolean(active);
+  }
+
+  function isRearLook() {
+    return rearLookActive;
+  }
 
   function triggerImpactPunch(strength = 1.0) {
     impactPunch = Math.max(impactPunch, Math.min(1.5, strength));
@@ -90,7 +99,18 @@ export function createCameraChase(camera) {
     const isFront = mode === 'FRONT';
     const isBoosting = Boolean(carState.boostActive);
 
-    if (isCockpit) {
+    if (rearLookActive && !carState.wrecked) {
+      // Instant GT7/Forza rear-view glance: look directly behind the Luma701 GT-RS to watch pursuing rivals!
+      const fX = Math.sin(carState.heading || 0);
+      const fZ = Math.cos(carState.heading || 0);
+      const lookBackDist = isCockpit ? 0.6 : 10.2;
+      const lookBackY = isCockpit ? (carState.y || 0) + 1.65 : (carState.y || 0) + 4.0;
+      targetPos.set(carState.x + fX * lookBackDist, lookBackY, carState.z + fZ * lookBackDist);
+      targetLook.set(carState.x - fX * 26, (carState.y || 0) + 1.6, carState.z - fZ * 26);
+      currentPos.copy(targetPos);
+      currentLook.copy(targetLook);
+      initialized = false;
+    } else if (isCockpit) {
       // 1st-Person GT Cockpit Driver's Eye View with Assetto-Corsa / LibreCorsa G-Force head physics:
       // Smooth lateral lean + look-into-apex in turns, subtle pull-back under Nitro & forward dip on braking!
       const carYaw = (carState.heading || 0) + (carState.driftAngle || 0);
@@ -187,7 +207,14 @@ export function createCameraChase(camera) {
       currentLook.copy(targetLook);
       initialized = true;
     } else {
-      const backDist = (isClose ? 8.2 : 11.6) + speedRatio * (isClose ? 2.2 : 3.2) + (isBoosting ? 1.3 : 0);
+      const slipStretch = (carState.slipstream || 0) * 0.9;
+      const brakeDivePull = carState.hardBraking ? -1.1 : carState.braking ? -0.45 : 0;
+      const backDist =
+        (isClose ? 8.2 : 11.6) +
+        speedRatio * (isClose ? 2.2 : 3.2) +
+        (isBoosting ? 1.3 : 0) +
+        slipStretch +
+        brakeDivePull;
       const height = isClose ? 3.8 : 5.2;
       const lookAhead = isClose ? 14.0 : 17.0;
       const driftSway = (carState.slipAngle || 0) * 2.6;
@@ -221,11 +248,14 @@ export function createCameraChase(camera) {
     impactPunch *= Math.exp(-5.5 * dt);
     if (impactPunch < 0.005) impactPunch = 0;
 
-    const baseFov = isCockpit ? 68 : isClose ? 66 : 62;
-    const speedFovGain = isCockpit ? Math.min(1, speedRatio) * 3.5 : Math.min(1, speedRatio) * 8;
-    const boostFovGain = isCockpit ? (isBoosting ? 4.5 : 0) : (isBoosting ? 11 : 0);
-    const impactFovGain = isCockpit ? impactPunch * 2.5 : impactPunch * 6.5;
-    const targetFov = baseFov + speedFovGain + boostFovGain + impactFovGain;
+    const targetFov = computeChaseDynamicFov({
+      mode,
+      speedRatio,
+      boostActive: isBoosting,
+      slipstream: carState.slipstream || 0,
+      hardBraking: Boolean(carState.hardBraking),
+      impactPunch,
+    });
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-7.5 * dt));
       camera.updateProjectionMatrix();
@@ -282,6 +312,8 @@ export function createCameraChase(camera) {
     toggleMode,
     setMode,
     getMode,
+    setRearLook,
+    isRearLook,
     triggerImpactPunch,
     triggerShiftKick,
   };

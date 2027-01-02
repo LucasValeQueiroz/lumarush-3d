@@ -34,3 +34,31 @@ export function computeCockpitShakeAmplitude(isCockpit, isBoosting = false, wall
   if (!isCockpit) return raw;
   return Math.min(0.024, raw * 0.045);
 }
+
+/**
+ * Pure Forza/GT7 dynamic FOV calculator combining speed expansion, Nitro surge,
+ * Slipstream wind-tunnel pull, and hard-braking weight-forward FOV compression.
+ */
+export function computeChaseDynamicFov({
+  mode = 'CHASE',
+  speedRatio = 0,
+  boostActive = false,
+  slipstream = 0,
+  hardBraking = false,
+  impactPunch = 0,
+} = {}) {
+  const isCockpit = mode === 'COCKPIT';
+  const isClose = mode === 'CLOSE';
+  const sr = Math.max(0, Math.min(1.25, Number(speedRatio) || 0));
+  const slip = Math.max(0, Math.min(1, Number(slipstream) || 0));
+  const punch = Math.max(0, Math.min(1.5, Number(impactPunch) || 0));
+
+  const baseFov = isCockpit ? 68 : isClose ? 66 : 62;
+  const speedGain = isCockpit ? Math.min(1, sr) * 3.5 : Math.min(1, sr) * 8.0;
+  const boostGain = isCockpit ? (boostActive ? 4.5 : 0) : (boostActive ? 11.0 : 0);
+  const slipGain = isCockpit ? slip * 1.6 : slip * 3.2;
+  const brakeCompress = hardBraking ? (isCockpit ? -1.2 : -2.4) : 0;
+  const impactGain = isCockpit ? punch * 2.5 : punch * 6.5;
+
+  return Number((baseFov + speedGain + boostGain + slipGain + brakeCompress + impactGain).toFixed(2));
+}
