@@ -47,6 +47,8 @@ export function createWindshieldRainOverlay(canvasEl) {
   }));
   let wiperPhase = 0;
   let visible = false;
+  let cachedCtx = null;
+  const DROP_STROKE_COLOR = '#dbeafe';
 
   function update({ dt = 1 / 60, speedRatio = 0, isCockpit = false, rainIntensity = 0 } = {}) {
     if (!canvasEl) return;
@@ -69,7 +71,8 @@ export function createWindshieldRainOverlay(canvasEl) {
       canvasEl.width = w;
       canvasEl.height = h;
     }
-    const ctx = canvasEl.getContext('2d');
+    if (!cachedCtx) cachedCtx = canvasEl.getContext('2d');
+    const ctx = cachedCtx;
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
 
@@ -79,6 +82,8 @@ export function createWindshieldRainOverlay(canvasEl) {
     const wiperX = 0.5 + Math.sin(wiperPhase) * 0.36;
 
     ctx.lineCap = 'round';
+    ctx.strokeStyle = DROP_STROKE_COLOR;
+    const dirSign = Math.sign(prof.vyNormalized || 1);
     for (let i = 0; i < prof.dropCount; i++) {
       const d = drops[i];
       d.y += prof.vyNormalized * d.speedBias * dt;
@@ -98,14 +103,14 @@ export function createWindshieldRainOverlay(canvasEl) {
 
       const px = d.x * w;
       const py = d.y * h;
-      const alpha = 0.22 + (1 - Math.abs(d.x - 0.5) * 0.7) * 0.22;
-      ctx.strokeStyle = `rgba(219, 234, 254, ${alpha.toFixed(2)})`;
+      ctx.globalAlpha = 0.22 + (1 - Math.abs(d.x - 0.5) * 0.7) * 0.22;
       ctx.lineWidth = d.r;
       ctx.beginPath();
       ctx.moveTo(px, py);
-      ctx.lineTo(px, py - Math.sign(prof.vyNormalized || 1) * prof.streakPx * d.speedBias);
+      ctx.lineTo(px, py - dirSign * prof.streakPx * d.speedBias);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   }
 
   return { update };

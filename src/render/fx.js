@@ -561,6 +561,16 @@ export function createCarEffects(scene) {
   let skidAccum = 0;
   let flickerTime = 0;
 
+  const colorCache = new Map();
+  function getCachedColor(hex) {
+    let c = colorCache.get(hex);
+    if (!c) {
+      c = new THREE.Color(hex);
+      colorCache.set(hex, c);
+    }
+    return c;
+  }
+
   function spawnSmoke(x, y, z, vx, vy, vz, size = 0.7, tint = '#e2e8f0') {
     const idx = smokeCursor;
     const p = smokes[idx];
@@ -570,11 +580,11 @@ export function createCarEffects(scene) {
     p.vel.set(vx, vy, vz);
     p.baseSize = size;
     p.rot = Math.random() * Math.PI * 2;
-    tmpColor.set(tint);
+    const col = getCachedColor(tint);
     const c3 = idx * 3;
-    smokeLayer.colors[c3] = tmpColor.r;
-    smokeLayer.colors[c3 + 1] = tmpColor.g;
-    smokeLayer.colors[c3 + 2] = tmpColor.b;
+    smokeLayer.colors[c3] = col.r;
+    smokeLayer.colors[c3 + 1] = col.g;
+    smokeLayer.colors[c3 + 2] = col.b;
     smokeLayer.colorDirty = true;
   }
 
@@ -586,11 +596,11 @@ export function createCarEffects(scene) {
     p.pos.set(x, y, z);
     p.vel.set(vx, vy, vz);
     p.size = size;
-    tmpColor.set(color);
+    const col = getCachedColor(color);
     const c3 = idx * 3;
-    sparkLayer.colors[c3] = tmpColor.r;
-    sparkLayer.colors[c3 + 1] = tmpColor.g;
-    sparkLayer.colors[c3 + 2] = tmpColor.b;
+    sparkLayer.colors[c3] = col.r;
+    sparkLayer.colors[c3 + 1] = col.g;
+    sparkLayer.colors[c3 + 2] = col.b;
     sparkLayer.colorDirty = true;
   }
 
@@ -602,11 +612,11 @@ export function createCarEffects(scene) {
     p.pos.set(x, y, z);
     p.vel.set(vx, vy, vz);
     p.size = size;
-    tmpColor.set(color);
+    const col = getCachedColor(color);
     const c3 = idx * 3;
-    plasmaLayer.colors[c3] = tmpColor.r;
-    plasmaLayer.colors[c3 + 1] = tmpColor.g;
-    plasmaLayer.colors[c3 + 2] = tmpColor.b;
+    plasmaLayer.colors[c3] = col.r;
+    plasmaLayer.colors[c3 + 1] = col.g;
+    plasmaLayer.colors[c3 + 2] = col.b;
     plasmaLayer.colorDirty = true;
   }
 
