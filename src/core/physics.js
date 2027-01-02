@@ -1025,3 +1025,30 @@ export function stepCarPhysics(state, input, track, dt, config = DEFAULT_CAR_CON
 
   return state;
 }
+
+/**
+ * Pure helper computing compact Motorsport G-Force, brake-disc heat, and slip angle
+ * telemetry values for the optional `#telemetry-hud` mini-widget.
+ */
+export function computeTelemetryDisplay(state = {}) {
+  const latG = clamp(Number(state.lateralG) || 0, -2.2, 2.2);
+  const lonG = clamp(Number(state.longitudinalG) || 0, -2.2, 2.2);
+  const normX = clamp(latG / 1.6, -1, 1);
+  const normY = clamp(-lonG / 1.6, -1, 1);
+  const mag = Math.hypot(normX, normY);
+  const radialScale = mag > 1 ? 1 / mag : 1;
+  const dotX = Math.round(normX * radialScale * 20) || 0;
+  const dotY = Math.round(normY * radialScale * 20) || 0;
+  const totalG = Math.min(2.5, Math.hypot(latG, lonG));
+  const brakeHeat = clamp(Number(state.brakeHeat) || 0, 0, 1);
+  const brakePct = Math.round(brakeHeat * 100);
+  const slipDeg = Math.round(Math.min(45, Math.abs(Number(state.slipAngle) || 0) * (180 / Math.PI)));
+  return {
+    dotX,
+    dotY,
+    totalGLabel: `${totalG.toFixed(1)}G`,
+    brakePct,
+    brakeHot: brakeHeat >= 0.55,
+    slipDeg,
+  };
+}

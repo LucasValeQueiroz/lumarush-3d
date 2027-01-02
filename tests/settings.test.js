@@ -48,6 +48,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     autoAccelerate: true,
     mobileSteerMode: 'tilt',
     hapticsEnabled: false,
+    telemetryEnabled: true,
   };
 
   saveSettings(custom, storage);

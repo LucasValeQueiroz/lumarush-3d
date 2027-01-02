@@ -121,6 +121,19 @@
     </div>
     <div id="takedown-banner" class="hidden">💥 TAKEDOWN!</div>
     <div id="sector-delta-toast" class="sector-delta-toast hidden" aria-live="polite"></div>
+    <div id="telemetry-hud" class="telemetry-hud hidden" aria-label="Telemetria Motorsport">
+      <div class="telemetry-g-meter">
+        <div class="telemetry-g-cross-h"></div>
+        <div class="telemetry-g-cross-v"></div>
+        <div id="telemetry-g-dot" class="telemetry-g-dot"></div>
+      </div>
+      <div class="telemetry-stats">
+        <div class="telemetry-row"><span>FORÇA-G</span><strong id="telemetry-g-val">0.0G</strong></div>
+        <div class="telemetry-row"><span>SLIP</span><strong id="telemetry-slip-val">0°</strong></div>
+        <div class="telemetry-brake-label">FREIO</div>
+        <div class="telemetry-brake-track"><div id="telemetry-brake-fill" class="telemetry-brake-fill"></div></div>
+      </div>
+    </div>
     <div id="mobile-rotate-banner" class="mobile-rotate-banner hidden" role="status">
       <span>📱 Gire o celular na horizontal para a melhor visão!</span>
       <button id="btn-rotate-fullscreen" type="button">⛶ Girar</button>
@@ -433,6 +446,14 @@
           <div id="haptics-picker" class="seg-row" style="grid-template-columns:repeat(2,1fr);">
             <button type="button" class="seg-btn active" data-haptics="on">📳 Ligada</button>
             <button type="button" class="seg-btn" data-haptics="off">🔇 Desligada</button>
+          </div>
+        </div>
+
+        <div id="telemetry-row" class="custom-row">
+          <span class="custom-label">📊 Telemetria Motorsport (Força-G / Freio): <strong id="selected-telemetry-label">Oculta</strong></span>
+          <div id="telemetry-picker" class="seg-row" style="grid-template-columns:repeat(2,1fr);">
+            <button type="button" class="seg-btn active" data-telemetry="off">🔇 Oculta</button>
+            <button type="button" class="seg-btn" data-telemetry="on">📊 Ativa</button>
           </div>
         </div>
       </div>

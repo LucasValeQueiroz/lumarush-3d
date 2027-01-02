@@ -7,6 +7,7 @@ import {
   stepCarPhysics,
   triggerLaunchControl,
   computeLaunchGaugeState,
+  computeTelemetryDisplay,
 } from './core/physics.js';
 import { computeAutopilotInput, buildLiveScoreboardRows } from './core/autopilot.js';
 import {
@@ -313,6 +314,11 @@ const sectorDeltaToastEl = document.getElementById('sector-delta-toast');
 const launchControlHudEl = document.getElementById('launch-control-hud');
 const launchControlLabelEl = document.getElementById('launch-control-label');
 const launchControlFillEl = document.getElementById('launch-control-fill');
+const telemetryHudEl = document.getElementById('telemetry-hud');
+const telemetryGDotEl = document.getElementById('telemetry-g-dot');
+const telemetryGValEl = document.getElementById('telemetry-g-val');
+const telemetrySlipValEl = document.getElementById('telemetry-slip-val');
+const telemetryBrakeFillEl = document.getElementById('telemetry-brake-fill');
 let sectorDeltaTimer = 0;
 const tiltSteerController = createTiltSteerController();
 const hapticsController = createHapticsController({ enabled: settings.hapticsEnabled });
@@ -942,6 +948,16 @@ function syncSettingsUI() {
     btn.classList.toggle('active', (btn.dataset.haptics === 'on') === settings.hapticsEnabled);
   });
   hapticsController?.setEnabled(settings.hapticsEnabled);
+  const telemetryLabel = document.getElementById('selected-telemetry-label');
+  if (telemetryLabel) {
+    telemetryLabel.textContent = settings.telemetryEnabled ? 'Ativa' : 'Oculta';
+  }
+  document.querySelectorAll('#telemetry-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', (btn.dataset.telemetry === 'on') === settings.telemetryEnabled);
+  });
+  if (telemetryHudEl && !settings.telemetryEnabled) {
+    telemetryHudEl.classList.add('hidden');
+  }
 }
 
 document.getElementById('lang-picker')?.addEventListener('click', (e) => {
@@ -1041,6 +1057,13 @@ document.getElementById('haptics-picker')?.addEventListener('click', (e) => {
   settings = saveSettings({ ...settings, hapticsEnabled: enabled });
   syncSettingsUI();
   if (enabled) hapticsController.trigger('shift');
+});
+
+document.getElementById('telemetry-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.telemetry) return;
+  settings = saveSettings({ ...settings, telemetryEnabled: btn.dataset.telemetry === 'on' });
+  syncSettingsUI();
 });
 
 btnToggleSound.addEventListener('click', () => {
@@ -2492,6 +2515,28 @@ function renderLoop(now) {
           hudCache.mobileBrakeActive = pedalVis.brakeActive;
           const brakeBtn = document.querySelector('#touch-controls .touch-brake');
           if (brakeBtn) brakeBtn.classList.toggle('brake-active', pedalVis.brakeActive);
+        }
+      }
+
+      if (telemetryHudEl) {
+        const showTelemetry = Boolean(settings.telemetryEnabled && raceActive && !photoModeActive);
+        telemetryHudEl.classList.toggle('hidden', !showTelemetry);
+        if (showTelemetry) {
+          const td = computeTelemetryDisplay(carState);
+          if (telemetryGDotEl) {
+            telemetryGDotEl.style.transform = `translate3d(${td.dotX}px, ${td.dotY}px, 0)`;
+          }
+          if (telemetryGValEl && telemetryGValEl.textContent !== td.totalGLabel) {
+            telemetryGValEl.textContent = td.totalGLabel;
+          }
+          const slipTxt = `${td.slipDeg}°`;
+          if (telemetrySlipValEl && telemetrySlipValEl.textContent !== slipTxt) {
+            telemetrySlipValEl.textContent = slipTxt;
+          }
+          if (telemetryBrakeFillEl) {
+            telemetryBrakeFillEl.style.width = `${td.brakePct}%`;
+            telemetryBrakeFillEl.classList.toggle('is-hot', td.brakeHot);
+          }
         }
       }
 
