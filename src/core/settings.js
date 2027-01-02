@@ -340,6 +340,14 @@ export const FPS_CAP_PRESETS = {
   '120': { id: '120', fps: 120, label: '120 FPS (Máxima Fluidez)' },
 };
 
+export const WHEEL_FINISH_PRESETS = {
+  silver: { id: 'silver', label: 'Prata Diamantada', color: '#e2e8f0', metalness: 0.9, roughness: 0.18 },
+  gold: { id: 'gold', label: 'Ouro Motorsport', color: '#eab308', metalness: 0.88, roughness: 0.22 },
+  graphite: { id: 'graphite', label: 'Grafite Satin', color: '#475569', metalness: 0.82, roughness: 0.30 },
+  bronze: { id: 'bronze', label: 'Bronze GT3', color: '#b45309', metalness: 0.86, roughness: 0.26 },
+  obsidian: { id: 'obsidian', label: 'Preto Brilhante', color: '#18181b', metalness: 0.84, roughness: 0.16 },
+};
+
 export function computeMinFrameIntervalMs(fpsCap = '120') {
   const spec = FPS_CAP_PRESETS[String(fpsCap)] || FPS_CAP_PRESETS['120'];
   return 1000 / spec.fps;
@@ -363,6 +371,7 @@ export const DEFAULT_SETTINGS = {
   hapticsEnabled: true,
   telemetryEnabled: false,
   fpsCap: '120',
+  wheelFinish: 'silver',
 };
 
 export const SETTINGS_STORAGE_KEY = 'lumarush3d_settings_v1';
@@ -409,6 +418,10 @@ export function normalizeSettings(raw = {}) {
       : DEFAULT_SETTINGS.telemetryEnabled;
   const rawFpsCap = raw && raw.fpsCap != null ? String(raw.fpsCap) : '';
   const fpsCap = FPS_CAP_PRESETS[rawFpsCap] ? rawFpsCap : DEFAULT_SETTINGS.fpsCap;
+  const wheelFinish =
+    raw && WHEEL_FINISH_PRESETS[raw.wheelFinish]
+      ? raw.wheelFinish
+      : DEFAULT_SETTINGS.wheelFinish;
 
   return {
     carPreset,
@@ -428,6 +441,7 @@ export function normalizeSettings(raw = {}) {
     hapticsEnabled,
     telemetryEnabled,
     fpsCap,
+    wheelFinish,
   };
 }
 

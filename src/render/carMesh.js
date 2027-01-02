@@ -948,6 +948,18 @@ export function createCarMesh(options = {}) {
   }
 
   let glbLightZones = null;
+  let pendingWheelFinish = null;
+
+  function setWheelFinish(finishSpec) {
+    if (!finishSpec) return;
+    pendingWheelFinish = finishSpec;
+    if (!glbLightZones || !glbLightZones.wheelRims) return;
+    for (const rm of glbLightZones.wheelRims) {
+      rm.color.set(finishSpec.color || '#e2e8f0');
+      if (typeof finishSpec.metalness === 'number') rm.metalness = finishSpec.metalness;
+      if (typeof finishSpec.roughness === 'number') rm.roughness = finishSpec.roughness;
+    }
+  }
   let glbWindshieldMeshes = [];
   let glbSpoilerBladePivot = null;
   let spoilerPitchNow = -0.05;
@@ -1350,6 +1362,9 @@ export function createCarMesh(options = {}) {
         }
         glbContainer.add(group);
         glbLightZones = lightZones;
+        if (pendingWheelFinish) {
+          setWheelFinish(pendingWheelFinish);
+        }
         glbWindshieldMeshes = windshieldMeshes;
         glbSpoilerBladePivot = spoilerBladePivot;
         setCockpitView(cockpitViewActive);
@@ -1612,6 +1627,7 @@ export function createCarMesh(options = {}) {
     root,
     syncFromState,
     setColors,
+    setWheelFinish,
     setHeadlights,
     applyLightState,
     setCockpitView,
