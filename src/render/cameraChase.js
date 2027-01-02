@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { computeCockpitShakeAmplitude, computeChaseDynamicFov } from '../core/renderMath.js';
+import {
+  computeCockpitShakeAmplitude,
+  computeChaseDynamicFov,
+  clampPhotoCameraLens,
+} from '../core/renderMath.js';
 
 /**
  * Elastic Asphalt/Pixar chase camera combining HexGL's speed-offset + look-ahead
@@ -287,7 +291,12 @@ export function createCameraChase(camera) {
   function updatePhotoOrbit(carState, orbit) {
     const yaw = (carState.heading || 0) + (orbit.yaw ?? 0.65);
     const pitch = Math.max(0.06, Math.min(1.18, orbit.pitch ?? 0.28));
-    const dist = Math.max(3.8, Math.min(19.0, orbit.distance ?? 9.8));
+    const lens = clampPhotoCameraLens({
+      fov: orbit.fov ?? 56,
+      rollDeg: orbit.rollDeg ?? 0,
+      distance: orbit.distance ?? 9.8,
+    });
+    const dist = Math.max(3.8, Math.min(19.0, lens.distance));
     const horiz = Math.cos(pitch) * dist;
     const vert = Math.sin(pitch) * dist;
 
@@ -297,8 +306,11 @@ export function createCameraChase(camera) {
       carState.z + Math.cos(yaw) * horiz,
     );
     camera.lookAt(carState.x, carState.y + 1.28, carState.z);
-    if (Math.abs(camera.fov - 56) > 0.2) {
-      camera.fov = 56;
+    if (lens.rollDeg !== 0) {
+      camera.rotateZ((lens.rollDeg * Math.PI) / 180);
+    }
+    if (Math.abs(camera.fov - lens.fov) > 0.15) {
+      camera.fov = lens.fov;
       camera.updateProjectionMatrix();
     }
     initialized = false;

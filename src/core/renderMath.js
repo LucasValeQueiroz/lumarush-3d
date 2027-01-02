@@ -83,3 +83,14 @@ export function computeClusterModeBadge(carState = {}) {
   }
   return { text: 'SPORT+  4.2 BAR', color: '#94a3b8' };
 }
+
+/**
+ * Pure helper clamping Gran Turismo Scapes-style Photo Mode lens parameters.
+ */
+export function clampPhotoCameraLens({ fov = 56, rollDeg = 0, distance = 9.6 } = {}) {
+  return {
+    fov: Math.max(28, Math.min(78, Number(fov) || 56)),
+    rollDeg: Math.max(-22, Math.min(22, Number(rollDeg) || 0)),
+    distance: Math.max(3.8, Math.min(19.0, Number(distance) || 9.6)),
+  };
+}
