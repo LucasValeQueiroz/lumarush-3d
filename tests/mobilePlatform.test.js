@@ -85,14 +85,16 @@ test('resolveEffectiveGraphicsPreset leaves desktop untouched and calibrates mob
   assert.equal(mobileHigh.envMap, true);
   assert.equal(mobileHigh.pbrRoad, true);
   assert.equal(mobileHigh.shadows, true);
-  assert.equal(mobileHigh.shadowMapSize, 1024);
+  assert.equal(mobileHigh.shadowMapSize, 2048);
+  assert.ok(mobileHigh.anisotropy >= 8);
   assert.ok(mobileHigh.pixelRatioCap < GRAPHICS_PRESETS.high.pixelRatioCap);
   assert.ok(mobileHigh.grassCount < GRAPHICS_PRESETS.high.grassCount && mobileHigh.grassCount > 0);
 
   const mobileUltra = resolveEffectiveGraphicsPreset(GRAPHICS_PRESETS.ultra, true);
   assert.equal(mobileUltra.bloom, true);
   assert.equal(mobileUltra.shadowMapSize, 2048);
-  assert.ok(mobileUltra.pixelRatioCap <= 1.6);
+  assert.equal(mobileUltra.anisotropy, 16);
+  assert.ok(mobileUltra.pixelRatioCap <= 1.85);
 });
 
 test('PR 2 engine optimizations: lazy cockpit interior, mobile P2 skip, 30Hz ambient throttle & synced storage key', () => {

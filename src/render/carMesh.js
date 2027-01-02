@@ -144,7 +144,7 @@ export function createCarMesh(options = {}) {
     roughness: 0.24,
   });
 
-  const glassMat = isRival
+  const glassMat = !usePhysicalClearcoat
     ? new THREE.MeshStandardMaterial({
         color: '#0c1320',
         roughness: 0.08,
@@ -202,8 +202,8 @@ export function createCarMesh(options = {}) {
 
   // 2. Curved wrap-around Pixar Windshield with live animated expressive eyes
   const eyesCanvas = document.createElement('canvas');
-  eyesCanvas.width = isRival ? 256 : 512;
-  eyesCanvas.height = isRival ? 96 : 192;
+  eyesCanvas.width = usePhysicalClearcoat ? 512 : 256;
+  eyesCanvas.height = usePhysicalClearcoat ? 192 : 96;
   let currentBodyHex = primaryColor;
   const computeLidPalette = (hex) => {
     const base = new THREE.Color(hex);
@@ -223,7 +223,7 @@ export function createCarMesh(options = {}) {
   eyesTex.colorSpace = THREE.SRGBColorSpace;
   eyesTex.anisotropy = isMobile ? 4 : 8;
 
-  const windshieldMat = isRival
+  const windshieldMat = !usePhysicalClearcoat
     ? new THREE.MeshStandardMaterial({
         map: eyesTex,
         roughness: 0.14,

@@ -25,9 +25,9 @@ test('carMesh.js batches procedural body & wheel sub-meshes and removes MeshPhys
   const src = readRel('src/render/carMesh.js');
   assert.match(src, /batchStaticGroupByMaterial\(spinGroup\)/);
   assert.match(src, /batchStaticGroupByMaterial\(proceduralBodyGroup\)/);
-  // Windshield, headlight glass & crest should guard MeshPhysicalMaterial with isRival
-  const physicalGuards = src.match(/isRival\s*\?\s*new THREE\.MeshStandardMaterial/g) || [];
-  assert.ok(physicalGuards.length >= 5, `Expected >=5 isRival guards for rival materials, found ${physicalGuards.length}`);
+  // Paint, glass, windshield, headlight glass & crest guard MeshPhysicalMaterial for Low/Medium mobile rivals
+  const physicalGuards = src.match(/(?:isRival|!usePhysicalClearcoat)\s*\?\s*new THREE\.MeshStandardMaterial/g) || [];
+  assert.ok(physicalGuards.length >= 5, `Expected >=5 rival shader tier guards, found ${physicalGuards.length}`);
 });
 
 test('worldArt.js, valleyLandmarks.js, and trackMesh.js batch static scenery and freeze static transforms', () => {
