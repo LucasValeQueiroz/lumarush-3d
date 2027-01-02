@@ -25,6 +25,17 @@ export function computeWindshieldDropStreak({ speedRatio = 0, isCockpit = false,
 }
 
 /**
+ * Pure synchronized wiper sweep angular rate (rad/s) shared between the 3D cockpit
+ * wiper blades (`cockpitInterior.js`) and the 2D raindrop clear arc (`windshieldRain.js`).
+ */
+export function computeWiperSweepRate({ rainIntensity = 0, speedRatio = 0 } = {}) {
+  const r = clamp(Number(rainIntensity) || 0, 0, 1);
+  if (r <= 0.05) return 0;
+  const s = clamp(Number(speedRatio) || 0, 0, 1.25);
+  return Number((2.6 + r * 2.2 + s * 1.4).toFixed(2));
+}
+
+/**
  * Creates the lightweight 2D canvas renderer for 1st-person windshield raindrop streaks.
  */
 export function createWindshieldRainOverlay(canvasEl) {
@@ -62,8 +73,9 @@ export function createWindshieldRainOverlay(canvasEl) {
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
 
-    // Sync subtle wiper sweep clear arc across bottom-center windshield
-    wiperPhase = (wiperPhase + dt * 3.8) % (Math.PI * 2);
+    // Sync subtle wiper sweep clear arc across bottom-center windshield with 3D cockpit wipers!
+    const sweepRate = computeWiperSweepRate({ rainIntensity, speedRatio });
+    wiperPhase = (wiperPhase + dt * sweepRate) % (Math.PI * 2);
     const wiperX = 0.5 + Math.sin(wiperPhase) * 0.36;
 
     ctx.lineCap = 'round';
