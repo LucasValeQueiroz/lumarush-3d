@@ -1966,6 +1966,14 @@ body.platform-mobile #touch-controls .touch-right {
   margin-right: env(safe-area-inset-right, 0px);
   margin-bottom: env(safe-area-inset-bottom, 0px);
 }
+#touch-controls .touch-left {
+  transform: scale(var(--touch-scale, 1));
+  transform-origin: bottom left;
+}
+#touch-controls .touch-right {
+  transform: scale(var(--touch-scale, 1));
+  transform-origin: bottom right;
+}
 
 /* Tactile Mobile Pedal Active States & Drift/Nitro Tier Glow */
 .touch-btn:active {

@@ -354,6 +354,12 @@ export const TOUCH_OPACITY_PRESETS = {
   high: { id: 'high', label: 'Nítido (100%)', opacity: 1.0 },
 };
 
+export const TOUCH_SCALE_PRESETS = {
+  compact: { id: 'compact', label: 'Pequeno (85%)', scale: 0.85 },
+  medium: { id: 'medium', label: 'Médio (100%)', scale: 1.0 },
+  large: { id: 'large', label: 'Grande (115%)', scale: 1.15 },
+};
+
 export const AUDIO_VOLUME_PRESETS = {
   quiet: { id: 'quiet', label: 'Suave (25%)', gain: 0.22 },
   normal: { id: 'normal', label: 'Normal (50%)', gain: 0.48 },
@@ -386,6 +392,7 @@ export const DEFAULT_SETTINGS = {
   fpsCap: '120',
   wheelFinish: 'silver',
   touchOpacity: 'medium',
+  touchScale: 'medium',
   audioVolume: 'normal',
   speedUnit: 'kmh',
 };
@@ -442,6 +449,10 @@ export function normalizeSettings(raw = {}) {
     raw && TOUCH_OPACITY_PRESETS[raw.touchOpacity]
       ? raw.touchOpacity
       : DEFAULT_SETTINGS.touchOpacity;
+  const touchScale =
+    raw && TOUCH_SCALE_PRESETS[raw.touchScale]
+      ? raw.touchScale
+      : DEFAULT_SETTINGS.touchScale;
   const audioVolume =
     raw && AUDIO_VOLUME_PRESETS[raw.audioVolume]
       ? raw.audioVolume
@@ -468,6 +479,7 @@ export function normalizeSettings(raw = {}) {
     fpsCap,
     wheelFinish,
     touchOpacity,
+    touchScale,
     audioVolume,
     speedUnit,
   };
