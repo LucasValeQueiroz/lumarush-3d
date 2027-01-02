@@ -1987,3 +1987,38 @@ body.platform-mobile #touch-controls .touch-right {
   box-shadow: 0 0 16px rgba(239, 68, 68, 0.72) !important;
 }
 
+/* Non-blocking Mobile Portrait -> Landscape gentle suggestion pill */
+.mobile-rotate-banner {
+  position: fixed;
+  top: max(54px, calc(env(safe-area-inset-top, 0px) + 48px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+.mobile-rotate-banner button {
+  border: none;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  background: #0ea5e9;
+  color: #ffffff;
+}
+.mobile-rotate-banner #btn-rotate-dismiss {
+  background: rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+}
+
