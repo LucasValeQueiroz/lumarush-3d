@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { instantiateGt911Model } from './gt911ModelLoader.js';
 import { batchStaticGroupByMaterial, batchStaticGroupToVertexColor, optimizeSceneryForMobile } from './staticBatcher.js';
 import { createCockpitInterior } from './cockpitInterior.js';
+import { computeBrakeRotorThermalGlow } from '../core/physics.js';
 import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAnimator.js';
 
 /**
@@ -1503,6 +1504,18 @@ export function createCarMesh(options = {}) {
     }
     for (const bg of brakeGlowMeshes) {
       bg.visible = showGlow;
+    }
+    if (glbLightZones && glbLightZones.brakeRotors && glbLightZones.brakeRotors.length > 0) {
+      const thermal = computeBrakeRotorThermalGlow(showGlow ? heat : 0);
+      for (const bm of glbLightZones.brakeRotors) {
+        if (thermal.active) {
+          bm.emissive.setRGB(thermal.r, thermal.g, thermal.b);
+          bm.emissiveIntensity = thermal.intensity;
+        } else if (bm.emissiveIntensity !== 0) {
+          bm.emissive.setRGB(0, 0, 0);
+          bm.emissiveIntensity = 0;
+        }
+      }
     }
 
     // Procedural fallback reverse LEDs & center high-mount 3rd brake bar

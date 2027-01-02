@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { computeBrakeRotorThermalGlow } from '../src/core/physics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -39,4 +40,21 @@ test('gt911ModelLoader extracts true rear-facing exterior side-mirror glass tria
   assert.match(code, /luma701-live-side-mirrors/);
   assert.match(code, /nrm\.z\s*>\s*-0\.50/, 'must filter strictly rear-facing side mirror glass normals');
   assert.doesNotMatch(code, /material\.001[\s\S]{0,160}sideMirrorMeshes\.push/, 'wheel Material.001 must not be bound as side mirror glass');
+});
+
+test('GLB carbon-ceramic brake rotors glow incandescent cherry-orange proportional to brakeHeat', () => {
+  const loaderCode = fs.readFileSync(path.join(ROOT, 'src/render/gt911ModelLoader.js'), 'utf8');
+  const carCode = fs.readFileSync(path.join(ROOT, 'src/render/carMesh.js'), 'utf8');
+  assert.match(loaderCode, /lightZones\.brakeRotors\.push\(clonedMat\)/);
+  assert.match(carCode, /computeBrakeRotorThermalGlow/);
+
+  const cold = computeBrakeRotorThermalGlow(0.02);
+  assert.equal(cold.active, false);
+  assert.equal(cold.intensity, 0);
+
+  const warm = computeBrakeRotorThermalGlow(0.45);
+  const glowing = computeBrakeRotorThermalGlow(0.95);
+  assert.equal(warm.active, true);
+  assert.ok(glowing.intensity > warm.intensity && glowing.intensity > 2.5);
+  assert.ok(glowing.r === 1.0 && glowing.g > warm.g);
 });

@@ -509,6 +509,7 @@ export async function instantiateGt911Model({
     rearLeftTurn: [],
     rearRightTurn: [],
     rearReverse: [],
+    brakeRotors: [],
   };
   const accentMaterials = [];
   const meshesToSplit = [];
@@ -613,11 +614,14 @@ export async function instantiateGt911Model({
         clonedMat.metalness = 0.2;
         clonedMat.envMapIntensity = 2.0;
       } else if (matName.includes('material.001')) {
-        // Metallic brake rotor / wheel hardware finish (not exterior side mirror glass)
+        // Metallic carbon-ceramic brake rotor inside all 4 GLB wheels (heats up incandescent orange on braking!)
         clonedMat.color = new THREE.Color('#cbd5e1');
         clonedMat.metalness = 0.85;
         clonedMat.roughness = 0.24;
         clonedMat.envMapIntensity = 1.8;
+        clonedMat.emissive = new THREE.Color('#000000');
+        clonedMat.emissiveIntensity = 0;
+        lightZones.brakeRotors.push(clonedMat);
       } else if (matName.includes('silver') || matName.includes('tex_shiny') || matName.includes('chrome') || matName.includes('metal') || matName.includes('logo') || matName.includes('badge')) {
         stripRearCenterLettering(obj, group);
         clonedMat.metalness = 0.85;

@@ -1052,3 +1052,22 @@ export function computeTelemetryDisplay(state = {}) {
     slipDeg,
   };
 }
+
+/**
+ * Pure helper computing physical carbon-ceramic brake rotor thermal emissive RGB & intensity
+ * (dark steel -> cherry red -> bright orange-amber under heavy braking).
+ */
+export function computeBrakeRotorThermalGlow(brakeHeat = 0) {
+  const h = clamp(Number(brakeHeat) || 0, 0, 1);
+  if (h <= 0.08) {
+    return { active: false, r: 0, g: 0, b: 0, intensity: 0 };
+  }
+  const t = clamp((h - 0.08) / 0.92, 0, 1);
+  return {
+    active: true,
+    r: 1.0,
+    g: Number((0.12 + t * 0.42).toFixed(3)),
+    b: Number((0.02 + t * t * 0.08).toFixed(3)),
+    intensity: Number((t * t * 3.4 + t * 0.45).toFixed(3)),
+  };
+}
