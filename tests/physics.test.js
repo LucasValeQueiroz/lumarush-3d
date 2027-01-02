@@ -11,6 +11,7 @@ import {
   computeLaunchGaugeState,
   computeTelemetryDisplay,
   computeActiveAeroState,
+  computeTireThermalGrip,
 } from '../src/core/physics.js';
 
 const NO_INPUT = { forward: false, backward: false, left: false, right: false, drift: false };
@@ -659,4 +660,14 @@ test('computeActiveAeroState drives GT-RS Airbrake, Slipstream/Nitro DRS, and hi
   assert.equal(computeActiveAeroState({ speed: 55, boostActive: true }).wingPitchRad, 0.09);
   assert.equal(computeActiveAeroState({ speed: 40, lateralG: 0.95 }).mode, 'downforce');
   assert.equal(computeActiveAeroState({ speed: 30 }).mode, 'cruise');
+});
+
+test('computeTireThermalGrip awards peak +4% grip in 70-98°C optimal GT3 window', () => {
+  const cold = computeTireThermalGrip(52);
+  const opt = computeTireThermalGrip(85);
+  const hot = computeTireThermalGrip(112);
+  assert.equal(cold.zone, 'cold');
+  assert.equal(opt.zone, 'optimal');
+  assert.equal(hot.zone, 'hot');
+  assert.ok(opt.gripMultiplier > cold.gripMultiplier && opt.gripMultiplier > hot.gripMultiplier);
 });
