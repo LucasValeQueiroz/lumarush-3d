@@ -284,3 +284,20 @@ export async function toggleFullscreenLandscape(
   }
   return true;
 }
+
+/**
+ * Pure helper computing tactile visual feedback classes for mobile touch pedals
+ * (glowing gold/cyan Drift/Nitro readiness + brake active highlight).
+ */
+export function computeMobilePedalVisualState({
+  drifting = false,
+  driftLevel = 0,
+  boostActive = false,
+  braking = false,
+} = {}) {
+  const driftTier = boostActive ? 'boost' : drifting && driftLevel >= 2 ? 'super' : drifting && driftLevel >= 1 ? 'gold' : 'idle';
+  return {
+    driftTier,
+    brakeActive: Boolean(braking),
+  };
+}
