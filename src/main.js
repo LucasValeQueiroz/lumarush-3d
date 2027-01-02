@@ -1132,6 +1132,20 @@ document.getElementById('fps-cap-picker')?.addEventListener('click', (e) => {
   syncSettingsUI();
 });
 
+document.getElementById('settings-tabs-bar')?.addEventListener('click', (e) => {
+  const tabBtn = e.target.closest('.settings-tab-btn');
+  if (!tabBtn || !tabBtn.dataset.tab) return;
+  const activeTab = tabBtn.dataset.tab;
+  document.querySelectorAll('#settings-tabs-bar .settings-tab-btn').forEach((b) => {
+    const isSel = b.dataset.tab === activeTab;
+    b.classList.toggle('active', isSel);
+    b.setAttribute('aria-selected', isSel ? 'true' : 'false');
+  });
+  document.querySelectorAll('.custom-panel .custom-row[data-settings-tab]').forEach((row) => {
+    row.classList.toggle('tab-hidden', row.dataset.settingsTab !== activeTab);
+  });
+});
+
 btnToggleSound.addEventListener('click', () => {
   audio.unlock();
   settings = saveSettings({ ...settings, soundEnabled: !settings.soundEnabled });
