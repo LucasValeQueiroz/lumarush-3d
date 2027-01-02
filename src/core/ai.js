@@ -650,3 +650,39 @@ export function computeSlipstreamVisualState(slipstream = 0, targetName = '') {
     vignetteOpacity: Number((s * 0.72).toFixed(2)),
   };
 }
+
+/**
+ * Pure zero-allocation GT7/ACC-style Blind-Spot Lateral Proximity detector.
+ * Returns `left` and `right` alert levels: `0` (clear), `1` (amber close), `2` (red wheel-to-wheel).
+ */
+export function computeRivalProximityArrows(playerState, rivals) {
+  if (!playerState || !Array.isArray(rivals) || rivals.length === 0) {
+    return { left: 0, right: 0 };
+  }
+  const fx = Math.sin(playerState.heading || 0);
+  const fz = Math.cos(playerState.heading || 0);
+  // Right vector in Three.js (+Z forward, +X left -> right is (-fz, fx))
+  const rx = -fz;
+  const rz = fx;
+
+  let left = 0;
+  let right = 0;
+  for (let i = 0; i < rivals.length; i++) {
+    const r = rivals[i];
+    if (!r || r.wrecked) continue;
+    const dx = r.x - playerState.x;
+    const dz = r.z - playerState.z;
+    const fwd = dx * fx + dz * fz;
+    if (fwd < -8.5 || fwd > 5.5) continue;
+    const lat = dx * rx + dz * rz;
+    const absLat = Math.abs(lat);
+    if (absLat < 0.8 || absLat > 6.5) continue;
+    const lvl = absLat <= 3.8 && Math.abs(fwd) <= 5.2 ? 2 : 1;
+    if (lat > 0) {
+      if (lvl > right) right = lvl;
+    } else {
+      if (lvl > left) left = lvl;
+    }
+  }
+  return { left, right };
+}
