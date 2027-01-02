@@ -33,6 +33,7 @@ import {
   MOBILE_STEER_MODES,
   FPS_CAP_PRESETS,
   WHEEL_FINISH_PRESETS,
+  TOUCH_OPACITY_PRESETS,
   computeMinFrameIntervalMs,
   WEATHER_PRESETS,
   SETTINGS_STORAGE_KEY,
@@ -1006,6 +1007,15 @@ function syncSettingsUI() {
   document.querySelectorAll('#fps-cap-picker .seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.fpsCap === settings.fpsCap);
   });
+  const touchOpSpec = TOUCH_OPACITY_PRESETS[settings.touchOpacity] || TOUCH_OPACITY_PRESETS.medium;
+  const touchOpLabel = document.getElementById('selected-touch-opacity-label');
+  if (touchOpLabel) touchOpLabel.textContent = touchOpSpec.label;
+  document.querySelectorAll('#touch-opacity-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.touchOpacity === settings.touchOpacity);
+  });
+  if (touchControlsEl) {
+    touchControlsEl.style.opacity = String(touchOpSpec.opacity);
+  }
 }
 
 document.getElementById('lang-picker')?.addEventListener('click', (e) => {
@@ -1148,6 +1158,13 @@ document.getElementById('wheel-finish-picker')?.addEventListener('click', (e) =>
   const btn = e.target.closest('.swatch');
   if (!btn || !btn.dataset.wheel) return;
   settings = saveSettings({ ...settings, wheelFinish: btn.dataset.wheel });
+  syncSettingsUI();
+});
+
+document.getElementById('touch-opacity-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.touchOpacity) return;
+  settings = saveSettings({ ...settings, touchOpacity: btn.dataset.touchOpacity });
   syncSettingsUI();
 });
 

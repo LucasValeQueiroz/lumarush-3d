@@ -348,6 +348,12 @@ export const WHEEL_FINISH_PRESETS = {
   obsidian: { id: 'obsidian', label: 'Preto Brilhante', color: '#18181b', metalness: 0.84, roughness: 0.16 },
 };
 
+export const TOUCH_OPACITY_PRESETS = {
+  low: { id: 'low', label: 'Discreto (55%)', opacity: 0.55 },
+  medium: { id: 'medium', label: 'Equilibrado (80%)', opacity: 0.80 },
+  high: { id: 'high', label: 'Nítido (100%)', opacity: 1.0 },
+};
+
 export function computeMinFrameIntervalMs(fpsCap = '120') {
   const spec = FPS_CAP_PRESETS[String(fpsCap)] || FPS_CAP_PRESETS['120'];
   return 1000 / spec.fps;
@@ -372,6 +378,7 @@ export const DEFAULT_SETTINGS = {
   telemetryEnabled: false,
   fpsCap: '120',
   wheelFinish: 'silver',
+  touchOpacity: 'medium',
 };
 
 export const SETTINGS_STORAGE_KEY = 'lumarush3d_settings_v1';
@@ -422,6 +429,10 @@ export function normalizeSettings(raw = {}) {
     raw && WHEEL_FINISH_PRESETS[raw.wheelFinish]
       ? raw.wheelFinish
       : DEFAULT_SETTINGS.wheelFinish;
+  const touchOpacity =
+    raw && TOUCH_OPACITY_PRESETS[raw.touchOpacity]
+      ? raw.touchOpacity
+      : DEFAULT_SETTINGS.touchOpacity;
 
   return {
     carPreset,
@@ -442,6 +453,7 @@ export function normalizeSettings(raw = {}) {
     telemetryEnabled,
     fpsCap,
     wheelFinish,
+    touchOpacity,
   };
 }
 
