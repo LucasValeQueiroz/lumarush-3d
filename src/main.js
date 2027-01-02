@@ -3007,13 +3007,14 @@ function renderLoop(now) {
     if (minimapAccum >= 0.033) {
       minimapAccum = 0;
       const carColor = CAR_PRESETS[settings.carPreset]?.primaryColor || '#38bdf8';
+      const ghostMapPose = ghostCar?.root?.visible ? ghostCar.root.position : null;
       if (split) {
         minimapBotsBuf.length = 0;
         for (let i = 0; i < bots.length; i++) minimapBotsBuf.push(bots[i]);
         minimapBotsBuf.push({ x: carStateP2.x, z: carStateP2.z, primaryColor: '#ff5c77' });
-        minimap.draw(carState, minimapBotsBuf, carColor);
+        minimap.draw(carState, minimapBotsBuf, carColor, null);
       } else {
-        minimap.draw(carState, bots, carColor);
+        minimap.draw(carState, bots, carColor, ghostMapPose);
       }
     }
   }
