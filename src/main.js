@@ -36,6 +36,7 @@ import {
   FPS_CAP_PRESETS,
   WHEEL_FINISH_PRESETS,
   TOUCH_OPACITY_PRESETS,
+  TOUCH_SCALE_PRESETS,
   AUDIO_VOLUME_PRESETS,
   computeMinFrameIntervalMs,
   WEATHER_PRESETS,
@@ -1040,6 +1041,15 @@ function syncSettingsUI() {
   if (touchControlsEl) {
     touchControlsEl.style.opacity = String(touchOpSpec.opacity);
   }
+  const touchScaleSpec = TOUCH_SCALE_PRESETS[settings.touchScale] || TOUCH_SCALE_PRESETS.medium;
+  const touchScaleLabel = document.getElementById('selected-touch-scale-label');
+  if (touchScaleLabel) touchScaleLabel.textContent = touchScaleSpec.label;
+  document.querySelectorAll('#touch-scale-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.touchScale === settings.touchScale);
+  });
+  if (touchControlsEl) {
+    touchControlsEl.style.setProperty('--touch-scale', String(touchScaleSpec.scale));
+  }
 }
 
 document.getElementById('lang-picker')?.addEventListener('click', (e) => {
@@ -1189,6 +1199,13 @@ document.getElementById('touch-opacity-picker')?.addEventListener('click', (e) =
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.touchOpacity) return;
   settings = saveSettings({ ...settings, touchOpacity: btn.dataset.touchOpacity });
+  syncSettingsUI();
+});
+
+document.getElementById('touch-scale-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.touchScale) return;
+  settings = saveSettings({ ...settings, touchScale: btn.dataset.touchScale });
   syncSettingsUI();
 });
 

@@ -10,6 +10,7 @@ import {
   FPS_CAP_PRESETS,
   WHEEL_FINISH_PRESETS,
   TOUCH_OPACITY_PRESETS,
+  TOUCH_SCALE_PRESETS,
   AUDIO_VOLUME_PRESETS,
   computeMinFrameIntervalMs,
   WEATHER_PRESETS,
@@ -59,6 +60,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     fpsCap: '60',
     wheelFinish: 'gold',
     touchOpacity: 'low',
+    touchScale: 'large',
     audioVolume: 'cinema',
     speedUnit: 'mph',
   };
@@ -129,6 +131,9 @@ test('FPS_CAP_PRESETS and computeMinFrameIntervalMs scale battery-saver 30 -> 60
   assert.ok(TOUCH_OPACITY_PRESETS.low.opacity < TOUCH_OPACITY_PRESETS.high.opacity);
   assert.equal(normalizeSettings({ touchOpacity: 'high' }).touchOpacity, 'high');
   assert.equal(normalizeSettings({ touchOpacity: 'bogus' }).touchOpacity, 'medium');
+  assert.ok(TOUCH_SCALE_PRESETS.compact.scale < TOUCH_SCALE_PRESETS.large.scale);
+  assert.equal(normalizeSettings({ touchScale: 'compact' }).touchScale, 'compact');
+  assert.equal(normalizeSettings({ touchScale: 'huge' }).touchScale, 'medium');
   assert.ok(AUDIO_VOLUME_PRESETS.quiet.gain < AUDIO_VOLUME_PRESETS.cinema.gain);
   assert.equal(normalizeSettings({ audioVolume: 'loud' }).audioVolume, 'loud');
   assert.equal(normalizeSettings({ audioVolume: 'invalid' }).audioVolume, 'normal');
