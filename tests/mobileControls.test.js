@@ -145,3 +145,13 @@ test('createTiltSteerController calibrates neutral center angle and switches sen
   assert.equal(normalizeSettings({ tiltSensitivity: 'high' }).tiltSensitivity, 'high');
   assert.equal(normalizeSettings({ tiltSensitivity: 'bogus' }).tiltSensitivity, 'medium');
 });
+
+test('index.html organizes settings drawer into 4 touch-friendly tabs (garage, track, graphics, mobile)', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="settings-tabs-bar"/);
+  for (const tab of ['garage', 'track', 'graphics', 'mobile']) {
+    assert.match(html, new RegExp(`data-tab="${tab}"`));
+    assert.match(html, new RegExp(`data-settings-tab="${tab}"`));
+  }
+});
