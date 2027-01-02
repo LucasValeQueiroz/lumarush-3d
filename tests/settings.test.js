@@ -6,6 +6,9 @@ import {
   RESOLUTION_PRESETS,
   RENDER_DISTANCE_PRESETS,
   DIFFICULTY_PRESETS,
+  MOBILE_STEER_MODES,
+  FPS_CAP_PRESETS,
+  computeMinFrameIntervalMs,
   WEATHER_PRESETS,
   DEFAULT_SETTINGS,
   normalizeSettings,
@@ -50,6 +53,7 @@ test('saveSettings and loadSettings round-trip valid customization choices', () 
     tiltSensitivity: 'high',
     hapticsEnabled: false,
     telemetryEnabled: true,
+    fpsCap: '60',
   };
 
   saveSettings(custom, storage);
@@ -102,4 +106,14 @@ test('graphics presets scale monotonically from potato ("Tá Liso") up to ultra 
   assert.ok(GRAPHICS_PRESETS.ultra.envMapIntensity >= 1.2);
   assert.ok(GRAPHICS_PRESETS.ultra.drawDistance >= 1200);
   assert.ok(GRAPHICS_PRESETS.ultra.grassCount >= 30000);
+});
+
+test('FPS_CAP_PRESETS and computeMinFrameIntervalMs scale battery-saver 30 -> 60 -> 120 FPS cleanly', () => {
+  assert.ok(FPS_CAP_PRESETS['30'] && FPS_CAP_PRESETS['60'] && FPS_CAP_PRESETS['120']);
+  assert.ok(Math.abs(computeMinFrameIntervalMs('30') - 1000 / 30) < 0.01);
+  assert.ok(Math.abs(computeMinFrameIntervalMs('60') - 1000 / 60) < 0.01);
+  assert.ok(Math.abs(computeMinFrameIntervalMs('120') - 1000 / 120) < 0.01);
+  assert.ok(Math.abs(computeMinFrameIntervalMs('invalid') - 1000 / 120) < 0.01);
+  assert.equal(normalizeSettings({ fpsCap: 30 }).fpsCap, '30');
+  assert.equal(normalizeSettings({ fpsCap: '999' }).fpsCap, '120');
 });

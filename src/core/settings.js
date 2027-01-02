@@ -334,6 +334,17 @@ export const MOBILE_STEER_MODES = {
   wheel: { id: 'wheel', label: 'Volante Virtual' },
 };
 
+export const FPS_CAP_PRESETS = {
+  '30': { id: '30', fps: 30, label: '30 FPS (Economia de Bateria)' },
+  '60': { id: '60', fps: 60, label: '60 FPS (Equilibrado)' },
+  '120': { id: '120', fps: 120, label: '120 FPS (Máxima Fluidez)' },
+};
+
+export function computeMinFrameIntervalMs(fpsCap = '120') {
+  const spec = FPS_CAP_PRESETS[String(fpsCap)] || FPS_CAP_PRESETS['120'];
+  return 1000 / spec.fps;
+}
+
 export const DEFAULT_SETTINGS = {
   carPreset: 'titanium',
   graphics: 'medium',
@@ -351,6 +362,7 @@ export const DEFAULT_SETTINGS = {
   tiltSensitivity: 'medium',
   hapticsEnabled: true,
   telemetryEnabled: false,
+  fpsCap: '120',
 };
 
 export const SETTINGS_STORAGE_KEY = 'lumarush3d_settings_v1';
@@ -395,6 +407,8 @@ export function normalizeSettings(raw = {}) {
     raw && typeof raw.telemetryEnabled === 'boolean'
       ? raw.telemetryEnabled
       : DEFAULT_SETTINGS.telemetryEnabled;
+  const rawFpsCap = raw && raw.fpsCap != null ? String(raw.fpsCap) : '';
+  const fpsCap = FPS_CAP_PRESETS[rawFpsCap] ? rawFpsCap : DEFAULT_SETTINGS.fpsCap;
 
   return {
     carPreset,
@@ -413,6 +427,7 @@ export function normalizeSettings(raw = {}) {
     tiltSensitivity,
     hapticsEnabled,
     telemetryEnabled,
+    fpsCap,
   };
 }
 

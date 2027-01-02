@@ -468,6 +468,15 @@
             <button type="button" class="seg-btn" data-telemetry="on">📊 Ativa</button>
           </div>
         </div>
+
+        <div id="fps-cap-row" class="custom-row">
+          <span class="custom-label">⚡ Limite de FPS / Bateria: <strong id="selected-fps-cap-label">120 FPS (Máxima Fluidez)</strong></span>
+          <div id="fps-cap-picker" class="seg-row" style="grid-template-columns:repeat(3,1fr);">
+            <button type="button" class="seg-btn" data-fps-cap="30">🔋 30 FPS</button>
+            <button type="button" class="seg-btn" data-fps-cap="60">⚖️ 60 FPS</button>
+            <button type="button" class="seg-btn active" data-fps-cap="120">⚡ 120 FPS</button>
+          </div>
+        </div>
       </div>
 
       <button id="btn-start" class="btn-primary" type="button">🏁 LARGAR AGORA!</button>

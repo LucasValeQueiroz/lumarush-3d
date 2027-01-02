@@ -29,6 +29,8 @@ import {
   RESOLUTION_PRESETS,
   RENDER_DISTANCE_PRESETS,
   MOBILE_STEER_MODES,
+  FPS_CAP_PRESETS,
+  computeMinFrameIntervalMs,
   WEATHER_PRESETS,
   SETTINGS_STORAGE_KEY,
   loadSettings,
@@ -329,6 +331,7 @@ let prevSlipstreamLocked = false;
 let sectorDeltaTimer = 0;
 const tiltSteerController = createTiltSteerController({ sensitivity: settings.tiltSensitivity });
 const btnCalibrateTiltEl = document.getElementById('btn-calibrate-tilt');
+let minFrameIntervalMs = computeMinFrameIntervalMs(settings.fpsCap);
 const hapticsController = createHapticsController({ enabled: settings.hapticsEnabled });
 const virtualWheelController = createVirtualWheelController({
   wheelEl: document.getElementById('touch-wheel-pad'),
@@ -983,6 +986,14 @@ function syncSettingsUI() {
   if (telemetryHudEl && !settings.telemetryEnabled) {
     telemetryHudEl.classList.add('hidden');
   }
+  minFrameIntervalMs = computeMinFrameIntervalMs(settings.fpsCap);
+  const fpsCapLabel = document.getElementById('selected-fps-cap-label');
+  if (fpsCapLabel) {
+    fpsCapLabel.textContent = FPS_CAP_PRESETS[settings.fpsCap]?.label || FPS_CAP_PRESETS['120'].label;
+  }
+  document.querySelectorAll('#fps-cap-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.fpsCap === settings.fpsCap);
+  });
 }
 
 document.getElementById('lang-picker')?.addEventListener('click', (e) => {
@@ -1111,6 +1122,13 @@ document.getElementById('telemetry-picker')?.addEventListener('click', (e) => {
   const btn = e.target.closest('.seg-btn');
   if (!btn || !btn.dataset.telemetry) return;
   settings = saveSettings({ ...settings, telemetryEnabled: btn.dataset.telemetry === 'on' });
+  syncSettingsUI();
+});
+
+document.getElementById('fps-cap-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.fpsCap) return;
+  settings = saveSettings({ ...settings, fpsCap: btn.dataset.fpsCap });
   syncSettingsUI();
 });
 
@@ -1845,7 +1863,7 @@ const hudCache = {
 
 function renderLoop(now) {
   const rawFrameMs = now - lastTimestamp;
-  if (rawFrameMs < MIN_FRAME_INTERVAL_MS - 0.35) {
+  if (rawFrameMs < minFrameIntervalMs - 0.35) {
     requestAnimationFrame(renderLoop);
     return;
   }
