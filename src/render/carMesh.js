@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { instantiateGt911Model } from './gt911ModelLoader.js';
 import { batchStaticGroupByMaterial, batchStaticGroupToVertexColor, optimizeSceneryForMobile } from './staticBatcher.js';
 import { createCockpitInterior } from './cockpitInterior.js';
-import { computeBrakeRotorThermalGlow } from '../core/physics.js';
+import { computeBrakeRotorThermalGlow, computeActiveAeroState } from '../core/physics.js';
 import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAnimator.js';
 
 /**
@@ -1453,16 +1453,10 @@ export function createCarMesh(options = {}) {
       w.rotation.x = carState.wheelSpin;
     }
 
-    // Active Aero Luma701 GT-RS Spoiler: pitches up as Active Airbrake on braking, flattens in Nitro DRS!
+    // Active Aero Luma701 GT-RS Spoiler: Airbrake on braking, DRS on Nitro/Slipstream, Downforce in fast corners!
     if (glbSpoilerBladePivot) {
-      const targetWingPitch = carState.hardBraking
-        ? -0.36
-        : carState.braking
-          ? -0.24
-          : carState.boostActive
-            ? 0.06
-            : -0.05;
-      spoilerPitchNow += (targetWingPitch - spoilerPitchNow) * 0.18;
+      const aero = computeActiveAeroState(carState);
+      spoilerPitchNow += (aero.wingPitchRad - spoilerPitchNow) * 0.18;
       glbSpoilerBladePivot.rotation.x = spoilerPitchNow;
     }
 

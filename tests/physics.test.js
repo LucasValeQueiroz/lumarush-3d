@@ -10,6 +10,7 @@ import {
   triggerLaunchControl,
   computeLaunchGaugeState,
   computeTelemetryDisplay,
+  computeActiveAeroState,
 } from '../src/core/physics.js';
 
 const NO_INPUT = { forward: false, backward: false, left: false, right: false, drift: false };
@@ -649,4 +650,13 @@ test('computeTelemetryDisplay clamps G-ball inside circle and flags hot brake di
   assert.equal(cornerBrake.brakePct, 78);
   assert.equal(cornerBrake.brakeHot, true);
   assert.equal(cornerBrake.slipDeg, 20);
+});
+
+test('computeActiveAeroState drives GT-RS Airbrake, Slipstream/Nitro DRS, and high-G corner Downforce', () => {
+  assert.equal(computeActiveAeroState({ speed: 45, hardBraking: true }).mode, 'airbrake');
+  assert.equal(computeActiveAeroState({ speed: 45, hardBraking: true }).wingPitchRad, -0.42);
+  assert.equal(computeActiveAeroState({ speed: 55, slipstream: 0.5 }).mode, 'drs');
+  assert.equal(computeActiveAeroState({ speed: 55, boostActive: true }).wingPitchRad, 0.09);
+  assert.equal(computeActiveAeroState({ speed: 40, lateralG: 0.95 }).mode, 'downforce');
+  assert.equal(computeActiveAeroState({ speed: 30 }).mode, 'cruise');
 });

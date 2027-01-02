@@ -8,6 +8,7 @@ import {
   triggerLaunchControl,
   computeLaunchGaugeState,
   computeTelemetryDisplay,
+  computeActiveAeroState,
 } from './core/physics.js';
 import {
   computeAutopilotInput,
@@ -325,6 +326,7 @@ const telemetryHudEl = document.getElementById('telemetry-hud');
 const telemetryGDotEl = document.getElementById('telemetry-g-dot');
 const telemetryGValEl = document.getElementById('telemetry-g-val');
 const telemetrySlipValEl = document.getElementById('telemetry-slip-val');
+const telemetryAeroValEl = document.getElementById('telemetry-aero-val');
 const telemetryBrakeFillEl = document.getElementById('telemetry-brake-fill');
 const slipstreamPillEl = document.getElementById('slipstream-pill');
 let prevSlipstreamLocked = false;
@@ -2657,6 +2659,12 @@ function renderLoop(now) {
           const slipTxt = `${td.slipDeg}°`;
           if (telemetrySlipValEl && telemetrySlipValEl.textContent !== slipTxt) {
             telemetrySlipValEl.textContent = slipTxt;
+          }
+          if (telemetryAeroValEl) {
+            const aeroLabel = computeActiveAeroState(carState).label;
+            if (telemetryAeroValEl.textContent !== aeroLabel) {
+              telemetryAeroValEl.textContent = aeroLabel;
+            }
           }
           if (telemetryBrakeFillEl) {
             telemetryBrakeFillEl.style.width = `${td.brakePct}%`;
