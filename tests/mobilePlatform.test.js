@@ -9,6 +9,7 @@ import {
   getGraphicsPresetDisplayLabel,
   computeSteerFromTouchZone,
   resolveEffectiveGraphicsPreset,
+  shouldUseHighPolyRivalGlb,
 } from '../src/core/platform.js';
 import { GRAPHICS_PRESETS, SETTINGS_STORAGE_KEY, normalizeSettings } from '../src/core/settings.js';
 
@@ -139,7 +140,7 @@ test('main.js has no Temporal Dead Zone (TDZ) references inside syncSettingsUI()
 
 test('PR 4 mobile 60 FPS GPU breakthrough: rival vertex budget, hero shadow proxy, zero global car lights & no mobile MSAA', () => {
   const carMeshSrc = fs.readFileSync(new URL('../src/render/carMesh.js', import.meta.url), 'utf8');
-  assert.ok(carMeshSrc.includes('!(isMobile && isRival)'), 'mobile must skip 369k-vertex GLB on 11 AI rivals');
+  assert.ok(carMeshSrc.includes('shouldUseHighPolyRivalGlb({ isMobile, graphicsTier })'), 'mobile rivals must use shouldUseHighPolyRivalGlb for hero-grade parity with potato fallback');
   assert.ok(carMeshSrc.includes('if (!isRival && !isMobile)'), 'mobile must skip 5 dynamic SpotLights/PointLights');
   assert.ok(carMeshSrc.includes('colorWrite: false, depthWrite: false'), 'mobile hero car must use 12-triangle shadow proxy');
 
@@ -254,4 +255,12 @@ test('120 FPS hot-loop audit: fx.js caches particle hex colors and windshieldRai
   assert.ok(fxSrc.includes('function getCachedColor('), 'fx.js must cache parsed THREE.Color instances');
   assert.ok(!fxSrc.includes('tmpColor.set('), 'fx.js must not regex-parse hex strings on every particle spawn');
   assert.ok(!rainSrc.includes('rgba(219, 234, 254,'), 'windshieldRain.js must use globalAlpha instead of per-drop template strings');
+});
+
+test('shouldUseHighPolyRivalGlb enables hero-grade GLB rivals on Desktop & Mobile (except potato Tá Liso)', () => {
+  assert.equal(shouldUseHighPolyRivalGlb({ isMobile: false, graphicsTier: 'potato' }), true);
+  assert.equal(shouldUseHighPolyRivalGlb({ isMobile: true, graphicsTier: 'medium' }), true);
+  assert.equal(shouldUseHighPolyRivalGlb({ isMobile: true, graphicsTier: 'high' }), true);
+  assert.equal(shouldUseHighPolyRivalGlb({ isMobile: true, graphicsTier: 'ultra' }), true);
+  assert.equal(shouldUseHighPolyRivalGlb({ isMobile: true, graphicsTier: 'potato' }), false);
 });

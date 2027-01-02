@@ -3,6 +3,7 @@ import { instantiateGt911Model } from './gt911ModelLoader.js';
 import { batchStaticGroupByMaterial, batchStaticGroupToVertexColor, optimizeSceneryForMobile } from './staticBatcher.js';
 import { createCockpitInterior } from './cockpitInterior.js';
 import { computeBrakeRotorThermalGlow, computeActiveAeroState } from '../core/physics.js';
+import { shouldUseHighPolyRivalGlb } from '../core/platform.js';
 import { createPixarEyesController, renderPixarEyesCanvas } from './pixarEyesAnimator.js';
 
 /**
@@ -69,6 +70,7 @@ export function createCarMesh(options = {}) {
   const driverName = options.driverName ?? null;
   const isRival = Boolean(options.isRival);
   const isMobile = Boolean(options.isMobile);
+  const graphicsTier = options.graphicsTier || 'medium';
 
   const root = new THREE.Group();
   root.scale.setScalar(CAR_VISUAL_SCALE);
@@ -83,12 +85,13 @@ export function createCarMesh(options = {}) {
   const _origBodyAdd = bodyGroup.add.bind(bodyGroup);
   const procTarget = proceduralBodyGroup;
 
-  // Hero car uses full dual-lobe MeshPhysicalMaterial clearcoat; rivals use high-gloss
-  // MeshStandardMaterial calibrated to match showroom clearcoat depth (~45% lighter mobile shader)
-  const paintMat = isRival
+  // Hero car and High/Ultra rivals use identical dual-lobe MeshPhysicalMaterial clearcoat;
+  // Low/Medium mobile rivals use calibrated high-gloss MeshStandardMaterial to keep 60-120 FPS.
+  const usePhysicalClearcoat = !isRival || graphicsTier === 'high' || graphicsTier === 'ultra';
+  const paintMat = !usePhysicalClearcoat
     ? new THREE.MeshStandardMaterial({
         color: primaryColor,
-        roughness: 0.13,
+        roughness: 0.12,
         metalness: 0.78,
         envMapIntensity: 2.35,
         side: THREE.DoubleSide,
@@ -1275,9 +1278,11 @@ export function createCarMesh(options = {}) {
     heroReadyResolve = resolve;
   });
 
-  // On mobile GPUs, keep the full photorealistic 369k-vertex GT 911 GLB on the player's hero car,
-  // while the 11 AI rivals use our sculpted parametric Pixar GT Coupe (~91% fewer total vertices & -484 draw calls!).
-  const shouldLoadHighPolyGlb = typeof window !== 'undefined' && !(isMobile && isRival);
+  // Hero-quality parity: load the real Luma701 GT-RS GLB on ALL 11 rivals on Desktop AND Mobile
+  // (shared GPU geometry buffers + 12-triangle shadow hull; falls back to ultra-light procedural only on Mobile "Tá Liso").
+  const shouldLoadHighPolyGlb =
+    typeof window !== 'undefined' &&
+    (!isRival || shouldUseHighPolyRivalGlb({ isMobile, graphicsTier }));
   if (!shouldLoadHighPolyGlb && heroReadyResolve) {
     heroReadyResolve(true);
     heroReadyResolve = null;
@@ -1310,8 +1315,8 @@ export function createCarMesh(options = {}) {
             shadowProxy.castShadow = true;
             shadowProxy.receiveShadow = false;
             glbContainer.add(shadowProxy);
-          } else if (isRival && !isMobile) {
-            // P5 Rival Parity: lightweight 12-triangle shadow hull casts real directional sunlight shadows for all 11 friends!
+          } else if (isRival) {
+            // Rival Parity (Desktop & Mobile): lightweight 12-triangle shadow hull casts real sunlight shadows for all 11 friends!
             const rivalShadowProxy = new THREE.Mesh(
               new THREE.BoxGeometry(1.84, 0.94, 4.14),
               new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),

@@ -813,6 +813,7 @@ const botMeshes = bots.map((b) => {
     driverName: b.name,
     isRival: true,
     isMobile: isMobilePlatform,
+    graphicsTier: settings.graphics,
   });
   m.syncFromState(b);
   scene.add(m.root);
