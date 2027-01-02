@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { computeClusterModeBadge } from '../src/core/renderMath.js';
 
 test('cockpitInterior.js strips static grey GLB rearview mirror unconditionally across all non-wheel meshes', () => {
   const src = fs.readFileSync(new URL('../src/render/cockpitInterior.js', import.meta.url), 'utf8');
@@ -90,4 +91,12 @@ test('cameraChase.js drives 1P Look-to-Apex from real slipAngle/lateralG and sup
   assert.match(camSrc, /carState\.slipAngle/, '1P Look-to-Apex must read real slipAngle during drifts');
   assert.match(camSrc, /carState\.lateralG/, '1P Look-to-Apex must blend cornering lateralG');
   assert.match(camSrc, /Math\.max\(3\.8,\s*Math\.min\(19\.0/, 'Photo Mode orbit must allow 3.8m macro zoom');
+});
+
+test('computeClusterModeBadge drives live NITRO/AIRBRAKE/DRIFT/DRS badges on the 1P GT-RS cluster', () => {
+  assert.equal(computeClusterModeBadge({ boostActive: true }).text, 'NITRO  DRS');
+  assert.equal(computeClusterModeBadge({ braking: true, speed: 35 }).text, 'AIRBRAKE');
+  assert.equal(computeClusterModeBadge({ drifting: true, speed: 40 }).text, 'DRIFT  ESC');
+  assert.equal(computeClusterModeBadge({ slipstream: 0.6, speed: 55 }).text, 'DRS  VÁCUO');
+  assert.equal(computeClusterModeBadge({ speed: 20 }).text, 'SPORT+  4.2 BAR');
 });
