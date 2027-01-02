@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeTiltSteer } from '../src/input/mobileControls.js';
+import { computeTiltSteer, createHapticsController, HAPTIC_PATTERNS } from '../src/input/mobileControls.js';
 import { MOBILE_STEER_MODES, normalizeSettings } from '../src/core/settings.js';
 
 test('computeTiltSteer respects deadzone, 4 screen orientations, and smooth clamping [-1, +1]', () => {
@@ -32,4 +32,34 @@ test('settings normalize mobileSteerMode and hapticsEnabled safely', () => {
   const sFallback = normalizeSettings({ mobileSteerMode: 'invalid' });
   assert.equal(sFallback.mobileSteerMode, 'buttons');
   assert.equal(sFallback.hapticsEnabled, true);
+});
+
+test('createHapticsController fires motorsport patterns with cooldown throttling and mute toggle', () => {
+  const calls = [];
+  let now = 1000;
+  const h = createHapticsController({
+    enabled: true,
+    minIntervalMs: 65,
+    vibrateFn: (p) => calls.push(p),
+    nowFn: () => now,
+  });
+
+  assert.equal(h.trigger('shift'), true);
+  assert.deepEqual(calls[0], HAPTIC_PATTERNS.shift);
+
+  // Within cooldown -> throttled
+  now += 20;
+  assert.equal(h.trigger('collision'), false);
+  assert.equal(calls.length, 1);
+
+  // Past cooldown -> fires cleanly
+  now += 80;
+  assert.equal(h.trigger('boost'), true);
+  assert.deepEqual(calls[1], HAPTIC_PATTERNS.boost);
+
+  // Disabled -> silent
+  h.setEnabled(false);
+  now += 200;
+  assert.equal(h.trigger('takedown'), false);
+  assert.equal(calls.length, 2);
 });

@@ -77,7 +77,7 @@ import { createMinimap } from './ui/minimap.js';
 import { createLanClient } from './net/lanClient.js';
 import { createOnlineRoomClient } from './net/onlineRoomClient.js';
 import { createGamepadManager, mergeDriveInput } from './input/gamepadInput.js';
-import { createTiltSteerController } from './input/mobileControls.js';
+import { createTiltSteerController, createHapticsController } from './input/mobileControls.js';
 import {
   createDynamicResolutionGovernor,
   detectRecommendedGraphicsPreset,
@@ -299,6 +299,7 @@ function notifyAndroidGameState(state) {
 notifyAndroidGameState('menu');
 const audio = createCarAudioEngine({ muted: !settings.soundEnabled });
 const tiltSteerController = createTiltSteerController();
+const hapticsController = createHapticsController({ enabled: settings.hapticsEnabled });
 const gamepadManager = createGamepadManager({
   onStatusChange: ({ count }) => {
     if (!gamepadStatusPill) return;
@@ -902,6 +903,14 @@ function syncSettingsUI() {
     btn.classList.toggle('active', btn.dataset.mobileSteer === settings.mobileSteerMode);
   });
   tiltSteerController?.setEnabled(settings.mobileSteerMode === 'tilt');
+  const hapticsLabel = document.getElementById('selected-haptics-label');
+  if (hapticsLabel) {
+    hapticsLabel.textContent = settings.hapticsEnabled ? 'Ligada' : 'Desligada';
+  }
+  document.querySelectorAll('#haptics-picker .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', (btn.dataset.haptics === 'on') === settings.hapticsEnabled);
+  });
+  hapticsController?.setEnabled(settings.hapticsEnabled);
 }
 
 document.getElementById('lang-picker')?.addEventListener('click', (e) => {
@@ -992,6 +1001,15 @@ document.getElementById('mobile-steer-picker')?.addEventListener('click', async 
   }
   settings = saveSettings({ ...settings, mobileSteerMode: mode });
   syncSettingsUI();
+});
+
+document.getElementById('haptics-picker')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn || !btn.dataset.haptics) return;
+  const enabled = btn.dataset.haptics === 'on';
+  settings = saveSettings({ ...settings, hapticsEnabled: enabled });
+  syncSettingsUI();
+  if (enabled) hapticsController.trigger('shift');
 });
 
 btnToggleSound.addEventListener('click', () => {
@@ -1989,12 +2007,23 @@ function renderLoop(now) {
         active: true,
       });
 
-      // Visual exhaust backfire pop flashes + Cockpit torque shift-kick synced with Flat-6 shifts!
+      // Visual exhaust backfire pop flashes + Cockpit torque shift-kick & mobile haptic tap synced with Flat-6 shifts!
       if (audioEvents && (audioEvents.didBackfire || audioEvents.didShift)) {
         carFx.triggerBackfire(carState);
         if (audioEvents.didShift) {
           cameraChase.triggerShiftKick?.(0.95);
+          hapticsController.trigger('shift');
         }
+      }
+
+      if (carState.justLandedJump) {
+        hapticsController.trigger('landing');
+      }
+      if (carState.justCrossedCheckpoint >= 0) {
+        hapticsController.trigger('checkpoint');
+      }
+      if (carState.wallHit && carState.wallHitImpact >= 0.45) {
+        hapticsController.trigger('collision');
       }
 
       if (carState.justBrokeGuardrail) {
@@ -2004,6 +2033,7 @@ function renderLoop(now) {
         smashSlowMoTimer = 0.14;
         audio.playGuardrailSmash();
         gamepadManager.rumble(0, 1.0, 0.92, 320);
+        hapticsController.trigger('takedown');
         takedownBanner.textContent = '💥 GRADE QUEBRADA! SAÍDA DE PISTA!';
         takedownBanner.classList.remove('hidden');
         takedownBannerTimer = 1.7;
