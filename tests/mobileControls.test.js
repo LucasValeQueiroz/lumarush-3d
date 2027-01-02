@@ -5,6 +5,7 @@ import {
   computeWheelDragSteer,
   computeMobilePedalVisualState,
   createHapticsController,
+  createTiltSteerController,
   HAPTIC_PATTERNS,
   TILT_SENSITIVITY_PRESETS,
   toggleFullscreenLandscape,
@@ -128,4 +129,19 @@ test('computeTiltSteer supports zeroOffsetDeg seat calibration and TILT_SENSITIV
   assert.ok(TILT_SENSITIVITY_PRESETS.medium.maxTiltDeg > TILT_SENSITIVITY_PRESETS.high.maxTiltDeg);
   // Holding phone at +10 deg neutral angle with zeroOffsetDeg: 10 yields exact straight-ahead 0!
   assert.equal(computeTiltSteer({ beta: 10, orientationAngle: 90, zeroOffsetDeg: 10 }), 0);
+});
+
+test('createTiltSteerController calibrates neutral center angle and switches sensitivity presets', async () => {
+  const ctrl = createTiltSteerController({ sensitivity: 'low' });
+  await ctrl.setEnabled(true);
+  // Simulate holding phone tilted at +12 deg (couch angle), then calibrating center
+  ctrl.handleOrientationSample({ beta: 12, gamma: 0 });
+  assert.equal(ctrl.calibrateCenter(), 12);
+  assert.equal(ctrl.getZeroOffsetDeg(), 12);
+  ctrl.handleOrientationSample({ beta: 12, gamma: 0 });
+  assert.equal(ctrl.getSteerAxis(), 0, 'calibrated neutral posture must steer straight ahead');
+
+  assert.equal(ctrl.setSensitivity('high'), 'high');
+  assert.equal(normalizeSettings({ tiltSensitivity: 'high' }).tiltSensitivity, 'high');
+  assert.equal(normalizeSettings({ tiltSensitivity: 'bogus' }).tiltSensitivity, 'medium');
 });

@@ -100,6 +100,7 @@
           <span id="hud-time-value" class="hud-value">00:00.0</span>
         </div>
         <button id="btn-toggle-camera" class="hud-icon-btn" type="button" title="Trocar Câmera (C)">🎥</button>
+        <button id="btn-calibrate-tilt" class="hud-icon-btn hidden" type="button" title="Calibrar Centro do Giroscópio">⚖️</button>
         <button id="btn-photo-mode" class="hud-icon-btn" type="button" title="Modo Foto 360° (P)">📸</button>
         <button id="btn-toggle-fullscreen" class="hud-icon-btn" type="button" title="Tela Cheia / Paisagem">⛶</button>
         <button id="btn-toggle-sound" class="hud-icon-btn" type="button" title="Ligar/Desligar Som">🔊</button>
@@ -439,6 +440,16 @@
             <button type="button" class="seg-btn active" data-mobile-steer="buttons">🎮 Botões</button>
             <button type="button" class="seg-btn" data-mobile-steer="tilt">📱 Giroscópio</button>
             <button type="button" class="seg-btn" data-mobile-steer="wheel">🕹️ Volante</button>
+          </div>
+        </div>
+
+        <div id="mobile-tilt-sens-row" class="custom-row hidden">
+          <span class="custom-label">⚖️ Sensibilidade Giroscópio: <strong id="selected-tilt-sens-label">Normal</strong></span>
+          <div id="tilt-sensitivity-picker" class="seg-row" style="grid-template-columns:repeat(4,1fr);">
+            <button type="button" class="seg-btn" data-tilt-sens="low">Suave</button>
+            <button type="button" class="seg-btn active" data-tilt-sens="medium">Normal</button>
+            <button type="button" class="seg-btn" data-tilt-sens="high">Pro GT3</button>
+            <button type="button" class="seg-btn" data-tilt-calibrate="1" title="Define o ângulo atual do celular como reto">⚖️ Calibrar</button>
           </div>
         </div>
 
