@@ -178,6 +178,7 @@ const finishLeaderboardEl = document.getElementById('finish-leaderboard');
 const finishLiveStatusEl = document.getElementById('finish-live-status');
 const btnFinishToggle = document.getElementById('btn-finish-toggle');
 const btnStart = document.getElementById('btn-start');
+const btnRestartRace = document.getElementById('btn-restart-race');
 const btnLanStart = document.getElementById('btn-lan-start');
 const btnRestart = document.getElementById('btn-restart');
 const btnOpenSettings = document.getElementById('btn-open-settings');
@@ -1314,8 +1315,12 @@ window.addEventListener('keydown', (e) => {
   setKey(e.code, true);
 
   if (raceActive && countdownTimer <= 0 && e.code === 'KeyR') {
-    resetCarToTrack(carState, track);
-    cameraChase.snap(carState);
+    if (e.shiftKey) {
+      startNewRace(false);
+    } else {
+      resetCarToTrack(carState, track);
+      cameraChase.snap(carState);
+    }
   }
   if (e.code === 'KeyC') {
     cameraChase.toggleMode();
@@ -1748,6 +1753,10 @@ function openSettingsPause() {
   finishOverlay.classList.add('hidden');
   launchControlHudEl?.classList.add('hidden');
   btnStart.textContent = getStrings(settings.language).btnResume;
+  if (btnRestartRace) {
+    btnRestartRace.textContent = settings.language === 'en' ? '🔄 RESTART RACE (SHIFT+R)' : '🔄 REINICIAR CORRIDA (SHIFT+R)';
+    btnRestartRace.classList.remove('hidden');
+  }
   startOverlay.classList.remove('hidden');
 }
 
@@ -1761,11 +1770,17 @@ function resumeRace() {
   gameRoot.classList.toggle('split-mode', split);
   carMesh.setCockpitView?.(cameraChase.getMode() === 'COCKPIT');
   raceActive = true;
+  btnRestartRace?.classList.add('hidden');
   startOverlay.classList.add('hidden');
   if (postFinishMode) finishOverlay.classList.remove('hidden');
   hudTop.classList.remove('hud-hidden');
   hudBottom.classList.remove('hud-hidden');
 }
+
+btnRestartRace?.addEventListener('click', () => {
+  btnRestartRace.classList.add('hidden');
+  startNewRace(false);
+});
 
 btnStart.addEventListener('click', () => {
   if (raceStartedOnce && !carState.finished && !carStateP2.finished) {
